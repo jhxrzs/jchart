@@ -5,7 +5,7 @@ JChart 可以保存应用自己的值类型记录。同一套折线、渐变区�
 ## 架构图
 
 ```mermaid
-flowchart LR
+flowchart TB
     A["调用方 · IChart&lt;TPoint&gt;"] --> B["FixedUniqueArray&lt;TPoint&gt;<br/>原始记录、身份更新、容量淘汰"]
     C["CartesianChart&lt;TPoint&gt;<br/>目标刷新率、主线程调度、取消"] --> D["LineDataPreparer&lt;TPoint&gt;<br/>绘制顺序、轴值映射、自动范围"]
     B --> D
@@ -69,7 +69,7 @@ classDiagram
     Vector2CartesianChart <|-- Vector2LineChart
     LineChart~TPoint~ ..|> ILinePlotSource
     Vector2LineChart ..|> ILinePlotSource
-    CartesianChart~TPoint~ --> IEqualityComparer~TPoint~ : inherited storage
+    CartesianChart~TPoint~ --> IEqualityComparer~TPoint~ : 存储继承的去重规则
     LineChart~TPoint~ --> LineDataPreparer~TPoint~
     Vector2LineChart --> Vector2LineDataPreparer
     LineDataPreparer~TPoint~ --> IComparer~TPoint~
