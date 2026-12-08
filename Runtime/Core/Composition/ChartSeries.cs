@@ -4,6 +4,19 @@ using UnityEngine.UI;
 
 namespace JH
 {
+    /// <summary>标识命中索引在业务输入中的所属集合。</summary>
+    public enum ChartHitSource
+    {
+        /// <summary>普通图种的原始记录集合。</summary>
+        Point,
+
+        /// <summary>网络图的原始节点集合。</summary>
+        Node,
+
+        /// <summary>网络图的原始关系集合。</summary>
+        Link
+    }
+
     /// <summary>当前画面上命中的系列与原始记录位置。</summary>
     public readonly struct ChartHit
     {
@@ -12,6 +25,9 @@ namespace JH
 
         /// <summary>系列在当前画面中保存的原始记录位置。</summary>
         public int DataIndex { get; }
+
+        /// <summary>该索引所引用的原始输入集合。</summary>
+        public ChartHitSource Source { get; }
 
         /// <summary>数据提供方用于跨刷新追踪记录的稳定标识。</summary>
         public long? RecordId { get; }
@@ -33,13 +49,27 @@ namespace JH
         /// <param name="recordId">数据提供方可选的稳定记录标识。</param>
         /// <param name="label">当前命中记录供提示框使用的名称。</param>
         public ChartHit(string seriesId, int dataIndex, Vector2 value, float distance, long? recordId = null,
-            string label = null)
+            string label = null) : this(seriesId, dataIndex, value, distance, recordId, label, ChartHitSource.Point)
         {
-            // 将显示数据与具体系列记录关联。
+        }
+
+        /// <summary>记录来源可以在多个原始输入集合中区分的图形命中。</summary>
+        /// <param name="seriesId">所属系列。</param>
+        /// <param name="dataIndex">提交画面时在对应原始集合中的位置。</param>
+        /// <param name="value">命中对应的数据值。</param>
+        /// <param name="distance">指针到可见图形的距离。</param>
+        /// <param name="recordId">数据提供方可选的稳定记录标识。</param>
+        /// <param name="label">提示框可以使用的记录名称。</param>
+        /// <param name="source">当前命中的原始输入集合。</param>
+        public ChartHit(string seriesId, int dataIndex, Vector2 value, float distance, long? recordId, string label,
+            ChartHitSource source)
+        {
+            // 将画面上的值与其具体业务记录和数据集合关联。
             SeriesId = seriesId;
             DataIndex = dataIndex;
             RecordId = recordId;
             Label = label;
+            Source = source;
             Value = value;
             Distance = distance;
         }

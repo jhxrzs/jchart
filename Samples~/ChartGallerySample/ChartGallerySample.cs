@@ -53,6 +53,9 @@ public sealed partial class ChartGallerySample : MonoBehaviour
     /// <summary>上一次命中的源记录位置。</summary>
     private int _lastIndex = -1;
 
+    /// <summary>上次拾取的原始输入集合。</summary>
+    private ChartHitSource _lastSource;
+
     /// <summary>当前已显示页面的固定身份。</summary>
     public string ActivePage => _current < 0 ? null : _pages[_current].Id;
 
@@ -71,6 +74,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         RegisterDimensionPages();
         RegisterCoordinatePages();
         RegisterIndicatorPages();
+        RegisterTopologyPages();
         BuildNavigation();
 
         // 首先显示一个有明确几何与交互的样例。
@@ -146,9 +150,10 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         if (_plot.TryHitScreen(Mouse.current.position.ReadValue(), null, 11f, out var hit))
         {
             // 当前展示点不变时复用字符串和已有文字网格。
-            if (hit.SeriesId == _lastSeries && hit.DataIndex == _lastIndex) return;
+            if (hit.SeriesId == _lastSeries && hit.DataIndex == _lastIndex && hit.Source == _lastSource) return;
             _lastSeries = hit.SeriesId;
             _lastIndex = hit.DataIndex;
+            _lastSource = hit.Source;
             string source = hit.Label ?? _plot.GetSeries(hit.SeriesId)?.Name ?? hit.SeriesId;
             string record = hit.RecordId.HasValue ? $"   ·   record {hit.RecordId}" : string.Empty;
             _details.text = $"{source}   ·   {hit.Value.x:0.##} / {hit.Value.y:0.##}{record}";

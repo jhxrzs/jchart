@@ -54,6 +54,45 @@ namespace JH
                 new Vector2(bounds.xMax, bounds.yMin), hit);
         }
 
+        /// <summary>为圆形标记登记同心正多边形拾取区域。</summary>
+        /// <param name="center">正多边形的局部中心。</param>
+        /// <param name="radius">外接圆半径。</param>
+        /// <param name="sides">按整圈分配的边数。</param>
+        /// <param name="hit">真实可见标记对应的业务记录。</param>
+        internal void AddRegularPolygon(Vector2 center, float radius, int sides, ChartHit hit)
+        {
+            // 三角扇与标记几何使用一致的角度和范围。
+            if (sides < 3 || radius <= 0f) return;
+            var previous = center + Vector2.right * radius;
+            for (int index = 1; index <= sides; index++)
+            {
+                // 与当前圆弧分辨率一致的相邻顶点共用实际边界。
+                var next = center + RadialMath.Direction(360f * index / sides) * radius;
+                AddTriangle(center, previous, next, hit);
+                previous = next;
+            }
+        }
+
+        /// <summary>用同一组顶点呈现线段并记录它的真实覆盖区域。</summary>
+        /// <param name="geometry">当前图层的几何构造器。</param>
+        /// <param name="start">局部线段起点。</param>
+        /// <param name="end">局部线段终点。</param>
+        /// <param name="width">线条实际局部宽度。</param>
+        /// <param name="color">线条的颜色。</param>
+        /// <param name="hit">线段来源与原始记录。</param>
+        internal void DrawStroke(ChartGeometry geometry, Vector2 start, Vector2 end, float width, Color32 color,
+            ChartHit hit)
+        {
+            // 退化线段不参与绘制或拾取。
+            var direction = end - start;
+            if (width <= 0f || direction.sqrMagnitude < 0.000001f) return;
+            var normal = new Vector2(-direction.y, direction.x).normalized * (width * 0.5f);
+
+            // 画布和交互采用同一个描边宽度。
+            geometry.AddQuad(start - normal, start + normal, end + normal, end - normal, color);
+            AddQuad(start - normal, start + normal, end + normal, end - normal, hit);
+        }
+
         /// <summary>图形提交后交换可交互区域。</summary>
         internal void Commit()
         {
