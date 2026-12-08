@@ -70,6 +70,11 @@ namespace JH
         private int _scheduledFrameRate;
 
         /// <summary>
+        ///  为一次渲染器刷新提供共享投影的绘图区。
+        /// </summary>
+        private BoundaryHandler _plotBoundary;
+
+        /// <summary>
         ///  为当前启用周期启用图表刷新。
         /// </summary>
         protected virtual void OnEnable()
@@ -121,7 +126,7 @@ namespace JH
             // 编辑器预览仍同步生成网格。
             if (!Application.isPlaying)
             {
-                base.RefreshRenderers();
+                RefreshWithProjection();
                 return;
             }
 
@@ -165,6 +170,19 @@ namespace JH
             _renderQueued = false;
 
             // 在 Canvas 重建之前刷新全部渲染器。
+            RefreshWithProjection();
+        }
+
+        /// <summary>
+        ///  用一次坐标采样刷新曲线和坐标轴。
+        /// </summary>
+        private void RefreshWithProjection()
+        {
+            // 从图表层级解析绘图区，已绑定时避免重复查找。
+            if (!_plotBoundary) _plotBoundary = this.GetChartComp<BoundaryHandler, Vector2>(true);
+
+            // 离开渲染器循环后释放当前投影，悬停仍使用折线保存的显示映射。
+            using var scope = _plotBoundary ? _plotBoundary.BeginProjectionScope() : default;
             base.RefreshRenderers();
         }
     }

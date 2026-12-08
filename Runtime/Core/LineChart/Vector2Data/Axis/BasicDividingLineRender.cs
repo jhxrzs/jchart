@@ -119,8 +119,9 @@ namespace JH
                 _dividingLines.RemoveRange(count, _dividingLines.Count - count);
             if (count == 0) return;
 
-            // 每条轴只读取一次范围，单条分割线对应最小值。
-            var range = IsHorizontal ? boundaryHandler.YRange : boundaryHandler.XRange;
+            // 刻度值与折线共用本次投影的轴范围。
+            var projection = boundaryHandler.CaptureProjection();
+            var range = IsHorizontal ? projection.YRange : projection.XRange;
             float interval = count > 1 ? (range.y - range.x) / (count - 1) : 0f;
             int displayIndex = 0;
 

@@ -169,6 +169,8 @@ namespace JH
                     ? provider.GetDefaultChartRect()
                     : transform as RectTransform;
             }
+
+            // 预制体和运行时重绑都通过显式矩形提供坐标基准。
             set => chartRect = value;
         }
 
@@ -274,18 +276,87 @@ namespace JH
         }
 
         /// <summary>
-        ///  读取一次绘图区尺寸和轴范围，生成同一帧的坐标映射。
+        ///  图表是否正在执行一次渲染器刷新。
         /// </summary>
-        /// <returns>本次刷新使用的映射参数。</returns>
+        private bool _isRefreshing;
+
+        /// <summary>
+        ///  本次刷新已经读取的坐标映射。
+        /// </summary>
+        private Projection? _refreshProjection;
+
+        /// <summary>
+        ///  让一次刷新中的所有渲染器共用首次读取的坐标映射。
+        /// </summary>
+        /// <returns>离开刷新时恢复前一个状态的作用域。</returns>
+        internal ProjectionScope BeginProjectionScope() => new(this);
+
+        /// <summary>
+        ///  读取绘图区尺寸和轴范围，取得当前用于渲染的坐标映射。
+        /// </summary>
+        /// <returns>本次刷新使用的映射参数，或独立查询时的当前映射。</returns>
         internal Projection CaptureProjection()
         {
-            // 将 Unity 对象读取移出顶点循环。
-            var size = ChartSize;
+            // 刷新期间只由第一个使用坐标的渲染器读取布局和范围。
+            if (_refreshProjection.HasValue) return _refreshProjection.Value;
 
             // 保存绘图区的起点、有效大小以及当前数据范围。
+            var size = ChartSize;
             var offset = new Vector2(left, bottom);
             var plotSize = new Vector2(Mathf.Max(0f, size.x - left - right), Mathf.Max(0f, size.y - bottom - top));
-            return new Projection(size, offset, plotSize, XRange, YRange);
+            var projection = new Projection(size, offset, plotSize, XRange, YRange);
+
+            // 独立查询使用当前布局，渲染器之间才共享已经准备好的映射。
+            if (_isRefreshing) _refreshProjection = projection;
+            return projection;
+        }
+
+        /// <summary>
+        ///  将投影缓存限制在一次渲染器刷新期间。
+        /// </summary>
+        internal readonly struct ProjectionScope : IDisposable
+        {
+            /// <summary>
+            ///  持有本次投影缓存的绘图区。
+            /// </summary>
+            private readonly BoundaryHandler _owner;
+
+            /// <summary>
+            ///  进入前是否处于另一次刷新中。
+            /// </summary>
+            private readonly bool _previousRefreshing;
+
+            /// <summary>
+            ///  外层刷新已经读取的投影，供同步重入时恢复。
+            /// </summary>
+            private readonly Projection? _previousProjection;
+
+            /// <summary>
+            ///  为当前刷新留出独立的投影缓存。
+            /// </summary>
+            /// <param name="owner">提供坐标映射的绘图区。</param>
+            internal ProjectionScope(BoundaryHandler owner)
+            {
+                // 保存同步重入时的外层投影，然后开启当前作用域。
+                _owner = owner;
+                _previousRefreshing = owner._isRefreshing;
+                _previousProjection = owner._refreshProjection;
+                owner._isRefreshing = true;
+                owner._refreshProjection = null;
+            }
+
+            /// <summary>
+            ///  结束本次刷新并恢复外层查询状态。
+            /// </summary>
+            public void Dispose()
+            {
+                // 没有绘图区的图表使用默认作用域。
+                if (!_owner) return;
+
+                // 当前映射不会被下一次刷新或刷新之外的独立查询使用。
+                _owner._refreshProjection = _previousProjection;
+                _owner._isRefreshing = _previousRefreshing;
+            }
         }
 
         /// <summary>
@@ -319,6 +390,16 @@ namespace JH
             private readonly Vector2 _yRange;
 
             /// <summary>
+            ///  本次投影采用的 X 轴范围。
+            /// </summary>
+            internal Vector2 XRange => _xRange;
+
+            /// <summary>
+            ///  本次投影采用的 Y 轴范围。
+            /// </summary>
+            internal Vector2 YRange => _yRange;
+
+            /// <summary>
             ///  创建一次可在整个顶点循环中复用的坐标映射。
             /// </summary>
             /// <param name="size">图表显示尺寸。</param>
@@ -346,6 +427,17 @@ namespace JH
                 // 将两轴独立归一化，再把坐标映射到带边距的区域。
                 var normalized = new Vector2(Normalize(point.x, _xRange), Normalize(point.y, _yRange));
                 return GetUVByOsPosition(_offset + Vector2.Scale(normalized, _plotSize));
+            }
+
+            /// <summary>
+            ///  将数据点映射到当前绘图区内的局部位置。
+            /// </summary>
+            /// <param name="point">数据坐标。</param>
+            /// <returns>相对于坐标基准矩形左下角的局部位置。</returns>
+            internal Vector2 GetOsPositionByOriginPoint(Vector2 point)
+            {
+                // 用同一份尺寸和范围完成两步换算。
+                return GetOsPositionByUV(GetUVByOriginPoint(point));
             }
 
             /// <summary>
@@ -398,8 +490,10 @@ namespace JH
         }
 
         /// <summary>
-        ///  获取UV坐标
+        ///  将图表局部位置换算为 UV。
         /// </summary>
+        /// <param name="osPosition">相对于坐标基准矩形左下角的位置。</param>
+        /// <returns>相对于完整基准矩形的归一化位置。</returns>
         public Vector2 GetUVByOsPosition(Vector2 osPosition)
         {
             // 一次读取矩形尺寸，用于两个轴的归一化。
@@ -408,8 +502,10 @@ namespace JH
         }
 
         /// <summary>
-        ///  获取模型空间位置
+        ///  将图表 UV 换算为局部位置。
         /// </summary>
+        /// <param name="uv">相对于完整基准矩形的归一化位置。</param>
+        /// <returns>相对于坐标基准矩形左下角的位置。</returns>
         public Vector2 GetOSPositionByUV(Vector2 uv)
         {
             // 两个轴从同一次读取的尺寸恢复为局部位置。
@@ -429,8 +525,10 @@ namespace JH
         }
 
         /// <summary>
-        ///  根据屏幕位置获取UV坐标
+        ///  将屏幕位置换算为图表 UV。
         /// </summary>
+        /// <param name="screenPosition">以屏幕像素为单位的位置。</param>
+        /// <returns>限制到零至一范围内的坐标，无法投影时返回零向量。</returns>
         public Vector2 GetUVByScreenPosition(Vector2 screenPosition)
         {
             // 从坐标基准所在的 Canvas 选择屏幕坐标转换使用的摄像机。

@@ -18,21 +18,17 @@ namespace JH
         }
 
         /// <summary>
-        ///  设置分割线位置
+        ///  以本次投影的位置布置水平分割线。
         /// </summary>
+        /// <param name="newValue">分割线对应的 Y 轴数据值。</param>
         private void SetPosition(float newValue)
         {
-            // 获取当前X轴线条的RectTransform组件
+            // 使用同一份投影取得数据点的局部 Y 坐标。
             var rect = GetComponent<RectTransform>();
+            var position = BoundaryHandler.CaptureProjection().GetOsPositionByOriginPoint(new Vector2(0f, newValue));
 
-            //构造一个数据点，求取其UV坐标
-            var uv = BoundaryHandler.GetUVByOriginPoint(new Vector2(0, newValue));
-
-            // 根据UV坐标以及图表的高度，计算X轴线条的位置
-            var height = uv.y * BoundaryHandler.Height;
-
-            //直接设置给线条的锚点位置
-            rect.anchoredPosition = new Vector2(0, height - rect.sizeDelta.y / 2);
+            // 使分割线的中心对齐刻度坐标。
+            rect.anchoredPosition = new Vector2(0f, position.y - rect.sizeDelta.y / 2f);
         }
 
         protected override void OnValidate()

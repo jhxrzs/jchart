@@ -72,6 +72,9 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
         if (material)
             CheckRasterCoverage(material.shader);
 
+        // 核对折线预制体的旧引用以及没有折线渲染器时的共享投影。
+        CheckChartRectBinding(chart);
+
         // 在真实图表中比较零边距和预留一倍线宽时的描边包围盒。
         yield return CheckStrokeMargin(chart);
 
@@ -81,6 +84,71 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
         // 用独立进程的退出状态向运行脚本报告验证结果。
         Debug.Log($"JCHART GRID WIDTH DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>检查显式矩形、旧预制体和重入刷新采用的坐标映射。</summary>
+    /// <param name="chart">示例里的折线图实例。</param>
+    private void CheckChartRectBinding(Vector2LineChart chart)
+    {
+        // 确认旧预制体缺少新字段时能解析原先使用的矩形。
+        var boundary = chart.GetComponent<BoundaryHandler>();
+        var lineRect = chart.GetComponentInChildren<Vector2LineRender>().rectTransform;
+        var explicitRect = boundary.ChartRect;
+        try
+        {
+            // 示例显式使用原绘图区，清字段后仍由折线图提供相同坐标基准。
+            boundary.ChartRect = null;
+            Check(explicitRect == lineRect && boundary.ChartRect == lineRect,
+                "显式绑定与旧预制体的折线坐标基准一致");
+        }
+        finally
+        {
+            // 后续视觉回归继续使用预制体原有的显式引用。
+            boundary.ChartRect = explicitRect;
+        }
+
+        // 用一个没有折线渲染器的矩形验证范围、边距和作用域。
+        var plot = new GameObject("Independent plot", typeof(RectTransform), typeof(BoundaryHandler));
+        try
+        {
+            // 固定范围和底部留白使高度变化能反映在投影位置上。
+            var rect = (RectTransform)plot.transform;
+            var projection = plot.GetComponent<BoundaryHandler>();
+            projection.ChartRect = rect;
+            projection.customYRange = true;
+            projection.yCustomRange = new Vector2(-1f, 1f);
+            rect.sizeDelta = new Vector2(320f, 120f);
+            typeof(BoundaryHandler).GetField("bottom", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(projection, 30f);
+            var begin = typeof(BoundaryHandler).GetMethod("BeginProjectionScope", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            // 进入嵌套刷新时读取新高度，退出后恢复外层已经使用的投影。
+            float before;
+            float inner;
+            float restored;
+            using ((IDisposable)begin.Invoke(projection, null))
+            {
+                // 外层读取坐标后，模拟本轮绘制期间发生的布局调整。
+                before = projection.GetUVByOriginPoint(Vector2.zero).y;
+                rect.sizeDelta = new Vector2(320f, 80f);
+
+                // 同步重入得到新投影，退出后外层仍用旧投影完成当前图形。
+                using ((IDisposable)begin.Invoke(projection, null))
+                    inner = projection.GetUVByOriginPoint(Vector2.zero).y;
+                restored = projection.GetUVByOriginPoint(Vector2.zero).y;
+            }
+
+            // 后续查询读取真实尺寸，投影无需折线渲染器就能工作。
+            float current = projection.GetUVByOriginPoint(Vector2.zero).y;
+            Check(Mathf.Approximately(before, 0.625f) && Mathf.Approximately(inner, 0.6875f) &&
+                Mathf.Approximately(restored, before) && Mathf.Approximately(current, inner),
+                $"独立绘图区复用本轮投影并正确恢复嵌套作用域，Y 坐标 {before:F4}、{inner:F4}、{restored:F4}、{current:F4}");
+        }
+        finally
+        {
+            // 释放临时对象，避免影响后续截图和输入事件。
+            Destroy(plot);
+        }
     }
 
     /// <summary>读取不同缩放和像素位置下的实际着色覆盖率。</summary>
