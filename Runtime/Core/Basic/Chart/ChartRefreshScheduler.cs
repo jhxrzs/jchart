@@ -16,6 +16,9 @@ namespace JH
         /// <summary>当前图表完成准备并提交画面的入口。</summary>
         private readonly Action _submit;
 
+        /// <summary>可选的全局刷新周期内错峰位置。</summary>
+        private readonly double? _phase;
+
         /// <summary>当前启用周期内的刷新取消来源。</summary>
         private CancellationTokenSource _renderLifetime;
 
@@ -33,11 +36,13 @@ namespace JH
         /// </summary>
         /// <param name="getFrameRate">读取当前有效的正整数刷新频率。</param>
         /// <param name="submit">在主线程刷新图表画面。</param>
-        internal ChartRefreshScheduler(Func<int> getFrameRate, Action submit)
+        /// <param name="phase">相对于全局刷新周期的可选小数偏移。</param>
+        internal ChartRefreshScheduler(Func<int> getFrameRate, Action submit, double? phase = null)
         {
             // 每个图表保留自己的调度状态和提交委托。
             _getFrameRate = getFrameRate;
             _submit = submit;
+            _phase = phase;
         }
 
         /// <summary>开启运行时的刷新周期。</summary>
@@ -92,17 +97,25 @@ namespace JH
                 if (await UniTask.Yield(PlayerLoopTiming.PreLateUpdate, cancellationToken).SuppressCancellationThrow())
                     return;
 
-                // 使用实时钟，让 timeScale 和短帧抖动不改变图表目标频率。
-                now = Time.realtimeSinceStartupAsDouble;
+                // 错峰模式使用整个 Unity 帧统一的时标，以保持确定的周期位置。
+                now = _phase.HasValue ? Time.unscaledTimeAsDouble : Time.realtimeSinceStartupAsDouble;
                 frameRate = _getFrameRate();
             } while (frameRate == _scheduledFrameRate && now < _nextRenderAt);
 
             // 空闲过久或修改刷新率后，从本次提交重新安排时钟。
             double interval = 1d / frameRate;
             if (frameRate != _scheduledFrameRate || now >= _nextRenderAt + interval)
-                _nextRenderAt = now + interval;
+            {
+                // 首帧和空闲恢复立即绘制，之后回到当前图表分配到的错峰位置。
+                _nextRenderAt = _phase.HasValue
+                    ? (Math.Floor(now * frameRate - _phase.Value) + 2d + _phase.Value) * interval
+                    : now + interval;
+            }
             else
+            {
+                // 保留稳定周期并等待下一帧实际提交。
                 _nextRenderAt += interval;
+            }
 
             // 保留时钟的小数余量，同一帧只消费一次绘制请求。
             _scheduledFrameRate = frameRate;

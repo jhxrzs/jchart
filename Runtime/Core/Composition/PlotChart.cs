@@ -14,6 +14,12 @@ namespace JH
         /// <summary>当前绘图区的默认目标刷新频率。</summary>
         private const int DefaultFrameRate = 30;
 
+        /// <summary>可组合绘图区采用的刷新错峰数量。</summary>
+        private const int PhaseCount = 4;
+
+        /// <summary>下一个绘图区按注册顺序采用的错峰位置。</summary>
+        private static int _nextPhase;
+
         /// <summary>每秒安排的图表提交次数。</summary>
         [SerializeField, Min(1)] private int targetRenderFrameRate = DefaultFrameRate;
 
@@ -79,7 +85,17 @@ namespace JH
         }
 
         /// <summary>绑定当前绘图区的刷新回调。</summary>
-        private ChartRefreshScheduler Scheduler => _scheduler ??= new(() => TargetRenderFrameRate, Submit);
+        private ChartRefreshScheduler Scheduler => _scheduler ??= new(() => TargetRenderFrameRate, Submit, NextPhase());
+
+        /// <summary>为每个新绘图区分配稳定的周期位置。</summary>
+        /// <returns>当前绘图区在刷新间隔内的相对位置。</returns>
+        private static double NextPhase()
+        {
+            // 安装图表由 Unity 主线程按顺序进行，多图使用轮转位置避免集中重建。
+            int current = _nextPhase;
+            _nextPhase = (_nextPhase + 1) % PhaseCount;
+            return (double)current / PhaseCount;
+        }
 
         /// <summary>注册坐标轴，并使该轴能按标识被系列引用。</summary>
         /// <param name="axis">希望加入绘图区的坐标轴。</param>
