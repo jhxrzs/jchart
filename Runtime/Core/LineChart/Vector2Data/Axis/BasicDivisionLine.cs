@@ -1,10 +1,10 @@
 ﻿#if ODIN_INSPECTOR
 using Sirenix.OdinInspector;
 #endif
-using System.Collections.Generic;
+using System;
+using System.Globalization;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 namespace JH
@@ -64,37 +64,34 @@ namespace JH
         private int format = 2;
 
         /// <summary>
-        ///  分割线标签的格式化字符串
+        ///  当前格式使用的数字模板。
         /// </summary>
         private string _formatString;
 
         /// <summary>
-        ///  分割线标签的格式化字符串
+        ///  当前标签模板使用的小数位数。
         /// </summary>
-        private string FormatString
-        {
-            get
-            {
-                if (_formatString == null)
-                {
-                    _formatString = "0.";
-                    for (int i = 0; i < format; i++)
-                        _formatString += "#";
-                }
-
-                return _formatString;
-            }
-        }
+        private int _lastFormat = -1;
 
         /// <summary>
-        ///  分割线标签的缓存
+        ///  将标签数值转换为对应小数位时使用的倍数。
         /// </summary>
-        private static Dictionary<float, string> _labelCache = new();
+        private double _formatScale;
 
         /// <summary>
-        ///  分割线标签的缓存最大容量
+        ///  上次显示的舍入值。
         /// </summary>
-        private const int MaxCacheSize = 1000;
+        private float _lastLabelValue;
+
+        /// <summary>
+        ///  上次格式化标签时使用的区域设置。
+        /// </summary>
+        private CultureInfo _lastLabelCulture;
+
+        /// <summary>
+        ///  当前分割线已经格式化的文本。
+        /// </summary>
+        private string _lastLabelText;
 
         /// <summary>
         ///  是否展示分割线
@@ -151,22 +148,53 @@ namespace JH
                 //根据是否展示分割线标签，来决定是否显示标签的文本
                 ShowLabel = showLabel;
 
-                // 如果有标签,设置标签的文本
-                if (label)
-                {
-                    var key = Mathf.RoundToInt(value * Mathf.Pow(10, format)) / Mathf.Pow(10, format);
-                    if (_labelCache.Count > MaxCacheSize) _labelCache.Clear();
-                    if (!_labelCache.TryGetValue(key, out var labelText))
-                    {
-                        labelText = key.ToString(FormatString);
-                        _labelCache[key] = labelText;
-                    }
-
-                    label.text = labelText;
-                }
+                // 每条分割线独立缓存文本，保留各自的小数位和区域格式。
+                UpdateLabel(value);
 
                 this.value = value;
             }
+        }
+
+        /// <summary>
+        ///  更新标签，只在格式或显示值发生改变时重新格式化。
+        /// </summary>
+        /// <param name="newValue">当前坐标轴刻度值。</param>
+        private void UpdateLabel(float newValue)
+        {
+            // 无标签的轴线仍然具备正常定位行为。
+            if (!label) return;
+
+            // 单精度最小非零值在小数点后第 45 位。
+            int digits = Mathf.Clamp(format, 0, 45);
+            bool formatChanged = digits != _lastFormat;
+            if (formatChanged)
+            {
+                // 数字模板仅在小数位设置变化时重新生成。
+                _formatString = digits == 0 ? "0" : "0." + new string('#', digits);
+                _formatScale = Math.Pow(10d, digits);
+                _lastFormat = digits;
+            }
+
+            // 常见刻度保持旧的浮点舍入，大数值使用 double 避免中间结果溢出。
+            float scaled = newValue * (float)_formatScale;
+            float rounded = float.IsNaN(scaled) || float.IsInfinity(scaled)
+                ? (float)(Math.Round(newValue * _formatScale) / _formatScale)
+                : Mathf.Round(scaled) / (float)_formatScale;
+
+            // 舍入后的零沿用没有负号的显示格式。
+            if (rounded == 0f) rounded = 0f;
+            var culture = CultureInfo.CurrentCulture;
+            if (formatChanged || !_lastLabelValue.Equals(rounded) || _lastLabelCulture != culture)
+            {
+                // 相等的显示值共享同一个字符串实例。
+                _lastLabelText = rounded.ToString(_formatString, culture);
+                _lastLabelValue = rounded;
+                _lastLabelCulture = culture;
+            }
+
+            // 内容无变化时保持 TextMeshPro 的现有几何状态。
+            if (label.text != _lastLabelText)
+                label.text = _lastLabelText;
         }
 
         /// <summary>
@@ -184,8 +212,9 @@ namespace JH
             set
             {
                 showLine = value;
-                if (lineImage == null) return;
-                lineImage.enabled = value;
+                // 不重复切换 uGUI 图像的启用状态。
+                if (lineImage && lineImage.enabled != value)
+                    lineImage.enabled = value;
             }
         }
 
@@ -198,8 +227,9 @@ namespace JH
             set
             {
                 showLabel = value;
-                if (label == null) return;
-                label.enabled = value;
+                // 不重复切换 TextMeshPro 的启用状态。
+                if (label && label.enabled != value)
+                    label.enabled = value;
             }
         }
 

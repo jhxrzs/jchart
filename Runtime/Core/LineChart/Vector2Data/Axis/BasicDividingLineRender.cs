@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 #if ODIN_INSPECTOR
 using Sirenix.OdinInspector;
 #endif
@@ -67,194 +66,165 @@ namespace JH
         private int splitCount = 3;
 
         /// <summary>
-        ///  分割线实例
+        ///  当前分割线索引对应的实例和预制体。
         /// </summary>
-        private List<BasicDivisionLine> _dividingLines = new();
+        private readonly List<(BasicDivisionLine Prefab, BasicDivisionLine Line)> _dividingLines = new();
 
         /// <summary>
-        ///  分割线的对象池
+        ///  已回收的实例按来源预制体存放。
         /// </summary>
-        private Dictionary<DivisionLineType, Stack<BasicDivisionLine>> _pool = new();
+        private readonly Dictionary<BasicDivisionLine, Stack<BasicDivisionLine>> _pool = new();
 
         /// <summary>
-        ///  图表的边界处理器
+        ///  是否已收集预制体或场景中预先放置的实例。
+        /// </summary>
+        private bool _childrenCollected;
+
+        /// <summary>
+        ///  图表的边界处理器。
         /// </summary>
         [SerializeField] [HideInInspector] private BoundaryHandler boundaryHandler;
 
         /// <summary>
-        /// 是否是水平分割线
+        ///  是否是水平分割线。
         /// </summary>
         protected virtual bool IsHorizontal => true;
 
+        /// <summary>
+        ///  更新当前分割线的布局和标签。
+        /// </summary>
         public override void Render()
         {
-            if (boundaryHandler == null || !Application.isPlaying) return;
+            // 分割线实例只在运行时维护。
+            if (!boundaryHandler || !Application.isPlaying) return;
 
-            // 渲染分割线
-            RenderSplitLines();
-        }
+            // 场景中已有的分割线也可以继续使用。
+            CollectExistingLines();
 
-        /// <summary>
-        ///  渲染分割线
-        /// </summary>
-        private void RenderSplitLines()
-        {
-            //清空上一次的分割线
-            ClearLastSplitLines();
-
-            // 如果不展示分割线，直接返回
-            if (splitCount <= 0) return;
-
-            //重新计算新得分割线
-            ReCalcNewSplitLines();
-
-            //根据不渲染集合的索引进行隐藏
-            SetHiddenDividingLinesAndLabels();
-        }
-
-        /// <summary>
-        ///  根据不渲染集合的索引进行隐藏标签和分割线
-        /// </summary>
-        private void SetHiddenDividingLinesAndLabels()
-        {
-            for (var index = 0; index < _dividingLines.Count; index++)
+            // 优先回收位置或预制体发生变更的分割线。
+            int count = Mathf.Max(0, splitCount);
+            for (int index = 0; index < _dividingLines.Count; index++)
             {
-                var each = _dividingLines[index];
+                // 预制体一致时让已有实例留在原来的位置。
+                var slot = _dividingLines[index];
+                if (index < count && slot.Prefab == GetPrefab(index, count) && slot.Line) continue;
 
-                // 判定标签是否需要显示隐藏
-                each.ShowLabel = IsNeedShowLabel(index);
-
-                // 判定分割线是否需要显示隐藏
-                each.ShowLine = IsNeedShowLine(index);
-            }
-        }
-
-        /// <summary>
-        ///  判定是否需要显示分割线
-        /// </summary>
-        private bool IsNeedShowLine(int index)
-        {
-            bool needShowLine = true;
-            for (int i = 0; i < hideDividingLines.Length; i++)
-            {
-                if (hideDividingLines[i] == index)
-                {
-                    needShowLine = false;
-                    break;
-                }
+                // 本轮稍后可以立刻复用回收的实例。
+                ReturnLine(slot.Prefab, slot.Line);
+                _dividingLines[index] = default;
             }
 
-            return needShowLine;
-        }
+            // 移除超出当前显示数量的索引。
+            if (_dividingLines.Count > count)
+                _dividingLines.RemoveRange(count, _dividingLines.Count - count);
+            if (count == 0) return;
 
-        /// <summary>
-        ///  判定是否需要显示标签
-        /// </summary>
-        private bool IsNeedShowLabel(int index)
-        {
-            bool needShowLabel = true;
-            for (int i = 0; i < hideDividingLabels.Length; i++)
+            // 每条轴只读取一次范围，单条分割线对应最小值。
+            var range = IsHorizontal ? boundaryHandler.YRange : boundaryHandler.XRange;
+            float interval = count > 1 ? (range.y - range.x) / (count - 1) : 0f;
+            int displayIndex = 0;
+
+            for (int index = 0; index < count; index++)
             {
-                if (hideDividingLabels[i] == index)
-                {
-                    needShowLabel = false;
-                    break;
-                }
-            }
-
-            return needShowLabel;
-        }
-
-        /// <summary>
-        /// 重新计算新得分割线
-        /// </summary>
-        private void ReCalcNewSplitLines()
-        {
-            // 从最小值开始向上递增
-            for (int i = 0; i < splitCount; i++)
-            {
-                // 获取预制体
-                var prefab = i == 0 ? leftOrBottomLinePrefab :
-                    i == splitCount - 1 ? rightOrTopLinePrefab : middleDividingLinePrefab;
+                // 为空的预制体配置保留槽位，但没有可见分割线。
+                if (index == _dividingLines.Count) _dividingLines.Add(default);
+                var prefab = GetPrefab(index, count);
                 if (!prefab) continue;
 
-                // 计算分割线对应的值
-                var value = GetLineValue(i);
-
-                // 获取一个分割线
-                var each = Get(prefab);
-                each.Value = value;
-                
-                // 添加到分割线集合中
-                _dividingLines.Add(each);
-            }
-        }
-
-        /// <summary>
-        ///  获取分割线对应的值
-        /// </summary>
-        private float GetLineValue(int index)
-        {
-            // 获取范围
-            var range = IsHorizontal ? boundaryHandler.YRange : boundaryHandler.XRange;
-
-            // 计算长度
-            var length = range.y - range.x;
-
-            // 计算单个分割线的间隔
-            var splitInterval = length / (splitCount - 1);
-
-            // 计算分割线对应的值
-            return splitInterval * index + range.x;
-        }
-
-        /// <summary>
-        /// 清空上一次的分割线
-        /// </summary>
-        private void ClearLastSplitLines()
-        {
-            //回收分割线
-            var children = GetComponentsInChildren<BasicDivisionLine>();
-
-            // 全部压到栈中，不再持有
-            for (var i = 0; i < children.Length; i++)
-            {
-                var each = children[i];
-                // 设置分割线和标签不可见
-                each.ShowLine = each.ShowLabel = false;
-
-                each.ShowLine = each.ShowLabel = false;
-                if (_pool.TryGetValue(each.divisionLineType, out var stack))
+                // 尺寸不变时通常可以直接更新上次的实例。
+                var line = _dividingLines[index].Line;
+                if (!line)
                 {
-                    stack.Push(each);
+                    // 优先借用同一预制体对应的实例。
+                    line = GetLine(prefab);
+                    _dividingLines[index] = (prefab, line);
                 }
-                else
-                {
-                    _pool[each.divisionLineType] = new Stack<BasicDivisionLine>();
-                    _pool[each.divisionLineType].Push(each);
-                }
-            }
 
-            // 清空集合
-            _dividingLines.Clear();
+                // 数值未变时也应用坐标，用于处理布局变化。
+                line.Value = range.x + interval * index;
+
+                // 保持现有隐藏索引语义，仅统计实际配置的分割线。
+                line.ShowLabel = hideDividingLabels == null || System.Array.IndexOf(hideDividingLabels, displayIndex) < 0;
+                line.ShowLine = hideDividingLines == null || System.Array.IndexOf(hideDividingLines, displayIndex) < 0;
+                displayIndex++;
+            }
         }
 
         /// <summary>
-        ///  获取一个分割线
+        ///  查找指定位置使用的分割线预制体。
         /// </summary>
-        private BasicDivisionLine Get(BasicDivisionLine prefab)
+        /// <param name="index">当前分割线的索引。</param>
+        /// <param name="count">当前分割线的数量。</param>
+        /// <returns>该位置所配置的预制体。</returns>
+        private BasicDivisionLine GetPrefab(int index, int count)
         {
-            if (_pool.TryGetValue(prefab.divisionLineType, out var stack) && stack.Count > 0)
+            // 单条分割线沿用起点样式。
+            if (index == 0) return leftOrBottomLinePrefab;
+            return index == count - 1 ? rightOrTopLinePrefab : middleDividingLinePrefab;
+        }
+
+        /// <summary>
+        ///  首次渲染时收集场景中原有的分割线。
+        /// </summary>
+        private void CollectExistingLines()
+        {
+            // 之后只通过实例槽位和对象池跟踪，不再扫描层级。
+            if (_childrenCollected) return;
+            _childrenCollected = true;
+
+            foreach (var line in GetComponentsInChildren<BasicDivisionLine>())
             {
-                return stack.Pop();
+                // 以预放置分割线的类型匹配可用的预制体。
+                var prefab = line.divisionLineType switch
+                {
+                    DivisionLineType.BottomOrLeft => leftOrBottomLinePrefab,
+                    DivisionLineType.TopOrRight => rightOrTopLinePrefab,
+                    _ => middleDividingLinePrefab
+                };
+                ReturnLine(prefab, line);
+            }
+        }
+
+        /// <summary>
+        ///  回收一个分割线实例。
+        /// </summary>
+        /// <param name="prefab">实例对应的预制体。</param>
+        /// <param name="line">待回收的实例。</param>
+        private void ReturnLine(BasicDivisionLine prefab, BasicDivisionLine line)
+        {
+            // 被销毁的组件无需放回池中。
+            if (!line) return;
+
+            // 回收的实例保留其 Transform，隐藏绘制组件。
+            line.ShowLine = false;
+            line.ShowLabel = false;
+            if (!prefab) return;
+
+            // 预制体不同的分割线保留各自的样式。
+            if (!_pool.TryGetValue(prefab, out var lines))
+                _pool[prefab] = lines = new Stack<BasicDivisionLine>();
+            lines.Push(line);
+        }
+
+        /// <summary>
+        ///  获取一个可写入新位置的分割线。
+        /// </summary>
+        /// <param name="prefab">实例对应的预制体。</param>
+        /// <returns>来自对象池或刚创建的实例。</returns>
+        private BasicDivisionLine GetLine(BasicDivisionLine prefab)
+        {
+            // 跳过在回收后被外部销毁的实例。
+            BasicDivisionLine line = null;
+            if (_pool.TryGetValue(prefab, out var lines))
+            {
+                while (!line && lines.Count > 0)
+                    line = lines.Pop();
             }
 
-            var ret = Instantiate(prefab.gameObject, transform).GetComponent<BasicDivisionLine>();
-
-            // 设置边界处理器
-            ret.BoundaryHandler = boundaryHandler;
-
-            return ret;
+            // 对象池没有可用组件时才实例化。
+            if (!line) line = Instantiate(prefab, transform);
+            line.BoundaryHandler = boundaryHandler;
+            return line;
         }
 
         protected override void OnValidate()
