@@ -142,8 +142,16 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.14f);
         Check(MeshVertices(batches[0]) == 4 && !batches[1].isActiveAndEnabled, "缩小数据会回收多余批次");
 
-        // 将断言状态作为播放器的退出状态。
+        // 验证图形可以独立使用绘图区尺寸，绕过笛卡尔轴绑定。
         Destroy(largeChart.gameObject);
+        var independent = CreateChart(canvas.transform);
+        independent.AddSeries(new PlotFill());
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(independent.GetAxis("x") == null && Vertices(independent, "Plot fill") == 4,
+            "非笛卡尔图层无需注册坐标轴便能提交实际网格");
+
+        // 将断言状态作为播放器的退出状态。
+        Destroy(independent.gameObject);
         Debug.Log($"JCHART COMPOSITION DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
     }
@@ -204,6 +212,40 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         _failed |= !condition;
         if (condition) Debug.Log("JCHART COMPOSITION PASS " + description);
         else Debug.LogError("JCHART COMPOSITION FAIL " + description);
+    }
+
+    /// <summary>仅依赖绘图区矩形的独立图形探针。</summary>
+    private sealed class PlotFill : ChartSeries
+    {
+        /// <summary>创建不绑定坐标轴的图层。</summary>
+        internal PlotFill() : base("probe", "Plot fill")
+        {
+        }
+
+        /// <summary>创建当前图层的 Canvas 图形组件。</summary>
+        /// <param name="layer">当前绘图区提供的图层。</param>
+        /// <returns>可提交真实网格的图形。</returns>
+        protected override UnityEngine.UI.MaskableGraphic CreateGraphic(GameObject layer)
+        {
+            // 非笛卡尔图种也可以使用同一网格实现。
+            return layer.AddComponent<ChartGeometryGraphic>();
+        }
+
+        /// <summary>此探针仅在绘制阶段使用布局尺寸。</summary>
+        protected override void PrepareData()
+        {
+        }
+
+        /// <summary>绘制与当前绘图区角点对齐的矩形。</summary>
+        /// <param name="frame">当前显示布局。</param>
+        protected override void Present(ChartFrame frame)
+        {
+            // 从绘图区直接构建几何，无需任何数值轴。
+            var graphic = (ChartGeometryGraphic)Graphic;
+            var geometry = graphic.BeginFrame();
+            geometry.AddRect(frame.PlotRect, Color.red);
+            graphic.CommitFrame();
+        }
     }
 
     /// <summary>带有业务身份的折线数据。</summary>
