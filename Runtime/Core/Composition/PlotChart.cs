@@ -44,6 +44,9 @@ namespace JH
         /// <summary>当前是否正在为同一画面准备轴、系列和图层。</summary>
         private bool _submitting;
 
+        /// <summary>是否正在安装或释放一个系列的图层。</summary>
+        private bool _changingStructure;
+
         /// <summary>当前绘图区是否已进入销毁阶段。</summary>
         private bool _destroying;
 
@@ -120,10 +123,22 @@ namespace JH
             if (series == null) throw new ArgumentNullException(nameof(series));
             if (_seriesById.ContainsKey(series.Id)) throw new ArgumentException("系列标识已经存在。", nameof(series));
 
-            // 先完成图层创建，成功后再发布到两个集合。
-            series.Attach(this);
-            _series.Add(series);
-            _seriesById.Add(series.Id, series);
+            // 创建图层时隔离自定义回调，直到成员和身份一起提交。
+            _changingStructure = true;
+            try
+            {
+                // 未完成的图层不进入公开系列集合。
+                series.Attach(this);
+                _series.Add(series);
+                _seriesById.Add(series.Id, series);
+            }
+            finally
+            {
+                // 安装失败后仍能继续配置当前图表。
+                _changingStructure = false;
+            }
+
+            // 只有已安装的系列参加刷新。
             Refresh();
             return series;
         }
@@ -137,9 +152,21 @@ namespace JH
             EnsureStructureWritable();
             if (id == null || !_seriesById.Remove(id, out var series)) return false;
 
-            // 释放当前图层后重新计算其他可见系列的范围。
+            // 在释放图层之前移除公开系列中的成员。
             _series.Remove(series);
-            series.Detach();
+            _changingStructure = true;
+            try
+            {
+                // 释放图层时回调只会看到已经提交的剩余成员。
+                series.Detach();
+            }
+            finally
+            {
+                // 释放完成后才能开始下一次结构变化。
+                _changingStructure = false;
+            }
+
+            // 重新计算其他可见系列的范围。
             Refresh();
             return true;
         }
@@ -156,8 +183,8 @@ namespace JH
         /// <summary>安排刷新当前图表中的轴和系列。</summary>
         public void Refresh()
         {
-            // 销毁过程中保留已安排的取消动作。
-            if (!_destroying) Scheduler.Request();
+            // 正在安装的图层随注册完成一起触发刷新。
+            if (!_destroying && !_changingStructure) Scheduler.Request();
         }
 
         /// <summary>从屏幕位置查询已经显示的系列记录。</summary>
@@ -272,7 +299,8 @@ namespace JH
         private void EnsureStructureWritable()
         {
             // 防止自定义系列在遍历期间移除或替换正在处理的图层。
-            if (_submitting || _destroying) throw new InvalidOperationException("图表正在提交或销毁。");
+            if (_submitting || _changingStructure || _destroying)
+                throw new InvalidOperationException("图表正在提交、绑定或销毁。");
         }
 
         /// <summary>按顺序运行各可见系列共享的布局。</summary>

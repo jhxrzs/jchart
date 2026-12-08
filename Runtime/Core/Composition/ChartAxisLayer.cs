@@ -22,6 +22,12 @@ namespace JH
         /// <summary>按可见刻度复用的文本组件。</summary>
         private readonly List<TickLabel> _labels = new();
 
+        /// <summary>最近一次已提交的轴和样式数值。</summary>
+        private readonly List<AxisStamp> _lastAxes = new();
+
+        /// <summary>已经提交网格的绘图区。</summary>
+        private Rect _lastPlot;
+
         /// <summary>当前提交采用的文本数量。</summary>
         private int _labelCount;
 
@@ -46,8 +52,11 @@ namespace JH
         /// <summary>按当前绘图区和范围绘制所有已注册的轴。</summary>
         /// <param name="axes">已经完成范围解析的轴。</param>
         /// <param name="plot">实际图形所在的局部矩形。</param>
-        internal void Submit(IReadOnlyDictionary<string, ChartAxis> axes, Rect plot)
+        internal void Submit(Dictionary<string, ChartAxis> axes, Rect plot)
         {
+            // 高速序列更新而刻度不变时保留完整的轴网格和文字。
+            if (!NeedsUpdate(axes, plot)) return;
+
             // 坐标轴和系列使用完全相同的绘图区。
             _labelCount = 0;
             var geometry = _graphic.BeginFrame();
@@ -61,6 +70,32 @@ namespace JH
             for (int index = _labelCount; index < _labels.Count; index++)
                 _labels[index].Text.gameObject.SetActive(false);
             _graphic.CommitFrame();
+
+            // 保存实际提交的轴状态，供下一帧比较。
+            _lastPlot = plot;
+            _lastAxes.Clear();
+            foreach (var axis in axes.Values) _lastAxes.Add(new AxisStamp(axis));
+        }
+
+        /// <summary>检查需要重新绘制的轴状态。</summary>
+        /// <param name="axes">当前注册的轴集合。</param>
+        /// <param name="plot">本轮绘图区。</param>
+        /// <returns>轴范围、格式、刻度或布局改变时返回 true。</returns>
+        private bool NeedsUpdate(Dictionary<string, ChartAxis> axes, Rect plot)
+        {
+            // 尺寸或轴数量变化会调整标签的实际位置。
+            if (!_lastPlot.Equals(plot) || _lastAxes.Count != axes.Count) return true;
+
+            // 按提交顺序逐一核对轴配置。
+            int index = 0;
+            foreach (var axis in axes.Values)
+            {
+                // 同一根轴的类型与方向不变，只需检查可变值。
+                if (!_lastAxes[index++].Matches(axis)) return true;
+            }
+
+            // 相同的轴配置对应同一个已经显示的网格。
+            return false;
         }
 
         /// <summary>绘制一根轴与它的有效刻度。</summary>
@@ -135,6 +170,43 @@ namespace JH
             // 使用与参考线相同的实际位置摆放刻度文字。
             if (_labelCount == _labels.Count) _labels.Add(new TickLabel(_graphic.transform));
             _labels[_labelCount++].Set(axis, position + outward * 6f, value);
+        }
+
+        /// <summary>一次网格提交使用的完整轴状态。</summary>
+        private readonly struct AxisStamp
+        {
+            /// <summary>对应的轴对象。</summary>
+            private readonly ChartAxis _axis;
+
+            /// <summary>已经使用的刻度范围。</summary>
+            private readonly Vector2 _range;
+
+            /// <summary>已经使用的刻度数量。</summary>
+            private readonly int _count;
+
+            /// <summary>已经使用的标签格式版本。</summary>
+            private readonly int _labelVersion;
+
+            /// <summary>捕获一项轴绘制输入。</summary>
+            /// <param name="axis">已用于绘制的坐标轴。</param>
+            internal AxisStamp(ChartAxis axis)
+            {
+                // 保存有效范围和可变显示配置。
+                _axis = axis;
+                _range = axis.Range;
+                _count = axis.TickCount;
+                _labelVersion = axis.LabelVersion;
+            }
+
+            /// <summary>核对轴是否仍可复用这次画面。</summary>
+            /// <param name="axis">当前绘图区中的坐标轴。</param>
+            /// <returns>显示相关输入一致时返回 true。</returns>
+            internal bool Matches(ChartAxis axis)
+            {
+                // 直接比较值和身份，检测细微范围调整。
+                return ReferenceEquals(_axis, axis) && _range.Equals(axis.Range) &&
+                    _count == axis.TickCount && _labelVersion == axis.LabelVersion;
+            }
         }
 
         /// <summary>缓存一条重复绘制的轴标签及其格式输入。</summary>

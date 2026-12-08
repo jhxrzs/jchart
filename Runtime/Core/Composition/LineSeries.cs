@@ -30,6 +30,12 @@ namespace JH
         /// <summary>包含原始来源和缺测信息的轴值。</summary>
         private readonly List<PreparedPoint> _points = new();
 
+        /// <summary>保留峰谷和原始来源的显示点缓冲。</summary>
+        private readonly List<PreparedPoint> _sampled = new();
+
+        /// <summary>当前图层使用的目标显示点数，零表示完整绘制。</summary>
+        private int _maxDisplayPoints = 500;
+
         /// <summary>已显示画面可以命中的线段。</summary>
         private List<VisibleSegment> _displayed = new();
 
@@ -75,6 +81,22 @@ namespace JH
                 if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _width = Mathf.Max(0f, value);
                 RequestRefresh();
+            }
+        }
+
+        /// <summary>设置显示点的目标上限，零表示完整绘制，保留断点时允许超出目标。</summary>
+        public int MaxDisplayPoints
+        {
+            // 默认密集折线只绘制能体现峰谷的缩减序列。
+            get => _maxDisplayPoints;
+            set
+            {
+                // 全量和有限预算可以在同一个数据系列上切换。
+                if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
+                int target = value == 0 ? 0 : Mathf.Max(2, value);
+                if (target == _maxDisplayPoints) return;
+                _maxDisplayPoints = target;
+                InvalidateData();
             }
         }
 
@@ -156,6 +178,9 @@ namespace JH
                 _points.Add(new PreparedPoint(index, _identify?.Invoke(sample), value, breakBefore));
                 breakBefore = false;
             }
+
+            // 轴范围来自全部数据，绘制预算只筛选显示点。
+            PrepareDisplayPoints();
         }
 
         /// <summary>把当前系列的范围提供给它绑定的两根轴。</summary>
@@ -178,12 +203,13 @@ namespace JH
             _pending.Clear();
             if (_width > 0f && frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
             {
-                // 分段构建几何，缺测之间没有连接。
-                for (int index = 1; index < _points.Count; index++)
+                // 图上只使用本轮选择的显示点，段之间保留缺测间隔。
+                var points = _sampled.Count == 0 ? _points : _sampled;
+                for (int index = 1; index < points.Count; index++)
                 {
                     // 在双轴的有效范围内裁剪实线。
-                    var a = _points[index - 1];
-                    var b = _points[index];
+                    var a = points[index - 1];
+                    var b = points[index];
                     if (b.BreakBefore || !projection.TryProjectSegment(a.Value, b.Value, out var start, out var end))
                         continue;
                     if ((end - start).sqrMagnitude < 0.000001f) continue;
@@ -227,6 +253,70 @@ namespace JH
 
             // 返回是否命中任何可见段。
             return found;
+        }
+
+        /// <summary>按现有绘制顺序选择显示点和峰谷。</summary>
+        private void PrepareDisplayPoints()
+        {
+            // 小数据集与完整绘制模式直接使用原始准备结果。
+            _sampled.Clear();
+            if (_maxDisplayPoints == 0 || _points.Count <= _maxDisplayPoints) return;
+
+            // 把预算按连续区段分配，每一段保留自己的首尾与缺测边界。
+            int first = 0;
+            for (int index = 1; index < _points.Count; index++)
+            {
+                // 遇到断点时结束上一段，下一段单独选择峰谷。
+                if (!_points[index].BreakBefore) continue;
+                SampleRun(first, index);
+                first = index;
+            }
+
+            // 最后一段的边界由准备结果的总点数确定。
+            SampleRun(first, _points.Count);
+        }
+
+        /// <summary>在一个连续区段内从等长桶选出峰谷。</summary>
+        /// <param name="first">区段第一个点的索引。</param>
+        /// <param name="end">区段结束的排除索引。</param>
+        private void SampleRun(int first, int end)
+        {
+            // 短区段和独立点至少保留现有的可见边界。
+            int length = end - first;
+            int target = Math.Max(2, (int)((long)length * _maxDisplayPoints / _points.Count));
+            if (length <= target)
+            {
+                // 数据较少时复制这段的全部点及原始来源。
+                for (int index = first; index < end; index++) _sampled.Add(_points[index]);
+                return;
+            }
+
+            // 区段首尾固定保留，剩余预算按每桶两个极值分配。
+            _sampled.Add(_points[first]);
+            int buckets = (target - 2) / 2;
+            int innerLength = length - 2;
+            for (int bucket = 0; bucket < buckets; bucket++)
+            {
+                // 使用整数边界保证各桶连续衔接、不重复采样端点。
+                int low = first + 1 + (int)((long)innerLength * bucket / buckets);
+                int high = first + 1 + (int)((long)innerLength * (bucket + 1) / buckets);
+                int minimum = low;
+                int maximum = low;
+                for (int index = low + 1; index < high; index++)
+                {
+                    // 原始业务来源随峰谷点一起保留。
+                    float value = _points[index].Value.y;
+                    if (value < _points[minimum].Value.y) minimum = index;
+                    if (value > _points[maximum].Value.y) maximum = index;
+                }
+
+                // 同桶极值按原绘制顺序写入以保持曲线连贯。
+                _sampled.Add(_points[Math.Min(minimum, maximum)]);
+                if (minimum != maximum) _sampled.Add(_points[Math.Max(minimum, maximum)]);
+            }
+
+            // 结束当前连续段，后续区段仍保留自己的分段标识。
+            _sampled.Add(_points[end - 1]);
         }
 
         /// <summary>在需要排序时重建按业务顺序排列的源索引。</summary>

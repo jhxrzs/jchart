@@ -108,6 +108,7 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         largeChart.AddAxis(new ChartAxis("y", ChartAxisSide.Left));
         var large = largeChart.AddSeries(new LineSeries<Vector2>("dense", "Dense", new("x", "y"),
             new VectorMapper(), Color.white));
+        large.MaxDisplayPoints = 0;
 
         // 点间上下交替，形成足够长且不会被跳过的线段。
         var data = new Vector2[15003];
@@ -123,7 +124,16 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         Check(batches.Length == 2 && MeshVertices(batches[0]) == 60000 && MeshVertices(batches[1]) == 8,
             "超过单块限制的折线由两块实际 Canvas 网格提交");
 
-        // 隐藏系列时同时隐藏全部批次，后续短数据也不保留旧批次画面。
+        // 缩减显示点只改变图形预算，保留完整原始数据和范围。
+        large.MaxDisplayPoints = 500;
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(large.Data.Count == 15003 && MeshVertices(batches[0]) <= 1996 &&
+            largeChart.GetAxis("y").Range == new Vector2(0f, 1f) && !batches[1].isActiveAndEnabled,
+            "密集折线按显示预算保留峰谷与全量数据范围");
+
+        // 恢复完整绘制，验证整系列隐藏时的批次状态。
+        large.MaxDisplayPoints = 0;
+        yield return new WaitForSecondsRealtime(0.14f);
         large.Visible = false;
         yield return new WaitForSecondsRealtime(0.14f);
         Check(!batches[0].isActiveAndEnabled && !batches[1].isActiveAndEnabled, "隐藏密集系列会隐藏全部批次");

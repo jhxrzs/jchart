@@ -20,6 +20,11 @@
       "displayName": "BarChartSample",
       "description": "2D grouped, stacked and percentage bars with signed values.",
       "path": "Samples~/BarChartSample"
+    },
+    {
+      "displayName": "CompositeChartSample",
+      "description": "Mixed line and bar series, two value axes, a legend and record inspection.",
+      "path": "Samples~/CompositeChartSample"
     }
   ],
   "author": {
