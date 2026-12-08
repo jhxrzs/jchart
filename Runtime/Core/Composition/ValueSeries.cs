@@ -77,14 +77,11 @@ namespace JH
             new(201, 148, 231, 255), new(228, 219, 118, 255)
         };
 
-        /// <summary>将原始记录转换为具名数值的规则。</summary>
-        private readonly IValuePointMapper<TPoint> _mapper;
-
-        /// <summary>按准备阶段写入顺序保存的有效数据。</summary>
-        private readonly List<ChartValuePoint> _mapped = new();
+        /// <summary>将原始记录转换为具名数值并复用映射缓存。</summary>
+        private readonly ChartValueBuffer<TPoint> _mapped;
 
         /// <summary>读取准备好的数值和原始位置。</summary>
-        protected IReadOnlyList<ChartValuePoint> Values => _mapped;
+        protected IReadOnlyList<ChartValuePoint> Values => _mapped.Values;
 
         /// <summary>创建支持有名称数值数据的图表系列。</summary>
         /// <param name="id">绘图区中的系列标识。</param>
@@ -95,27 +92,29 @@ namespace JH
             : base(id, name, storage)
         {
             // 各图种可在不改变业务类型的情况下使用同一套有效值处理。
-            _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
+            _mapped = new ChartValueBuffer<TPoint>(mapper);
         }
 
         /// <summary>按存储顺序转换要参加绘制的数据项。</summary>
         protected override void PrepareData()
         {
             // 静态样式和绘图区变化可以复用准备好的映射结果。
-            _mapped.Clear();
-            for (int index = 0; index < Data.Count; index++)
-            {
-                // 当前准备层只接收可以转换为有限数值的业务记录。
-                var point = Data[index];
-                if (_mapper.TryMap(in point, out var mapped) && float.IsFinite(mapped.Value))
-                    _mapped.Add(new ChartValuePoint(index, mapped));
-            }
+            _mapped.Prepare(Data);
         }
 
         /// <summary>确定当前数据项的实际显示颜色。</summary>
         /// <param name="point">需要确定颜色的数据项。</param>
         /// <returns>业务覆盖颜色或稳定的默认色。</returns>
         protected static Color32 GetColor(ChartValuePoint point)
+        {
+            // 二维和空间具名图种使用同一颜色规则。
+            return ResolveColor(point);
+        }
+
+        /// <summary>从原始记录或稳定调色板取得业务颜色。</summary>
+        /// <param name="point">需要着色的已准备具名数值。</param>
+        /// <returns>该记录应该采用的基础颜色。</returns>
+        internal static Color32 ResolveColor(ChartValuePoint point)
         {
             // 显式样式优先，其他值按源顺序选择确定性颜色。
             return point.Data.Color.HasValue ? (Color32)point.Data.Color.Value : DefaultColors[point.Index % DefaultColors.Length];

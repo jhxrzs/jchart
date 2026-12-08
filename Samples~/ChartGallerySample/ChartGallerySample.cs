@@ -75,6 +75,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         RegisterCoordinatePages();
         RegisterIndicatorPages();
         RegisterTopologyPages();
+        RegisterSpatialPages();
         BuildNavigation();
 
         // 首先显示一个有明确几何与交互的样例。
@@ -104,6 +105,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         var holder = Box("Current plot", _plotHost, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         _plot = holder.gameObject.AddComponent<PlotChart>();
         page.Build(_plot);
+        BindSpatialPage();
 
         // 显示与当前图种对应的标题和交互信息。
         _current = index;
@@ -147,6 +149,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
     {
         // 覆盖 Canvas 不需要把指定相机传入图表拾取。
         if (!_plot || Mouse.current == null) return;
+        if (HandleSpatialInput(Mouse.current)) return;
         if (_plot.TryHitScreen(Mouse.current.position.ReadValue(), null, 11f, out var hit))
         {
             // 当前展示点不变时复用字符串和已有文字网格。
@@ -156,7 +159,8 @@ public sealed partial class ChartGallerySample : MonoBehaviour
             _lastSource = hit.Source;
             string source = hit.Label ?? _plot.GetSeries(hit.SeriesId)?.Name ?? hit.SeriesId;
             string record = hit.RecordId.HasValue ? $"   ·   record {hit.RecordId}" : string.Empty;
-            _details.text = $"{source}   ·   {hit.Value.x:0.##} / {hit.Value.y:0.##}{record}";
+            string depth = hit.DepthValue.HasValue ? $" / {hit.DepthValue.Value:0.##}" : string.Empty;
+            _details.text = $"{source}   ·   {hit.Value.x:0.##} / {hit.Value.y:0.##}{depth}{record}";
             return;
         }
 

@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Spatial/Pyramid3DSeries.cs')) {
+            # 空间测试使用可见网格检查投影、遮挡和旋转。
+            $scripts += 'JChartSpatialValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Topology/SankeySeries.cs')) {
             # 验证树节点、连接和流量在实际图形中对应源数据。
             $scripts += 'JChartTopologyValidation.cs'
@@ -157,6 +161,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartSpatialValidation.cs') {
+            # 使用相同 Canvas 与图形设备核对各类空间图。
+            $runs += @{ Mode = 'verify-jchart-spatial'; Width = 1280; Height = 720; Completion = 'JCHART SPATIAL DONE failed=False' }
+        }
         if ($scripts -contains 'JChartTopologyValidation.cs') {
             # 检查无效层级保护和不同关系集合的稳定命中。
             $runs += @{ Mode = 'verify-jchart-topology'; Width = 1280; Height = 720; Completion = 'JCHART TOPOLOGY DONE failed=False' }

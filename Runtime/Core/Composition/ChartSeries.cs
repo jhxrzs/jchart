@@ -35,6 +35,9 @@ namespace JH
         /// <summary>命中位置对应的轴值或图种原始值。</summary>
         public Vector2 Value { get; }
 
+        /// <summary>三维图的原始深度值，普通二维图使用空值。</summary>
+        public float? DepthValue { get; }
+
         /// <summary>记录的可选可读名称。</summary>
         public string Label { get; }
 
@@ -61,8 +64,9 @@ namespace JH
         /// <param name="recordId">数据提供方可选的稳定记录标识。</param>
         /// <param name="label">提示框可以使用的记录名称。</param>
         /// <param name="source">当前命中的原始输入集合。</param>
+        /// <param name="depthValue">三维记录的可选原始深度。</param>
         public ChartHit(string seriesId, int dataIndex, Vector2 value, float distance, long? recordId, string label,
-            ChartHitSource source)
+            ChartHitSource source, float? depthValue = null)
         {
             // 将画面上的值与其具体业务记录和数据集合关联。
             SeriesId = seriesId;
@@ -70,6 +74,7 @@ namespace JH
             RecordId = recordId;
             Label = label;
             Source = source;
+            DepthValue = depthValue;
             Value = value;
             Distance = distance;
         }
