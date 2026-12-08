@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using System;
+using System.Buffers;
+using UnityEngine;
 using System.Collections.Generic;
 
 namespace JH
@@ -17,25 +19,58 @@ namespace JH
         public static void LttbDownSample(
             IReadOnlyList<Vector2> origin, int threshold, List<Vector2> result)
         {
-            int n = origin.Count;
-
-            // 允许调用方使用同一个 List 作为输入和输出。
-            if (ReferenceEquals(origin, result))
+            // 无须降采样时保留输入输出为同一个集合的行为。
+            int count = origin.Count;
+            if (threshold >= count || threshold < 3)
             {
-                // 无须采样时保留原集合，采样时保护即将读取的数据。
-                if (threshold >= n || threshold < 3) return;
-                origin = result.ToArray();
-            }
+                // 输入和输出相同，原集合已经包含全部数据。
+                if (ReferenceEquals(origin, result)) return;
 
-            // 1. 检查参数合法性，如果目标点数过多或过少，直接返回原始数据
-            if (threshold >= n || threshold < 3)
-            {
+                // 复制其余有效的输入集合。
                 result.Clear();
                 result.AddRange(origin);
                 return;
             }
 
-            result.Clear(); // 保证结果是空的
+            // 数组已有连续内存，可以直接按索引读取采样点。
+            if (origin is Vector2[] array)
+            {
+                Sample(array.AsSpan(), threshold, result);
+                return;
+            }
+
+            // 从池中租用连续缓冲，去掉采样内层循环的接口索引调用。
+            var buffer = ArrayPool<Vector2>.Shared.Rent(count);
+            try
+            {
+                // 内置排序结果是 List，可一次性复制；自定义输入按索引读取。
+                if (origin is List<Vector2> list)
+                    list.CopyTo(buffer);
+                else
+                    for (int index = 0; index < count; index++)
+                        buffer[index] = origin[index];
+
+                // 完成快照后才写输出，也支持以同一个列表进行原地采样。
+                Sample(buffer.AsSpan(0, count), threshold, result);
+            }
+            finally
+            {
+                // 每次刷新归还缓冲，多个图表可以轮流使用同一块内存。
+                ArrayPool<Vector2>.Shared.Return(buffer);
+            }
+        }
+
+        /// <summary>
+        ///  在连续数据上按原有的桶边界和面积比较规则选取采样点。
+        /// </summary>
+        /// <param name="origin">按 X 排序的连续采样输入。</param>
+        /// <param name="threshold">输出点数。</param>
+        /// <param name="result">复用的输出列表。</param>
+        private static void Sample(ReadOnlySpan<Vector2> origin, int threshold, List<Vector2> result)
+        {
+            // 清空输出并以输入长度确定桶的分布。
+            result.Clear();
+            int n = origin.Length;
 
             // 2. 计算每个bucket的大小（去掉首尾点后，剩下的点均分到 threshold-2 个bucket）
             float bucketSize = (n - 2f) / (threshold - 2); // 用float避免误差

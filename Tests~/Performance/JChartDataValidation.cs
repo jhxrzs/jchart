@@ -45,6 +45,17 @@ public sealed class JChartDataValidation : MonoBehaviour
         LttbUtility.LttbDownSample(data, 312, data);
         Check(sampled.SequenceEqual(data) && data[0].x == 0f && data[^1].x == 10000f, "LTTB 原地采样保留首尾和已有采样结果");
 
+        // 三种连续数据入口应选择同一批点，包括桶内的尖峰和首尾。
+        var signal = new[] { new Vector2(0, 0), new Vector2(1, 1), new Vector2(2, 8), new Vector2(3, 0),
+            new Vector2(4, 0), new Vector2(5, -9), new Vector2(6, -1), new Vector2(7, 0) };
+        var expected = new[] { signal[0], signal[2], signal[5], signal[7] };
+        LttbUtility.LttbDownSample(signal, 4, sampled);
+        Check(sampled.SequenceEqual(expected), "数组采样保留原算法选择的两个尖峰及首尾");
+        LttbUtility.LttbDownSample(new List<Vector2>(signal), 4, sampled);
+        Check(sampled.SequenceEqual(expected), "列表的连续快照与数组采样结果一致");
+        LttbUtility.LttbDownSample(Array.AsReadOnly(signal), 4, sampled);
+        Check(sampled.SequenceEqual(expected), "通用只读列表的采样结果一致");
+
         // 停止示例写入，使用当前图表检查容量和相等边界。
         yield return null;
         FindAnyObjectByType<TestChart>().enabled = false;
