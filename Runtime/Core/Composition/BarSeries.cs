@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace JH
 {
@@ -19,50 +18,13 @@ namespace JH
 
     /// <summary>一个能与其他系列共用坐标轴和柱槽布局的柱状系列。</summary>
     /// <typeparam name="TPoint">柱形源记录的值类型。</typeparam>
-    public sealed class BarSeries<TPoint> : PointSeries<TPoint>, IBarLayoutMember where TPoint : struct
+    public sealed class BarSeries<TPoint> : BarLayoutSeries<TPoint> where TPoint : struct
     {
-        /// <summary>当前柱形使用的系列布局。</summary>
-        private readonly BarSeriesGroup _group;
-
-        /// <summary>系列的业务数据转换规则。</summary>
-        private readonly IBarPointMapper<TPoint> _mapper;
-
-        /// <summary>命中后可选的业务记录标识。</summary>
-        private readonly Func<TPoint, long> _identify;
-
-        /// <summary>按类别身份索引的原始记录和值。</summary>
-        private readonly Dictionary<string, BarValue> _values = new(StringComparer.Ordinal);
-
-        /// <summary>当前布局为本系列分配的柱段。</summary>
-        private readonly List<BarColumn> _columns = new();
-
         /// <summary>提交以后可用于拾取的柱形。</summary>
         private List<VisibleColumn> _visible = new();
 
         /// <summary>当前构建中的柱形拾取数据。</summary>
         private List<VisibleColumn> _pending = new();
-
-        /// <summary>柱形区域的绘制颜色。</summary>
-        private Color _color;
-
-        /// <summary>当前系列的显示颜色。</summary>
-        public Color Color
-        {
-            // 读取图例和绘制使用的颜色。
-            get => _color;
-            set
-            {
-                // 样式变化可复用已经映射的业务记录。
-                _color = value;
-                RequestRefresh();
-            }
-        }
-
-        /// <summary>系列参加的横向或纵向柱槽布局。</summary>
-        protected override IChartSeriesLayout Layout => _group;
-
-        /// <summary>共用柱槽布局使用的组身份。</summary>
-        BarSeriesGroup IBarLayoutMember.Group => _group;
 
         /// <summary>创建可以绑定到公共绘图区的柱形系列。</summary>
         /// <param name="id">图表内唯一的系列标识。</param>
@@ -73,61 +35,8 @@ namespace JH
         /// <param name="identify">原始记录的可选稳定身份。</param>
         /// <param name="storage">由系列管理的原始数据存储。</param>
         public BarSeries(string id, string name, BarSeriesGroup group, IBarPointMapper<TPoint> mapper, Color color,
-            Func<TPoint, long> identify = null, IList<TPoint> storage = null) : base(id, name, storage)
+            Func<TPoint, long> identify = null, IList<TPoint> storage = null) : base(id, name, group, mapper, color, identify, storage)
         {
-            // 数据、轴与系列布局分别进行配置。
-            _group = group ?? throw new ArgumentNullException(nameof(group));
-            _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
-            _color = color;
-            _identify = identify;
-        }
-
-        /// <summary>创建柱形使用的画布图层。</summary>
-        /// <param name="layer">所属绘图区创建的图层对象。</param>
-        /// <returns>支持分批提交的柱形图形。</returns>
-        protected override MaskableGraphic CreateGraphic(GameObject layer)
-        {
-            // 复用其他图种使用的矩形和网格绘制路径。
-            return layer.AddComponent<ChartGeometryGraphic>();
-        }
-
-        /// <summary>按业务类目建立本系列的数值索引。</summary>
-        protected override void PrepareData()
-        {
-            // 原始记录保持不变，绘制同一类目时使用最后的有效值。
-            _values.Clear();
-            for (int index = 0; index < Data.Count; index++)
-            {
-                // 缺测或无效值不参与柱槽布局。
-                var point = Data[index];
-                if (_mapper.TryMap(in point, out var key, out float value) && key != null && float.IsFinite(value))
-                    _values[key] = new BarValue(value, index, _identify?.Invoke(point));
-            }
-        }
-
-        /// <summary>重置本轮的柱槽分配结果。</summary>
-        void IBarLayoutMember.ClearLayout()
-        {
-            // 保留列表容量，复用之前分配的柱段缓冲。
-            _columns.Clear();
-        }
-
-        /// <summary>按类目读取本系列的绘图数据。</summary>
-        /// <param name="category">业务类目标识。</param>
-        /// <param name="value">对应的原始记录来源与值。</param>
-        /// <returns>本系列包含该类目时返回 true。</returns>
-        bool IBarLayoutMember.TryGetBar(string category, out BarValue value)
-        {
-            // 布局层不依赖系列的原始数据类型。
-            return _values.TryGetValue(category, out value);
-        }
-
-        /// <summary>保存当前共用布局计算出的柱段。</summary>
-        /// <param name="column">包含轴值起止位置的柱段。</param>
-        void IBarLayoutMember.AddColumn(BarColumn column)
-        {
-            // 保留顺序供绘制和命中查询共用。
-            _columns.Add(column);
         }
 
         /// <summary>将有效柱段绘制到系列自己的图层。</summary>
@@ -138,15 +47,15 @@ namespace JH
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
             _pending.Clear();
-            var axes = _group.Axes;
+            var axes = Group.Axes;
             if (frame.TryGetProjection(axes.Horizontal, axes.Vertical, out var projection))
             {
                 // 对每个柱段使用所属轴范围进行矩形剪裁。
-                foreach (var column in _columns)
+                foreach (var column in Columns)
                 {
                     // 超出视窗或无面积的柱子没有可见几何。
                     if (!projection.TryProjectRect(column.Start, column.End, out var rect)) continue;
-                    geometry.AddRect(rect, _color);
+                    geometry.AddRect(rect, Color);
                     _pending.Add(new VisibleColumn(rect, column));
                 }
             }

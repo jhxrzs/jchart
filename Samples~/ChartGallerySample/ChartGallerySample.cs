@@ -70,6 +70,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         RegisterCartesianDetailPages();
         RegisterDimensionPages();
         RegisterCoordinatePages();
+        RegisterIndicatorPages();
         BuildNavigation();
 
         // 首先显示一个有明确几何与交互的样例。

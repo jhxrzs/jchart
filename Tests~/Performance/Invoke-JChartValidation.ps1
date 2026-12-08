@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/GanttSeries.cs')) {
+            # 从实际已提交的几何验证业务图种。
+            $scripts += 'JChartIndicatorValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/CalendarHeatmapSeries.cs')) {
             # 独立坐标保留原始值和可见位置。
             $scripts += 'JChartCoordinateValidation.cs'
@@ -149,6 +153,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartIndicatorValidation.cs') {
+            # 测试各图种的可见裁切区域和原始命中。
+            $runs += @{ Mode = 'verify-jchart-indicators'; Width = 1280; Height = 720; Completion = 'JCHART INDICATORS DONE failed=False' }
+        }
         if ($scripts -contains 'JChartCoordinateValidation.cs') {
             # 验证角度、反向数值轴和自然日格的真实命中。
             $runs += @{ Mode = 'verify-jchart-coordinate'; Width = 1280; Height = 720; Completion = 'JCHART COORDINATE DONE failed=False' }
