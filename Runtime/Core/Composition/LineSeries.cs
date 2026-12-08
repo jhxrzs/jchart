@@ -7,7 +7,7 @@ namespace JH
 {
     /// <summary>绘制在一个复合绘图区中的强类型折线系列。</summary>
     /// <typeparam name="TPoint">原始记录的值类型。</typeparam>
-    public sealed class LineSeries<TPoint> : PointSeries<TPoint> where TPoint : struct
+    public sealed partial class LineSeries<TPoint> : PointSeries<TPoint> where TPoint : struct
     {
         /// <summary>系列使用的横轴和纵轴。</summary>
         private readonly ChartAxisBinding _axes;
@@ -190,7 +190,10 @@ namespace JH
             // 空系列或尚未完成轴绑定的系列没有可见范围。
             if (_points.Count == 0 || !collector.HasAxes(_axes)) return;
             collector.Include(_axes.Horizontal, new Vector2(_minimum.x, _maximum.x));
-            collector.Include(_axes.Vertical, new Vector2(_minimum.y, _maximum.y));
+            // 面积的参考值参加自动范围，固定轴继续决定实际裁切区间。
+            var vertical = _fill.a == 0 ? new Vector2(_minimum.y, _maximum.y) :
+                new Vector2(Mathf.Min(_minimum.y, _baseline), Mathf.Max(_maximum.y, _baseline));
+            collector.Include(_axes.Vertical, vertical);
         }
 
         /// <summary>按本轮坐标范围裁剪、绘制并记录可命中的折线。</summary>
@@ -201,23 +204,11 @@ namespace JH
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
             _pending.Clear();
-            if (_width > 0f && frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
+            if ((_width > 0f || _fill.a != 0) && frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
             {
-                // 图上只使用本轮选择的显示点，段之间保留缺测间隔。
+                // 无论采用何种绘制形式，图形只使用实际预算中的显示点。
                 var points = _sampled.Count == 0 ? _points : _sampled;
-                for (int index = 1; index < points.Count; index++)
-                {
-                    // 在双轴的有效范围内裁剪实线。
-                    var a = points[index - 1];
-                    var b = points[index];
-                    if (b.BreakBefore || !projection.TryProjectSegment(a.Value, b.Value, out var start, out var end))
-                        continue;
-                    if ((end - start).sqrMagnitude < 0.000001f) continue;
-
-                    // 绘制和交互使用相同的实际线段。
-                    geometry.AddLine(start, end, _width, _color);
-                    _pending.Add(new VisibleSegment(a, b, start, end));
-                }
+                DrawPath(geometry, in projection, points);
             }
 
             // Canvas 和命中测试以相同的一次提交为准。
@@ -244,8 +235,9 @@ namespace JH
                 float distance = (segment.Start + direction * fraction - localPoint).sqrMagnitude;
                 if (distance > best) continue;
 
-                // 把最近端点的业务记录作为可重复的来源。
-                var source = fraction < 0.5f ? segment.First : segment.Second;
+                // 按未裁剪曲线的相对位置选择来源，避免边缘命中跳到离开视口的数据。
+                float original = Mathf.LerpUnclamped(segment.From, segment.To, fraction);
+                var source = original < 0.5f ? segment.First : segment.Second;
                 hit = new ChartHit(Id, source.Index, source.Value, Mathf.Sqrt(distance), source.Id);
                 best = distance;
                 found = true;
@@ -395,18 +387,28 @@ namespace JH
             /// <summary>裁剪后的显示终点。</summary>
             internal readonly Vector2 End;
 
+            /// <summary>当前可见起点在原始数据段中的位置。</summary>
+            internal readonly float From;
+
+            /// <summary>当前可见终点在原始数据段中的位置。</summary>
+            internal readonly float To;
+
             /// <summary>将实际显示线段和源记录关联。</summary>
             /// <param name="first">起点记录。</param>
             /// <param name="second">终点记录。</param>
             /// <param name="start">裁剪后的位置。</param>
             /// <param name="end">裁剪后的第二个位置。</param>
-            internal VisibleSegment(PreparedPoint first, PreparedPoint second, Vector2 start, Vector2 end)
+            /// <param name="from">裁剪起点对应的原始参数。</param>
+            /// <param name="to">裁剪终点对应的原始参数。</param>
+            internal VisibleSegment(PreparedPoint first, PreparedPoint second, Vector2 start, Vector2 end, float from, float to)
             {
                 // 同时保存这次可见几何和它对应的数据来源。
                 First = first;
                 Second = second;
                 Start = start;
                 End = end;
+                From = from;
+                To = to;
             }
         }
     }

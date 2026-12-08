@@ -178,7 +178,24 @@ namespace JH
         /// <returns>线段与当前绘图区相交时返回 true。</returns>
         public bool TryProjectSegment(Vector2 first, Vector2 second, out Vector2 start, out Vector2 end)
         {
+            // 只需要可见位置的图种可以省略裁剪比例。
+            return TryProjectSegment(first, second, out start, out end, out _, out _);
+        }
+
+        /// <summary>同时取得线段裁剪后的局部位置及其原始参数。</summary>
+        /// <param name="first">裁剪前的第一个业务坐标。</param>
+        /// <param name="second">裁剪前的第二个业务坐标。</param>
+        /// <param name="start">裁剪后局部线段的起点。</param>
+        /// <param name="end">裁剪后局部线段的终点。</param>
+        /// <param name="from">起点在原始未裁剪线段上的参数。</param>
+        /// <param name="to">终点在原始未裁剪线段上的参数。</param>
+        /// <returns>线段与当前投影范围有交集时返回 true。</returns>
+        internal bool TryProjectSegment(Vector2 first, Vector2 second, out Vector2 start, out Vector2 end,
+            out double from, out double to)
+        {
             // 常见情况下两端均可见，无需进行区间剪裁。
+            from = 0d;
+            to = 1d;
             if (Contains(first) && Contains(second))
             {
                 // 两端按同一坐标映射提交给图形层。
@@ -188,8 +205,6 @@ namespace JH
             }
 
             // 在轴值空间用双精度截取线段，避免超宽数据先被错误夹到边缘。
-            double from = 0d;
-            double to = 1d;
             if (ClipAxis(first.x, second.x, XRange, ref from, ref to) &&
                 ClipAxis(first.y, second.y, YRange, ref from, ref to))
             {

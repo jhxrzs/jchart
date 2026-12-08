@@ -158,10 +158,10 @@ namespace JH
                 float top = (float)Math.Min(1d, (last - index) / (1d - _gap));
                 if (bottom >= top) continue;
                 shape.AsSpan().CopyTo(polygon);
-                int corners = Clip(polygon, shape.Length, buffer, 0, (float)left, true);
-                corners = Clip(buffer, corners, polygon, 0, (float)right, false);
-                corners = Clip(polygon, corners, buffer, 1, bottom, true);
-                corners = Clip(buffer, corners, polygon, 1, top, false);
+                int corners = ChartPolygonClip.Clip(polygon, shape.Length, buffer, 0, (float)left, true);
+                corners = ChartPolygonClip.Clip(buffer, corners, polygon, 0, (float)right, false);
+                corners = ChartPolygonClip.Clip(polygon, corners, buffer, 1, bottom, true);
+                corners = ChartPolygonClip.Clip(buffer, corners, polygon, 1, top, false);
                 if (corners < 3) continue;
 
                 // 将剩余多边形映射到局部 Canvas，再以同一组面片参与交互。
@@ -181,38 +181,6 @@ namespace JH
                     _areas.AddTriangle(polygon[0], polygon[corner - 1], polygon[corner], hit);
                 }
             }
-        }
-
-        /// <summary>用水平或垂直半平面裁切一个符号轮廓。</summary>
-        /// <param name="input">提供有效顶点的上轮缓冲。</param>
-        /// <param name="count">输入有效顶点数。</param>
-        /// <param name="output">接收裁切结果的独立缓冲。</param>
-        /// <param name="axis">需要比较的横向或纵向分量。</param>
-        /// <param name="limit">符号归一化坐标内的边界。</param>
-        /// <param name="greater">是否保留大于等于当前边界的一侧。</param>
-        /// <returns>新轮廓的有效顶点数。</returns>
-        private static int Clip(ReadOnlySpan<Vector2> input, int count, Span<Vector2> output, int axis, float limit,
-            bool greater)
-        {
-            // 空轮廓无需再参加剩余平面裁切。
-            if (count == 0) return 0;
-            int written = 0;
-            var previous = input[count - 1];
-            bool previousInside = greater ? previous[axis] >= limit : previous[axis] <= limit;
-            for (int index = 0; index < count; index++)
-            {
-                // 跨界时插入交点，保留内部顶点与原折线顺序。
-                var current = input[index];
-                bool inside = greater ? current[axis] >= limit : current[axis] <= limit;
-                if (inside != previousInside && previous[axis] != limit && current[axis] != limit)
-                    output[written++] = Vector2.LerpUnclamped(previous, current, (limit - previous[axis]) / (current[axis] - previous[axis]));
-                if (inside) output[written++] = current;
-                previous = current;
-                previousInside = inside;
-            }
-
-            // 后续步骤只读取本次写入范围。
-            return written;
         }
 
         /// <summary>拾取已显示符号所代表的原始柱值。</summary>

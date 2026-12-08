@@ -95,6 +95,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/LineSeries.Shapes.cs')) {
+            # 用真实线段和面积网格检查插值及裁剪语义。
+            $scripts += 'JChartLineShapeValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Spatial/Pyramid3DSeries.cs')) {
             # 空间测试使用可见网格检查投影、遮挡和旋转。
             $scripts += 'JChartSpatialValidation.cs'
@@ -173,6 +177,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         if ($scripts -contains 'JChartAnimationValidation.cs') {
             # 完整套件检查仅动画提交与整图数据刷新之间的边界。
             $runs += @{ Mode = 'verify-jchart-animation'; Width = 1280; Height = 720; Completion = 'JCHART ANIMATION DONE failed=False' }
+        }
+        if ($scripts -contains 'JChartLineShapeValidation.cs') {
+            # 保持基本折线行为及新增曲线几何都可复现。
+            $runs += @{ Mode = 'verify-jchart-line-shapes'; Width = 1280; Height = 720; Completion = 'JCHART LINE SHAPES DONE failed=False' }
         }
         if ($scripts -contains 'JChartSpatialValidation.cs') {
             # 使用相同 Canvas 与图形设备核对各类空间图。

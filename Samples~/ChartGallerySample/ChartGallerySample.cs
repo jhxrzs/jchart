@@ -69,6 +69,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         CreateDisplay();
 
         // 图种文件分别登记页面和数据搭建方法。
+        RegisterBasicPages();
         RegisterRadialAndScatterPages();
         RegisterCartesianDetailPages();
         RegisterDimensionPages();

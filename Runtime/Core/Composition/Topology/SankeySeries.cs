@@ -40,6 +40,21 @@ namespace JH
         /// <summary>某节点参与显示的实际流出总量。</summary>
         private double[] _outputs = Array.Empty<double>();
 
+        /// <summary>各节点相对所在列的由下到上顺序。</summary>
+        private float[] _verticalOrder = Array.Empty<float>();
+
+        /// <summary>按起点与对侧位置排序的有效关系。</summary>
+        private readonly List<int> _sourceOrder = new();
+
+        /// <summary>按终点与对侧位置排序的有效关系。</summary>
+        private readonly List<int> _targetOrder = new();
+
+        /// <summary>各流带在起点矩形内部的底边位置。</summary>
+        private float[] _linkStart = Array.Empty<float>();
+
+        /// <summary>各流带在终点矩形内部的底边位置。</summary>
+        private float[] _linkEnd = Array.Empty<float>();
+
         /// <summary>当前画面中每个节点的局部矩形。</summary>
         private Rect[] _rects = Array.Empty<Rect>();
 
@@ -94,6 +109,62 @@ namespace JH
             while (_columns.Count < columns) _columns.Add(new List<int>());
             foreach (var column in _columns) column.Clear();
             for (int index = 0; index < count; index++) _columns[_depth[index]].Add(index);
+            SortEdges(columns);
+        }
+
+        /// <summary>为真实有效关系保留两端的上下排列顺序。</summary>
+        /// <param name="columns">拓扑分配的实际列数。</param>
+        private void SortEdges(int columns)
+        {
+            // 使用各列的相对位置安排带宽端点，减少单个节点两侧的可避免交叉。
+            for (int index = 0; index < columns; index++)
+            {
+                // 当前列顶部节点拥有较大的归一化顺序。
+                var column = _columns[index];
+                for (int row = 0; row < column.Count; row++)
+                    _verticalOrder[column[row]] = 1f - (row + 0.5f) / column.Count;
+            }
+
+            // 两端单独排序。同一对端点的平行关系按原始顺序分配。
+            _sourceOrder.Clear();
+            _targetOrder.Clear();
+            for (int index = 0; index < Connections.Count; index++)
+            {
+                // 已剔除的环边不占据任何节点高度。
+                if (!_accepted[index]) continue;
+                _sourceOrder.Add(index);
+                _targetOrder.Add(index);
+            }
+            _sourceOrder.Sort(CompareSources);
+            _targetOrder.Sort(CompareTargets);
+        }
+
+        /// <summary>按原始起点及目标顺序排列出边。</summary>
+        /// <param name="first">第一条有效关系的索引。</param>
+        /// <param name="second">另一条关系的索引。</param>
+        /// <returns>出边依实际目标排列的顺序。</returns>
+        private int CompareSources(int first, int second)
+        {
+            // 同起点的边根据真实终点在其列内的位置排列。
+            var a = Connections[first];
+            var b = Connections[second];
+            int order = a.From.CompareTo(b.From);
+            if (order == 0) order = _verticalOrder[a.To].CompareTo(_verticalOrder[b.To]);
+            return order == 0 ? first.CompareTo(second) : order;
+        }
+
+        /// <summary>按照原始终点及起始位置排列入边。</summary>
+        /// <param name="first">第一条关系的索引。</param>
+        /// <param name="second">另一条关系的索引。</param>
+        /// <returns>入边按起点顺序排列的结果。</returns>
+        private int CompareTargets(int first, int second)
+        {
+            // 同一终点的边根据起点在其列内的位置排列。
+            var a = Connections[first];
+            var b = Connections[second];
+            int order = a.To.CompareTo(b.To);
+            if (order == 0) order = _verticalOrder[a.From].CompareTo(_verticalOrder[b.From]);
+            return order == 0 ? first.CompareTo(second) : order;
         }
 
         /// <summary>扩大布局工作区以容纳本次拓扑的实际规模。</summary>
@@ -102,7 +173,15 @@ namespace JH
         private void EnsureCapacity(int nodes, int edges)
         {
             // 仅在新图规模超过既有容量时分配。
-            if (_accepted.Length < edges) _accepted = new bool[edges];
+            if (_accepted.Length < edges)
+            {
+                // 拓扑有效性和两端几何都使用同一关系索引。
+                _accepted = new bool[edges];
+                _linkStart = new float[edges];
+                _linkEnd = new float[edges];
+            }
+
+            // 节点工作区保留原规模，避免只增加关系时重新分配。
             if (_depth.Length >= nodes) return;
             Array.Resize(ref _outgoing, nodes);
             for (int index = _depth.Length; index < nodes; index++) _outgoing[index] = new List<int>();
@@ -111,6 +190,7 @@ namespace JH
             _visit = new byte[nodes];
             _inputs = new double[nodes];
             _outputs = new double[nodes];
+            _verticalOrder = new float[nodes];
             _rects = new Rect[nodes];
             _inputEdges = new float[nodes];
             _outputEdges = new float[nodes];
@@ -218,9 +298,9 @@ namespace JH
             float width = Mathf.Min(24f, step * 0.28f);
             ArrangeColumns(bounds, gap, isolated, scale, width, columns);
 
-            // 先绘制曲线流带，再将实际节点放到流带端点上。
-            for (int index = 0; index < Connections.Count; index++)
-                if (_accepted[index]) DrawFlow(geometry, Connections[index], scale);
+            // 分配两端各自的显示高度，再提交曲线流带和顶层节点。
+            PlaceFlows(scale);
+            foreach (int index in _sourceOrder) DrawFlow(geometry, index, scale);
             for (int index = 0; index < Vertices.Count; index++)
             {
                 // 流量值与节点命中结果各自保留业务源的来源。
@@ -310,22 +390,44 @@ namespace JH
             }
         }
 
+        /// <summary>按当前尺度给每条有效关系分配两端的位置。</summary>
+        /// <param name="scale">统一流量换算单位。</param>
+        private void PlaceFlows(double scale)
+        {
+            // 从节点底部开始逐一堆放已经排序的出口。
+            foreach (int index in _sourceOrder)
+            {
+                // 每条边完整保留其真实重量对应的区间。
+                var edge = Connections[index];
+                _linkStart[index] = _outputEdges[edge.From];
+                _outputEdges[edge.From] += (float)(edge.Value.Weight * scale);
+            }
+
+            // 入边采用独立的源节点顺序，但厚度保持同一个尺度。
+            foreach (int index in _targetOrder)
+            {
+                // 复用同样的方向与厚度，保留实际可见边界。
+                var edge = Connections[index];
+                _linkEnd[index] = _inputEdges[edge.To];
+                _inputEdges[edge.To] += (float)(edge.Value.Weight * scale);
+            }
+        }
+
         /// <summary>将一条关系铺在两个矩形之间并保持厚度。</summary>
         /// <param name="geometry">当前图层输出的几何。</param>
-        /// <param name="edge">已验证的有向流量。</param>
+        /// <param name="index">已验证的有向流量索引。</param>
         /// <param name="scale">整个图共享的权重尺度。</param>
-        private void DrawFlow(ChartGeometry geometry, Edge edge, double scale)
+        private void DrawFlow(ChartGeometry geometry, int index, double scale)
         {
             // 两端使用完全相同的厚度，由真实流量计算。
+            var edge = Connections[index];
             float height = (float)(edge.Value.Weight * scale);
             if (height <= 0f) return;
             float left = _rects[edge.From].xMax;
             float right = _rects[edge.To].xMin;
             if (right <= left) return;
-            float start = _outputEdges[edge.From];
-            float end = _inputEdges[edge.To];
-            _outputEdges[edge.From] = start + height;
-            _inputEdges[edge.To] = end + height;
+            float start = _linkStart[index];
+            float end = _linkEnd[index];
             var color = edge.Value.Color ?? Vertices[edge.From].Value.Color;
             if (!edge.Value.Color.HasValue) color.a = (byte)(color.a * 0.55f);
             var value = new Vector2(edge.Value.Weight, (float)(edge.Value.Weight / _outputs[edge.From]));
