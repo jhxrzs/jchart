@@ -11,14 +11,9 @@ namespace JH
         where TPoint : struct
     {
         /// <summary>
-        ///  图表实例
+        ///  从最近的图表根读取对应类型的数据，支持运行时重绑。
         /// </summary>
-        private IChart<TPoint> _chart;
-
-        /// <summary>
-        ///  获取当前图表组件的图表
-        /// </summary>
-        public IChart<TPoint> Chart => _chart ??= this.GetChart<TPoint>();
+        public IChart<TPoint> Chart => this.FindChartRoot() as IChart<TPoint>;
 
 #if UNITY_EDITOR
         /// <summary>

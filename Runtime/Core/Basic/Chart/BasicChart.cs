@@ -40,8 +40,8 @@ namespace JH
                 // 如果渲染器列表已经被缓存，则直接返回
                 if (_renders != null) return _renders;
 
-                // 如果渲染器列表为空，则获取所有子组件
-                _renders ??= this.GetChartComps<IChartRender, TPoint>();
+                // 按当前图表的组件归属建立一次渲染列表。
+                _renders = this.FindOwnedChartComponents<IChartRender>();
 
                 //按照优先级排序
                 if (_renders.Length > 1)
@@ -60,8 +60,37 @@ namespace JH
         ///  数据处理器列表
         /// </summary>
         public IProcessor<TPoint>[] Processors =>
-            _sortedProcessors ??= GetComponentsInChildren<IProcessor<TPoint>>()
-                .OrderBy(i => i.Priority).ToArray();
+            _sortedProcessors ??= this.FindOwnedChartComponents<IProcessor<TPoint>>()
+                .OrderBy(processor => processor.Priority).ToArray();
+
+        /// <summary>
+        ///  重新发现运行时添加、移动或移除的图表组件，并按当前数据刷新。
+        /// </summary>
+        public void RefreshComponents()
+        {
+            // 让新的组件绑定先于本轮数据处理和重绘生效。
+            InvalidateComponents();
+            Refresh();
+        }
+
+        /// <summary>
+        ///  释放根据层级发现的组件缓存。
+        /// </summary>
+        protected virtual void InvalidateComponents()
+        {
+            // 渲染器和处理器都在下次访问时重新解析。
+            _renders = null;
+            _sortedProcessors = null;
+        }
+
+        /// <summary>
+        ///  图表根的直接子节点移动后更新组件归属。
+        /// </summary>
+        protected virtual void OnTransformChildrenChanged()
+        {
+            // 在运行时合并为一次组件重新绑定，编辑器沿用校验入口。
+            if (Application.isPlaying && isActiveAndEnabled) RefreshComponents();
+        }
 
         /// <summary>
         ///  全部的数据点集合
@@ -88,15 +117,19 @@ namespace JH
         /// <summary>
         ///  获取指定类型的处理器
         /// </summary>
-        /// <typeparam name="TProcessor">指定数据处理器类型</typeparam>
+        /// <typeparam name="TProcessor">指定数据处理器类型。</typeparam>
+        /// <returns>第一个符合类型的处理器，未找到时返回 null。</returns>
         public TProcessor GetProcessor<TProcessor>() where TProcessor : class, IProcessor<TPoint>
         {
+            // 返回仍存在并符合指定类型的处理器。
             foreach (var processor in Processors)
             {
-                if (processor is TProcessor ret)
-                    return ret;
+                // Unity 对已移除脚本的接口引用仍保留托管对象。
+                if (processor is UnityEngine.Object component && !component) continue;
+                if (processor is TProcessor found) return found;
             }
 
+            // 未安装此类型的处理器时保留空结果。
             return null;
         }
 
@@ -252,9 +285,13 @@ namespace JH
         /// </summary>
         protected virtual void ProcessData()
         {
-            // 默认图表继续同步运行既有处理器。
+            // 同步运行仍属于当前图表的处理器。
             foreach (var processor in Processors)
+            {
+                // 组件在层级缓存建立后仍可能被移除。
+                if (processor is UnityEngine.Object component && !component) continue;
                 processor.Process();
+            }
         }
 
         /// <summary>
@@ -291,8 +328,7 @@ namespace JH
             }
 
             // Inspector 配置变化后重新发现子组件。
-            _renders = null;
-            _sortedProcessors = null;
+            InvalidateComponents();
 
             // 交给基类请求一次刷新。
             base.OnValidate();

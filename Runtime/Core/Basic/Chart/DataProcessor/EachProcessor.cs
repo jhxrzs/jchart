@@ -12,14 +12,9 @@ namespace JH
         where TPoint : struct
     {
         /// <summary>
-        ///  图表数据
+        ///  当前最近的图表数据，运行时移动后随图表根重新解析。
         /// </summary>
-        private IChart<TPoint> _data;
-
-        /// <summary>
-        ///  图表数据
-        /// </summary>
-        public IChart<TPoint> Data => _data ??= this.GetChartComp<IChart<TPoint>,TPoint>();
+        public IChart<TPoint> Data => this.FindChartRoot() as IChart<TPoint>;
 
         /// <summary>
         ///  处理器优先级

@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Basic/Chart/ChartRefreshScheduler.cs')) {
+            # 只在支持运行时组件重绑的版本上安装归属回归。
+            $scripts += @('JChartOwnershipValidation.cs', 'JChartOwnershipProbe.cs')
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/LineChart.cs')) {
             # 自定义结构体验收只安装到具有泛型折线入口的版本。
             $scripts += @('JChartGenericLineValidation.cs', 'JChartSensorLine.cs')
@@ -125,6 +129,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartOwnershipValidation.cs') {
+            # 在嵌套和动态组件场景运行同一刷新入口。
+            $runs += @{ Mode = 'verify-jchart-ownership'; Width = 1280; Height = 720; Completion = 'JCHART OWNERSHIP DONE failed=False' }
+        }
         if ($scripts -contains 'JChartGenericLineValidation.cs') {
             # 在真实 Canvas、坐标轴和悬停组件上验收泛型入口。
             $runs += @{ Mode = 'verify-jchart-generic-line'; Width = 1280; Height = 720; Completion = 'JCHART GENERIC LINE DONE failed=False' }
@@ -146,7 +154,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
 
         # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
-        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC)' |
+        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP)' |
             ForEach-Object Line
         $messages | Write-Output
         if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {

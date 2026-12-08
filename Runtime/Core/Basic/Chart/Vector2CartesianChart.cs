@@ -21,6 +21,9 @@ namespace JH
             // 依旧按既有优先级处理，便于自定义组件读取最新结果。
             foreach (var processor in Processors)
             {
+                // 组件可能在缓存建立后被移除，已销毁的处理器不能参与刷新。
+                if (processor is Object component && !component) continue;
+
                 // 只延迟两个内置处理器，派生处理器保留自己的 Process 实现。
                 var type = processor.GetType();
                 if (type == typeof(SortByX) || type == typeof(SortByY))
