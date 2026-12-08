@@ -1,0 +1,24 @@
+{
+  "name": "com.jh.jchart",
+  "version": "1.0.0",
+  "displayName": "JH_Chart",
+  "description": "unity\u4e2d\u4f7f\u7528\u7684\u56fe\u8868\u63d2\u4ef6\u3002",
+  "unity": "6000.0",
+  "license": "MIT",
+  "dependencies": {
+    "com.cysharp.unitask": "2.5.10",
+    "com.unity.inputsystem": "1.14.0",
+    "com.unity.ugui": "2.0.0"
+  },
+  "samples": [
+    {
+      "displayName": "LineChartSample",
+      "description": "\u7b80\u5355\u7684\u56fe\u8868\u6d4b\u8bd5\u793a\u4f8b\u3002",
+      "path": "Samples~/LineChartSample"
+    }
+  ],
+  "author": {
+    "name": "\u91d1\u8f89",
+    "email": "2558170073@qq.com"
+  }
+}
