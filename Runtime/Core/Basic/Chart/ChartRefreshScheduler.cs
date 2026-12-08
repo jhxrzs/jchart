@@ -92,8 +92,8 @@ namespace JH
                 if (await UniTask.Yield(PlayerLoopTiming.PreLateUpdate, cancellationToken).SuppressCancellationThrow())
                     return;
 
-                // 同一 Unity 帧共享不受 timeScale 影响的时钟，避免前面图表的处理耗时推移后续图表的到期判断。
-                now = Time.unscaledTimeAsDouble;
+                // 使用实时钟，让 timeScale 和短帧抖动不改变图表目标频率。
+                now = Time.realtimeSinceStartupAsDouble;
                 frameRate = _getFrameRate();
             } while (frameRate == _scheduledFrameRate && now < _nextRenderAt);
 
