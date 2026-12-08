@@ -128,13 +128,14 @@ namespace JH
             // 重复元素仍遵循固定容量列表的原位更新语义。
             if (TryReplace(item)) return;
 
+            // 满容量时腾出一个槽位，并修正待插入位置。
             if (Count == MaxSize)
             {
-                // 淘汰首项后，将原插入点映射到余下的逻辑序列。
                 RemoveAt(0);
                 if (index > 0) index--;
             }
 
+            // 调整首部或后续元素，为新元素留下空槽。
             if (index == 0)
             {
                 // 在首部插入时只需前移起点。
@@ -167,6 +168,7 @@ namespace JH
             int slot = CheckedSlot(index);
             _positions.Remove(new Key(_array[slot]));
 
+            // 搬移距离待删除位置较近的一端，减少需要更新索引的元素数量。
             if (index < Count / 2)
             {
                 // 优先移动靠近首端的一侧，并释放原首槽。
@@ -381,6 +383,9 @@ namespace JH
             }
 
             /// <summary>判断两个元素键是否相同。</summary>
+            /// <param name="x">参与比较的第一个元素键。</param>
+            /// <param name="y">参与比较的第二个元素键。</param>
+            /// <returns>两个键的元素按列表的比较器相等时返回 true。</returns>
             public bool Equals(Key x, Key y)
             {
                 // 包括空值在内的相等判断与原有列表一致。
@@ -388,6 +393,8 @@ namespace JH
             }
 
             /// <summary>计算元素键的哈希值。</summary>
+            /// <param name="obj">需要计算哈希值的元素键。</param>
+            /// <returns>用于在位置索引中查找该元素的哈希值。</returns>
             public int GetHashCode(Key obj)
             {
                 // 与 HashSet 的空值规则保持一致。

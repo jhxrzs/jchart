@@ -25,6 +25,7 @@ public sealed class JChartDataValidation : MonoBehaviour
     }
 
     /// <summary>依次验证列表状态和真实图表中的表现。</summary>
+    /// <returns>等待样例初始化并运行状态回归的协程。</returns>
     private IEnumerator Start()
     {
         // 验证缓存索引和数组在不同容量下始终与参考序列相同。
@@ -106,6 +107,8 @@ public sealed class JChartDataValidation : MonoBehaviour
     }
 
     /// <summary>构建简单参考列表并逐次比较随机操作的完整状态。</summary>
+    /// <param name="capacity">被测滚动列表的固定容量。</param>
+    /// <returns>全部随机操作都与参考列表一致时返回 true。</returns>
     private static bool CheckWindow(int capacity)
     {
         // 使用固定种子，任何失败都可以复现。
@@ -114,6 +117,7 @@ public sealed class JChartDataValidation : MonoBehaviour
         var expected = new List<int>();
         var buffer = new int[capacity + 2];
 
+        // 将同一次随机操作应用到被测容器和参考列表。
         for (int trial = 0; trial < 20000; trial++)
         {
             // 值域同时覆盖重复和新值。
@@ -190,6 +194,8 @@ public sealed class JChartDataValidation : MonoBehaviour
     }
 
     /// <summary>获得实际在场景中显示的分割线实例。</summary>
+    /// <param name="axis">需要检查的坐标轴组件。</param>
+    /// <returns>至少显示轴线或标签其中一项的分割线。</returns>
     private static BasicDivisionLine[] VisibleLines(BasicDividingLineRender axis)
     {
         // 轴线和标签都隐藏的实例属于对象池。
@@ -197,6 +203,10 @@ public sealed class JChartDataValidation : MonoBehaviour
     }
 
     /// <summary>通过测试专用入口修改现有序列化配置。</summary>
+    /// <param name="type">声明字段的组件类型。</param>
+    /// <param name="target">需要修改的组件实例。</param>
+    /// <param name="name">序列化字段的名称。</param>
+    /// <param name="value">需要赋给字段的值。</param>
     private static void SetField(Type type, object target, string name, object value)
     {
         // 保持生产程序集的私有字段接口。
@@ -204,6 +214,8 @@ public sealed class JChartDataValidation : MonoBehaviour
     }
 
     /// <summary>记录独立回归结果。</summary>
+    /// <param name="passed">本项检查是否通过。</param>
+    /// <param name="description">写入 Player 日志的检查说明。</param>
     private void Check(bool passed, string description)
     {
         // 保留失败上下文并继续其他独立检查。

@@ -78,8 +78,13 @@ namespace JH
             _areaMesh.Destroy();
         }
 
+        /// <summary>
+        ///  使用 uGUI 的顶点辅助器构建折线填充区域。
+        /// </summary>
+        /// <param name="vh">接收填充顶点和三角形索引的顶点辅助器。</param>
         protected override void OnPopulateMesh(VertexHelper vh)
         {
+            // 清除旧几何，至少有两个可见点时才构建填充区域。
             vh.Clear();
             var lineRender = LineRender;
             if (!lineRender || lineRender.NoWidthVertexList is not { Count: >= 2 } vertices) return;
@@ -99,10 +104,9 @@ namespace JH
                 // 添加原始顶点到顶点列表
                 vh.AddVert(vertex);
 
-                // 偏移顶点
+                // 沿用折线点的 X 坐标，将填充底部落在局部 Y 为零的位置。
                 var offsetVert = vertex;
                 offsetVert.uv0 = new Vector2(vertex.uv0.x, 0);
-                // 直接复用折线点的 X，保证填充和折线使用同一帧的坐标。
                 offsetVert.position = new Vector3(vertex.position.x, 0f, vertex.position.z);
 
                 // 添加偏移顶点到顶点列表

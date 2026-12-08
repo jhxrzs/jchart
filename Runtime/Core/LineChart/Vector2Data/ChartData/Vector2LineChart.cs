@@ -126,6 +126,7 @@ namespace JH
         ///  等待符合目标帧率的 PreLateUpdate 并刷新同一批数据。
         /// </summary>
         /// <param name="cancellationToken">随启用周期取消的令牌。</param>
+        /// <returns>刷新已提交或被取消时完成的任务。</returns>
         private async UniTask RefreshRenderersAsync(CancellationToken cancellationToken)
         {
             double now;

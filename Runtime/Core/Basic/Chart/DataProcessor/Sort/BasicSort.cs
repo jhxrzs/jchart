@@ -146,9 +146,9 @@ namespace JH
             bool ordered = true;
             int maxIndex = 0;
 
+            // 复制数据时检测是否已经有序，避免对时序数据再次排序。
             for (int index = 0; index < data.Count; index++)
             {
-                // 时序数据若已按 X 增长，只需复制。
                 var point = data[index];
                 if (ordered && index > 0)
                 {
@@ -195,9 +195,9 @@ namespace JH
             max = min;
             var comparer = Comparer;
 
+            // 一次遍历同时更新最小值和最大值。
             for (int index = 1; index < data.Count; index++)
             {
-                // 一次遍历更新两端边界。
                 var point = data[index];
                 if (comparer.Compare(point, min) < 0) min = point;
                 if (comparer.Compare(point, max) > 0) max = point;
@@ -235,6 +235,7 @@ namespace JH
             /// <summary>
             ///  获取当前排序序列的指定元素。
             /// </summary>
+            /// <param name="index">排序序列中的索引。</param>
             public TPoint this[int index] => _owner.OrderedData[index];
 
             /// <summary>

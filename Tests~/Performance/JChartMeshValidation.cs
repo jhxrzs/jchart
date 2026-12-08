@@ -26,6 +26,7 @@ public sealed class JChartMeshValidation : MonoBehaviour
     }
 
     /// <summary>比较动态网格和 uGUI 原有路径，并验证销毁。</summary>
+    /// <returns>等待 Canvas 重建并验证网格生命周期的协程。</returns>
     private IEnumerator Start()
     {
         // 让样例完成布局，并停用样例数据生成器。
@@ -113,6 +114,9 @@ public sealed class JChartMeshValidation : MonoBehaviour
     }
 
     /// <summary>读取组件持有的 Mesh，独立于 CanvasRenderer 返回的网格。</summary>
+    /// <param name="graphic">持有动态网格的 uGUI 组件。</param>
+    /// <param name="fieldName">组件中网格持有器字段的名称。</param>
+    /// <returns>组件实际拥有的 Mesh 实例。</returns>
     private static Mesh OwnedMesh(Graphic graphic, string fieldName)
     {
         // 回归代码通过反射检查所有权，不向运行时包暴露调试接口。
@@ -122,6 +126,8 @@ public sealed class JChartMeshValidation : MonoBehaviour
     }
 
     /// <summary>用三角形顺序展开顶点，核对共享索引和逐段顶点。</summary>
+    /// <param name="mesh">需要展开三角形的待测网格。</param>
+    /// <returns>按三角形索引顺序排列的顶点属性。</returns>
     private static (Vector3 pos, Vector2 uv, Color32 color, Vector3 normal)[] Flatten(Mesh mesh)
     {
         // 将原始顶点属性套用到同一个三角形索引顺序。
@@ -133,6 +139,9 @@ public sealed class JChartMeshValidation : MonoBehaviour
     }
 
     /// <summary>比较浮点几何与精确的颜色值。</summary>
+    /// <param name="expected">作为基准的三角形顶点属性。</param>
+    /// <param name="actual">需要对照检查的三角形顶点属性。</param>
+    /// <returns>三角形顺序和顶点属性都符合检查条件时返回 true。</returns>
     private static bool LineMatches((Vector3 pos, Vector2 uv, Color32 color, Vector3 normal)[] expected,
         (Vector3 pos, Vector2 uv, Color32 color, Vector3 normal)[] actual)
     {
@@ -143,6 +152,8 @@ public sealed class JChartMeshValidation : MonoBehaviour
     }
 
     /// <summary>记录一行可由 Player 日志读取的回归结果。</summary>
+    /// <param name="passed">本项检查是否通过。</param>
+    /// <param name="description">写入 Player 日志的检查说明。</param>
     private void Check(bool passed, string description)
     {
         // 继续其他检查，以保留失败上下文。

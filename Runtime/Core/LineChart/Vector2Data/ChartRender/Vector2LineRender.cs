@@ -88,6 +88,7 @@ namespace JH
         /// <summary>
         ///  获取要渲染的原始数据
         /// </summary>
+        /// <returns>按 X 有序且与当前渲染设置匹配的数据点。</returns>
         private IReadOnlyList<Vector2> GetRenderData()
         {
             // 绘制阶段只请求一次连续排序数据。
@@ -95,6 +96,7 @@ namespace JH
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 
+            // 复用采样缓冲，只保留绘制所需的点。
             _downSampleData ??= new List<Vector2>(targetVertexCount);
             LttbUtility.LttbDownSample(origin, targetVertexCount, _downSampleData);
             return _downSampleData;
@@ -141,11 +143,12 @@ namespace JH
                 return;
             }
 
-            // 计算每个数据点的两侧顶点，并复用相邻线段的连接点。
+            // 准备顶点缓冲、半线宽和首段法线。
             _lineMesh.Begin(count);
             float halfWidth = lineWidth * 0.5f;
             var normal = GetNormalFromDirection(noWidthVertexList[0].RightDir);
 
+            // 为每个点写入相邻线段共用的一对边缘顶点。
             for (int index = 0; index < count; index++)
             {
                 // 端点使用相邻线段的法线，中间点计算连接位置。
@@ -191,11 +194,17 @@ namespace JH
             _lineMesh.Destroy();
         }
 
+        /// <summary>
+        ///  使用 uGUI 的顶点辅助器构建折线，以支持网格特效。
+        /// </summary>
+        /// <param name="vh">接收折线四边形的顶点辅助器。</param>
         protected override void OnPopulateMesh(VertexHelper vh)
         {
+            // 清除上一轮几何，有至少两个可见点时才构建描边。
             vh.Clear();
             if (lineWidth <= 0f || noWidthVertexList == null || noWidthVertexList.Count < 2) return;
 
+            // 根据首条线段的法线计算起点的两侧顶点。
             float halfWidth = lineWidth * 0.5f;
             var start = noWidthVertexList[0].OSPosition;
             var end = noWidthVertexList[1].OSPosition;
@@ -205,23 +214,33 @@ namespace JH
 
             for (int i = 1; i < noWidthVertexList.Count; i++)
             {
+                // 由相邻段的法线计算当前连接点。
                 var next = i + 1 < noWidthVertexList.Count ? noWidthVertexList[i + 1].OSPosition : end;
                 var outgoingNormal = i + 1 < noWidthVertexList.Count ? GetNormal(next - end) : normal;
                 var offset = GetJoinOffset(normal, outgoingNormal, halfWidth);
 
+                // 以上一对边缘和当前边缘组成线段四边形。
                 _quadCache[0] = lower;
                 _quadCache[1] = upper;
                 _quadCache[2] = upper = CreateVertex(end + offset, noWidthVertexList[i].Color);
                 _quadCache[3] = lower = CreateVertex(end - offset, noWidthVertexList[i].Color);
                 vh.AddUIVertexQuad(_quadCache);
 
+                // 将当前出射方向交给下一段使用。
                 end = next;
                 normal = outgoingNormal;
             }
         }
 
+        /// <summary>
+        ///  创建带有图表坐标和颜色的 uGUI 顶点。
+        /// </summary>
+        /// <param name="position">以图表矩形左下角为原点的局部坐标。</param>
+        /// <param name="vertexColor">顶点颜色。</param>
+        /// <returns>使用当前刷新投影计算 UV 的顶点。</returns>
         private UIVertex CreateVertex(Vector2 position, Color vertexColor)
         {
+            // 保留 uGUI 默认通道，只填入描边需要的属性。
             var vertex = UIVertex.simpleVert;
             vertex.position = position;
             vertex.color = vertexColor;
@@ -229,16 +248,31 @@ namespace JH
             return vertex;
         }
 
+        /// <summary>
+        ///  计算线段方向对应的单位法线。
+        /// </summary>
+        /// <param name="direction">由线段终点减去起点得到的方向。</param>
+        /// <returns>垂直于线段的单位向量，重合点返回零向量。</returns>
         private static Vector2 GetNormal(Vector2 direction)
         {
+            // 将方向逆时针旋转 90 度后归一化。
             return new Vector2(-direction.y, direction.x).normalized;
         }
 
+        /// <summary>
+        ///  计算折线连接处单侧边缘相对于数据点的偏移。
+        /// </summary>
+        /// <param name="incoming">入射线段的单位法线。</param>
+        /// <param name="outgoing">出射线段的单位法线。</param>
+        /// <param name="halfWidth">线宽的一半。</param>
+        /// <returns>用于生成描边两侧顶点的局部偏移量。</returns>
         private static Vector2 GetJoinOffset(Vector2 incoming, Vector2 outgoing, float halfWidth)
         {
+            // 某侧线段退化为一个点时，沿另一侧的法线偏移。
             if (incoming == Vector2.zero) return outgoing * halfWidth;
             if (outgoing == Vector2.zero) return incoming * halfWidth;
 
+            // 正常拐角使用角平分方向，折返时使用出射法线。
             var bisector = (incoming + outgoing).normalized;
             if (bisector == Vector2.zero) return outgoing * halfWidth;
 
@@ -262,6 +296,7 @@ namespace JH
             var lineColor = color;
             var current = CreateSnapshotVertex(origin[0], lineColor);
 
+            // 沿折线顺序补齐连接方向并保存每个顶点。
             for (int index = 1; index < origin.Count; index++)
             {
                 // 两个相邻点共享同一条线段的方向。

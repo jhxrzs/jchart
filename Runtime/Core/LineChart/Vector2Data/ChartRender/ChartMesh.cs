@@ -177,20 +177,22 @@ namespace JH
             if (_indices.Length < indexCount)
                 System.Array.Resize(ref _indices, Mathf.NextPowerOfTwo(indexCount));
 
+            // 为各顶点填入 uGUI 的默认法线和切线。
             for (int index = 0; index < vertexCount; index++)
             {
-                // uGUI 的 simpleVert 默认法线朝后，切线朝右。
                 _vertices[index].Normal = Vector3.back;
                 _vertices[index].Tangent = new Vector4(1f, 0f, 0f, -1f);
             }
 
+            // 每段生成两个三角形，相邻段共享上一对边缘顶点。
             for (int point = 1, index = 0; point < pointCount; point++)
             {
-                // 相邻的折线段共享上一对边缘顶点。
                 ushort a = (ushort)((point - 1) * 2);
                 ushort b = (ushort)(a + 1);
                 ushort c = (ushort)(a + 2);
                 ushort d = (ushort)(a + 3);
+
+                // 根据描边或填充的顶点排列选择原有的三角形绕序。
                 _indices[index++] = area ? b : a;
                 _indices[index++] = area ? a : b;
                 _indices[index++] = area ? c : d;

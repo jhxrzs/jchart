@@ -184,6 +184,7 @@ namespace JH
         /// <summary>
         ///  从图表数据中移除多个数据点
         /// </summary>
+        /// <param name="points">需要删除的数据点集合。</param>
         public void RemovePoints(IEnumerable<TPoint> points)
         {
             // 空输入无需修改图表。
@@ -191,10 +192,11 @@ namespace JH
 
             // 先读取输入，避免删除过程中改变来自图表本身的枚举。
             var snapshot = points as TPoint[] ?? points.ToArray();
+
+            // 逐点删除，并记录是否需要在整批处理后刷新。
             bool anySuccess = false;
             foreach (var point in snapshot)
             {
-                // 批量删除时只在最后刷新一次。
                 if (!RemovePoint(point, false)) continue;
                 anySuccess = true;
             }
@@ -206,6 +208,7 @@ namespace JH
         /// <summary>
         ///  根据条件移除数据点
         /// </summary>
+        /// <param name="predicate">判断数据点是否需要删除的条件。</param>
         public void RemovePoints(Predicate<TPoint> predicate)
         {
             // 条件匹配在修改数据之前完成。
@@ -275,6 +278,9 @@ namespace JH
             return a.Priority.CompareTo(b.Priority);
         }
 
+        /// <summary>
+        ///  重新加载编辑模式的预览数据及图表组件引用。
+        /// </summary>
         protected override void OnValidate()
         {
             // 仅在编辑模式装入预览点，避免调整运行时设置时写入预览数据。

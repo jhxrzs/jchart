@@ -38,16 +38,24 @@ namespace JH
                 sample.OnSample(samplePoint.Value);
         }
 
+        /// <summary>
+        ///  在当前显示的折线上查找悬停采样点。
+        /// </summary>
+        /// <param name="x">指针在绘图区中的归一化 X 坐标。</param>
+        /// <returns>折线上的插值点，指针超出采样范围时返回 null。</returns>
         private LineVertexInfo? Sample(float x)
         {
+            // 至少有两个可见点时才可以沿折线取样。
             if (!lineRender || lineRender.NoWidthVertexList is not { Count: >= 2 } vertices) return null;
 
+            // 指针落在线段范围外时，只在容差内返回端点。
             var first = vertices[0];
             if (x <= first.UV.x) return first.UV.x - x <= sampleTolerance ? first : null;
 
             var last = vertices[^1];
             if (x >= last.UV.x) return x - last.UV.x <= sampleTolerance ? last : null;
 
+            // 用二分查找定位指针所在的线段。
             int left = 0;
             int right = vertices.Count - 1;
             while (right - left > 1)
@@ -57,6 +65,7 @@ namespace JH
                 else right = middle;
             }
 
+            // 用同一个插值系数计算原始数据、局部位置和显示属性。
             var a = vertices[left];
             var b = vertices[right];
             float t = Mathf.InverseLerp(a.UV.x, b.UV.x, x);

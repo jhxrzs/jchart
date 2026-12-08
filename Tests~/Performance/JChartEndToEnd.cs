@@ -40,6 +40,7 @@ public sealed class JChartEndToEnd : MonoBehaviour
     /// <summary>
     ///  等待画布完成布局后执行各组负载。
     /// </summary>
+    /// <returns>驱动各组负载并等待 Canvas 提交的协程。</returns>
     private IEnumerator Start()
     {
         // 等待样例进入稳定运行状态。
@@ -68,6 +69,7 @@ public sealed class JChartEndToEnd : MonoBehaviour
     /// <param name="line">用于验证最终网格内容的折线组件。</param>
     /// <param name="capacity">滚动窗口容量。</param>
     /// <param name="fullRendering">是否绘制全量点。</param>
+    /// <returns>逐轮写入数据、确认网格并记录耗时的协程。</returns>
     private static IEnumerator Measure(Vector2LineChart chart, Vector2LineRender line, int capacity, bool fullRendering)
     {
         // 只在测试里改动原有预制体字段。
@@ -93,6 +95,7 @@ public sealed class JChartEndToEnd : MonoBehaviour
         var latency = new double[Trials];
         var batch = new Vector2[BurstSize];
 
+        // 预热和正式采样使用相同的写入节奏与网格检查。
         for (int iteration = -Warmup; iteration < Trials; iteration++)
         {
             // 每批使用独立的样本，保持窗口持续淘汰最早的点。
@@ -131,9 +134,9 @@ public sealed class JChartEndToEnd : MonoBehaviour
                 yield break;
             }
 
+            // 只在正式采样中记录主线程各区间和端到端延迟。
             if (iteration >= 0)
             {
-                // 对同一轮操作分别记录三个主线程区间和总墙钟延迟。
                 input[iteration] = Milliseconds(written - started);
                 prepare[iteration] = Milliseconds(JChartTimingProbe.Ticks);
                 canvas[iteration] = Milliseconds(JChartTimingProbe.CanvasTicks);

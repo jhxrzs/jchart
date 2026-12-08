@@ -32,6 +32,7 @@ namespace JH
         /// <summary>
         ///  鼠标悬浮时，每帧采样数据调用
         /// </summary>
+        /// <param name="sample">从当前可见折线插值得到的取样点。</param>
         public void OnSample(LineVertexInfo sample)
         {
             if (intersectionPoint == null) return;

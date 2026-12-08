@@ -124,6 +124,7 @@ namespace JH
             float interval = count > 1 ? (range.y - range.x) / (count - 1) : 0f;
             int displayIndex = 0;
 
+            // 按逻辑位置更新刻度，缺少实例时先尝试从对象池获取。
             for (int index = 0; index < count; index++)
             {
                 // 为空的预制体配置保留槽位，但没有可见分割线。
@@ -172,9 +173,9 @@ namespace JH
             if (_childrenCollected) return;
             _childrenCollected = true;
 
+            // 以预放置分割线的类型匹配预制体，再纳入对应对象池。
             foreach (var line in GetComponentsInChildren<BasicDivisionLine>())
             {
-                // 以预放置分割线的类型匹配可用的预制体。
                 var prefab = line.divisionLineType switch
                 {
                     DivisionLineType.BottomOrLeft => leftOrBottomLinePrefab,

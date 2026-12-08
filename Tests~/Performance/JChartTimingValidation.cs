@@ -71,6 +71,7 @@ public sealed class JChartTimingValidation : MonoBehaviour
     /// <summary>
     ///  按顺序检查实时读取、目标刷新率、尺寸变化和重复启停。
     /// </summary>
+    /// <returns>驱动时序用例并等待各次刷新提交的协程。</returns>
     private IEnumerator Start()
     {
         // 让样例完成初始化后接管输入。
@@ -153,9 +154,9 @@ public sealed class JChartTimingValidation : MonoBehaviour
         int firstRefresh = JChartTimingProbe.Count;
         int frames = 0;
 
+        // 在整个采样窗口内每个应用帧都向图表写点。
         while (Time.realtimeSinceStartupAsDouble < started + SampleSeconds)
         {
-            // 每个应用帧至少提交一个点给图表的数据入口。
             chart.AddPoint(new Vector2(10000 + Time.frameCount, frames));
             frames++;
             yield return null;

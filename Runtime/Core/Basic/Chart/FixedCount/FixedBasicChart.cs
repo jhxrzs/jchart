@@ -65,7 +65,7 @@ namespace JH
         {
             get
             {
-                // 起始数据容器至少具有一个元素的位置。
+                // 按配置创建数据容器，初始容量至少为一。
                 int capacity = MaxSize;
                 if (_dataList == null)
                     _dataList = new FixedUniqueArray<TPoint>(capacity, Comparer);
@@ -85,6 +85,9 @@ namespace JH
             }
         }
 
+        /// <summary>
+        ///  校验容量并更新编辑器中的图表预览。
+        /// </summary>
         protected override void OnValidate()
         {
             // 容量始终保持合法。
@@ -108,6 +111,9 @@ namespace JH
 #endif
         }
 
+        /// <summary>
+        ///  在编辑器中同步 Inspector 的数据预览。
+        /// </summary>
         protected virtual void LateUpdate()
         {
 #if UNITY_EDITOR

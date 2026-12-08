@@ -217,6 +217,8 @@ namespace JH
         /// <summary>
         ///  传入一个数据点，计算UV坐标
         /// </summary>
+        /// <param name="origin">数据点的原始 X、Y 坐标。</param>
+        /// <returns>应用坐标轴范围和边距后的图表 UV。</returns>
         public Vector2 GetUVByOriginPoint(Vector2 origin)
         {
             // 单次查询也使用与折线快照相同的计算方式。
