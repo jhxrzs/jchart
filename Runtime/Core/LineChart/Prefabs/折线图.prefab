@@ -976,6 +976,7 @@ MonoBehaviour:
   bottom: 3
   left: 0
   right: 0
+  chartRect: {fileID: 2730532736263737410}
   xRangeCache: {x: -500, y: 1000}
   yRangeCache: {x: -10, y: 44.4}
 --- !u!114 &5226753533898303057

@@ -7,7 +7,19 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  处理数值边界的类
+    ///  为尚未显式绑定绘图区的旧图表提供原有坐标基准。
+    /// </summary>
+    internal interface IChartRectProvider
+    {
+        /// <summary>
+        ///  获取当前图表原先使用的布局矩形。
+        /// </summary>
+        /// <returns>已有绘图区，尚未创建时返回 null。</returns>
+        RectTransform GetDefaultChartRect();
+    }
+
+    /// <summary>
+    ///  将轴范围和绘图区布局转换成可复用的坐标映射。
     /// </summary>
     public class BoundaryHandler : BasicMono<Vector2>
     {
@@ -134,24 +146,54 @@ namespace JH
         #region Rect宽高
 
         /// <summary>
-        ///  线渲染器
+        ///  四侧边距应用前的坐标基准矩形。
         /// </summary>
-        private Vector2LineRender _lineRender;
+        [SerializeField] private RectTransform chartRect;
 
         /// <summary>
-        ///  获取线渲染器组件
+        ///  旧图表在运行时解析出的坐标基准。
         /// </summary>
-        private Vector2LineRender LineRender => _lineRender ??= this.GetChartComp<Vector2LineRender, Vector2>(true);
+        private RectTransform _defaultChartRect;
 
         /// <summary>
-        ///  RectTransform的宽度
+        ///  获取或设置图表使用的坐标基准矩形。
         /// </summary>
-        public float Width => LineRender ? LineRender.rectTransform.rect.width : 0f;
+        public RectTransform ChartRect
+        {
+            get
+            {
+                // 显式绑定由预制体或调用方提供，旧实例由所属图表提供原基准。
+                if (chartRect) return chartRect;
+                if (_defaultChartRect) return _defaultChartRect;
+                return _defaultChartRect = this.GetChart<Vector2>() is IChartRectProvider provider
+                    ? provider.GetDefaultChartRect()
+                    : transform as RectTransform;
+            }
+            set => chartRect = value;
+        }
 
         /// <summary>
-        ///  RectTransform的高度
+        ///  当前坐标基准矩形的局部尺寸。
         /// </summary>
-        public float Height => LineRender ? LineRender.rectTransform.rect.height : 0f;
+        private Vector2 ChartSize
+        {
+            get
+            {
+                // 缺少绘图区时使用空尺寸，直到图表完成布局。
+                var rect = ChartRect;
+                return rect ? rect.rect.size : Vector2.zero;
+            }
+        }
+
+        /// <summary>
+        ///  坐标基准矩形的局部宽度。
+        /// </summary>
+        public float Width => ChartSize.x;
+
+        /// <summary>
+        ///  坐标基准矩形的局部高度。
+        /// </summary>
+        public float Height => ChartSize.y;
 
         #endregion
 
@@ -166,10 +208,16 @@ namespace JH
         public Vector2 YRange => customYRange ? yCustomRange : YDataRange;
 
 
+        /// <summary>
+        ///  把编辑器中的范围处理器和布局重新绑定到当前图表。
+        /// </summary>
         protected override void OnValidate()
         {
-            sortByX = this.GetChart<Vector2>().GetProcessor<SortByX>();
-            sortByY = this.GetChart<Vector2>().GetProcessor<SortByY>();
+            // 编辑器允许暂时单独编辑此组件，范围处理器依所属图表解析。
+            var chart = this.GetChart<Vector2>();
+            sortByX = chart?.GetProcessor<SortByX>();
+            sortByY = chart?.GetProcessor<SortByY>();
+            _defaultChartRect = null;
             base.OnValidate();
 #if UNITY_EDITOR
             if (xCustomRange == Vector2.zero) xCustomRange = XDataRange;
@@ -232,8 +280,7 @@ namespace JH
         internal Projection CaptureProjection()
         {
             // 将 Unity 对象读取移出顶点循环。
-            var lineRender = LineRender;
-            var size = lineRender ? lineRender.rectTransform.rect.size : Vector2.zero;
+            var size = ChartSize;
 
             // 保存绘图区的起点、有效大小以及当前数据范围。
             var offset = new Vector2(left, bottom);
@@ -355,9 +402,9 @@ namespace JH
         /// </summary>
         public Vector2 GetUVByOsPosition(Vector2 osPosition)
         {
-            var width = Width;
-            var height = Height;
-            return new Vector2(width > 0f ? osPosition.x / width : 0f, height > 0f ? osPosition.y / height : 0f);
+            // 一次读取矩形尺寸，用于两个轴的归一化。
+            var size = ChartSize;
+            return new Vector2(size.x > 0f ? osPosition.x / size.x : 0f, size.y > 0f ? osPosition.y / size.y : 0f);
         }
 
         /// <summary>
@@ -365,13 +412,20 @@ namespace JH
         /// </summary>
         public Vector2 GetOSPositionByUV(Vector2 uv)
         {
-            return new Vector2(uv.x * Width, uv.y * Height);
+            // 两个轴从同一次读取的尺寸恢复为局部位置。
+            return Vector2.Scale(uv, ChartSize);
         }
 
+        /// <summary>
+        ///  将以图表左下角为基准的位置换算到世界坐标。
+        /// </summary>
+        /// <param name="plotPosition">来自当前可见网格的局部位置。</param>
+        /// <returns>世界坐标，未找到坐标基准时返回零向量。</returns>
         internal Vector3 GetWorldPosition(Vector2 plotPosition)
         {
-            var rect = LineRender.rectTransform;
-            return rect.TransformPoint(rect.rect.min + plotPosition);
+            // RectTransform 的枢轴决定局部原点，先恢复左下角偏移。
+            var rect = ChartRect;
+            return rect ? rect.TransformPoint(rect.rect.min + plotPosition) : Vector3.zero;
         }
 
         /// <summary>
@@ -379,7 +433,9 @@ namespace JH
         /// </summary>
         public Vector2 GetUVByScreenPosition(Vector2 screenPosition)
         {
-            var canvas = LineRender ? LineRender.canvas : null;
+            // 从坐标基准所在的 Canvas 选择屏幕坐标转换使用的摄像机。
+            var rect = ChartRect;
+            var canvas = rect ? rect.GetComponentInParent<Canvas>() : null;
             var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
             TryGetUVByScreenPosition(screenPosition, camera, out var uv);
             return new Vector2(Mathf.Clamp01(uv.x), Mathf.Clamp01(uv.y));
@@ -396,12 +452,10 @@ namespace JH
         internal bool TryGetUVByScreenPosition(Vector2 screenPosition, Camera camera, out Vector2 uv,
             Projection? displayProjection = null)
         {
-            // 无折线或指针无法投影到图表平面时没有有效坐标。
+            // 有坐标基准并且指针可以投影到图表平面时，才能继续检查绘图区。
             uv = default;
-            if (!LineRender) return false;
-
-            var rect = LineRender.rectTransform;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screenPosition, camera, out var local))
+            var rect = ChartRect;
+            if (!rect || !RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screenPosition, camera, out var local))
                 return false;
 
             // 悬停按实际显示的折线换算，其他调用仍使用当前矩形。

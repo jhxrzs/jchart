@@ -42,6 +42,11 @@ namespace JH
         private BoundaryHandler BoundaryHandler => boundaryHandler;
 
         /// <summary>
+        ///  直接为折线提供有序数据的处理器。
+        /// </summary>
+        private SortByX _sortByX;
+
+        /// <summary>
         ///  是否全量渲染
         /// </summary>
         [SerializeField]
@@ -96,8 +101,9 @@ namespace JH
         /// <returns>按 X 有序且与当前渲染设置匹配的数据点。</returns>
         private IReadOnlyList<Vector2> GetRenderData()
         {
-            // 绘制阶段只请求一次连续排序数据。
-            var origin = BoundaryHandler?.SortByX?.OrderedData;
+            // 从图表的数据处理器读取连续排序数据，绘图区只提供坐标映射。
+            if (!_sortByX) _sortByX = Chart?.GetProcessor<SortByX>();
+            var origin = _sortByX ? _sortByX.OrderedData : null;
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 
@@ -353,9 +359,17 @@ namespace JH
         }
 
 #if UNITY_EDITOR
+        /// <summary>
+        ///  在场景布局变化时重新关联数据处理器和绘图区配置。
+        /// </summary>
         protected override void OnValidate()
         {
-            boundaryHandler = this.GetChart<Vector2>().GetChartComp<BoundaryHandler, Vector2>();
+            // 优先验证绘图区引用，清除旧图表解析出的数据处理器。
+            var chart = this.GetChart<Vector2>();
+            boundaryHandler = chart?.GetChartComp<BoundaryHandler, Vector2>();
+            _sortByX = null;
+
+            // 以当前宽度和布局更新编辑器预览。
             lineWidth = Mathf.Max(0, lineWidth);
             base.OnValidate();
         }
