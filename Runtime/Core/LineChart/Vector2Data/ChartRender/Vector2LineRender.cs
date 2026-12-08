@@ -27,6 +27,11 @@ namespace JH
         private readonly UIVertex[] _quadCache = new UIVertex[4];
 
         /// <summary>
+        ///  运行时直接提交给 Canvas 的折线网格。
+        /// </summary>
+        private readonly ChartMesh _lineMesh = new();
+
+        /// <summary>
         ///  边界处理器
         /// </summary>
         [SerializeField] [HideInInspector] private BoundaryHandler boundaryHandler;
@@ -110,6 +115,80 @@ namespace JH
 
             // 转换为与本次显示匹配的折线顶点。
             InitNoWidthVertexList(data);
+        }
+
+        /// <summary>
+        ///  在 uGUI 重建阶段提交折线网格。
+        /// </summary>
+        protected override void UpdateGeometry()
+        {
+            // 派生组件和网格特效继续由 uGUI 调用原有绘制入口。
+            int count = noWidthVertexList?.Count ?? 0;
+            if (!Application.isPlaying || GetType() != typeof(Vector2LineRender) ||
+                count > ChartMesh.MaxPointCount || !_lineMesh.CanSubmit(this))
+            {
+                // 保留现有 VertexHelper、阴影和描边的处理顺序。
+                base.UpdateGeometry();
+                return;
+            }
+
+            // 与 uGUI 对无效矩形的处理保持一致。
+            var rect = rectTransform.rect;
+            if (lineWidth <= 0f || count < 2 || rect.width < 0f || rect.height < 0f)
+            {
+                // 空数据和不可绘制状态清除之前的可见网格。
+                _lineMesh.Submit(canvasRenderer, 0, false);
+                return;
+            }
+
+            // 计算每个数据点的两侧顶点，并复用相邻线段的连接点。
+            _lineMesh.Begin(count);
+            float halfWidth = lineWidth * 0.5f;
+            var normal = GetNormalFromDirection(noWidthVertexList[0].RightDir);
+
+            for (int index = 0; index < count; index++)
+            {
+                // 端点使用相邻线段的法线，中间点计算连接位置。
+                var point = noWidthVertexList[index];
+                var nextNormal = index + 1 < count ? GetNormalFromDirection(point.RightDir) : normal;
+                var offset = GetJoinOffset(normal, nextNormal, halfWidth);
+
+                // 相邻线段使用同一对顶点和材质坐标。
+                var position = point.OSPosition;
+                var lower = position - offset;
+                var upper = position + offset;
+                Color32 vertexColor = point.Color;
+                _lineMesh.SetVertex(index * 2, lower, vertexColor, _projection.GetUVByOsPosition(lower));
+                _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, _projection.GetUVByOsPosition(upper));
+
+                // 当前出射方向是下一个点的入射方向。
+                normal = nextNormal;
+            }
+
+            // 所有顶点完成后，再一次性提交给 Canvas。
+            _lineMesh.Submit(canvasRenderer, count, false);
+        }
+
+        /// <summary>
+        ///  将已经归一化的线段方向旋转为垂直方向。
+        /// </summary>
+        /// <param name="direction">折线向下一个点的方向。</param>
+        /// <returns>线段的单位法线。</returns>
+        private static Vector2 GetNormalFromDirection(Vector2? direction)
+        {
+            // 重合的端点沿用零方向。
+            var value = direction.GetValueOrDefault();
+            return new Vector2(-value.y, value.x);
+        }
+
+        /// <summary>
+        ///  释放本组件持有的运行时网格。
+        /// </summary>
+        protected override void OnDestroy()
+        {
+            // 先移除 Graphic 的 Canvas 注册，再释放资源。
+            base.OnDestroy();
+            _lineMesh.Destroy();
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)

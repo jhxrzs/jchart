@@ -14,11 +14,69 @@ namespace JH
         private Vector2LineRender _lineRender;
 
         /// <summary>
+        ///  运行时直接提交给 Canvas 的填充网格。
+        /// </summary>
+        private readonly ChartMesh _areaMesh = new();
+
+        /// <summary>
         ///  获取线渲染器
         /// </summary>
         private Vector2LineRender LineRender =>
             _lineRender ? _lineRender : _lineRender = this.GetChartComp<Vector2LineRender, Vector2>(true);
 
+        /// <summary>
+        ///  在 uGUI 重建阶段提交折线的填充区域。
+        /// </summary>
+        protected override void UpdateGeometry()
+        {
+            // 派生组件和网格特效沿用 uGUI 的处理流程。
+            var lineRender = LineRender;
+            var vertices = lineRender ? lineRender.NoWidthVertexList : null;
+            int count = vertices?.Count ?? 0;
+            if (!Application.isPlaying || GetType() != typeof(LinAreaRender) ||
+                count > ChartMesh.MaxPointCount || !_areaMesh.CanSubmit(this))
+            {
+                // 保留现有 VertexHelper 和装饰组件入口。
+                base.UpdateGeometry();
+                return;
+            }
+
+            // 无数据或矩形无效时不提交面积。
+            var rect = rectTransform.rect;
+            if (count < 2 || rect.width < 0f || rect.height < 0f)
+            {
+                // 清除上一轮提交的填充网格。
+                _areaMesh.Submit(canvasRenderer, 0, true);
+                return;
+            }
+
+            // 与折线共享同一个坐标快照，保留渐变所需的上下 UV。
+            _areaMesh.Begin(count);
+            Color32 vertexColor = color;
+            for (int index = 0; index < count; index++)
+            {
+                // 每个点生成折线位置和 Y 为零的两个填充顶点。
+                var point = vertices[index];
+                var top = point.OSPosition;
+                var bottom = new Vector2(top.x, 0f);
+                float u = point.UV.x;
+                _areaMesh.SetVertex(index * 2, top, vertexColor, new Vector2(u, 1f));
+                _areaMesh.SetVertex(index * 2 + 1, bottom, vertexColor, new Vector2(u, 0f));
+            }
+
+            // 填充顶点沿用原有三角形的绕序。
+            _areaMesh.Submit(canvasRenderer, count, true);
+        }
+
+        /// <summary>
+        ///  释放填充组件持有的运行时网格。
+        /// </summary>
+        protected override void OnDestroy()
+        {
+            // 先移除 Graphic 的 Canvas 注册，再释放资源。
+            base.OnDestroy();
+            _areaMesh.Destroy();
+        }
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
