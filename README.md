@@ -36,18 +36,20 @@
 
 ### 将包加入 Unity 工程
 
-1. 将 JChart 仓库下载或检出到本机。准备一个 Unity 6 工程，并确认从 Unity 的启动环境可以找到 `git`。
-2. 编辑项目的 `Packages/manifest.json`，将以下依赖合并至现有的 `dependencies` 对象。把 JChart 路径改为本机目录，目录根部应包含 `package.json`。
+1. 准备一个 Unity 6 工程，并确认从 Unity 的启动环境可以找到 `git`。
+2. 编辑项目的 `Packages/manifest.json`，将以下依赖合并至现有的 `dependencies` 对象。
 
    ```json
    {
      "dependencies": {
-       "com.jh.jchart": "file:C:/Unity/Packages/jchart",
+       "com.jh.jchart": "https://github.com/jhxrzs/jchart.git#master",
        "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.10",
        "com.unity.inputsystem": "1.19.0"
      }
    }
    ```
+
+   要锁定 JChart 版本，可将 `#master` 替换为完整提交 SHA。本地开发时可将 JChart 对应值改成 `file:C:/Unity/Packages/jchart`，并指向包含 `package.json` 的目录。
 
    UniTask 的 Git URL 位于项目的 `manifest.json`。JChart 的 `package.json` 使用包版本声明依赖。已统一管理 Input System 的项目可以使用项目解析出的兼容版本。[Unity Git 依赖](https://docs.unity.com/en-us/engine/6000.0/manual/packages-list/upm-git) · [Cysharp UniTask](https://github.com/Cysharp/UniTask)
 
@@ -215,6 +217,7 @@ public sealed class HoverReadout : MonoBehaviour, IMouseHoverSample
 - 已经形成一批的数据可直接交给 `AddPoints`，把处理器通知合并为一次。高频单点写入也会复用内置排序缓存，并合并绘制。
 - 原始缓存容量和绘制点数是两个设置。通过 `maxSize` 控制持有的数据量，通过 `targetVertexCount` 控制降采样。LTTB 只影响用于画线的点，`Data` 仍保留窗口内的原始采样。
 - 高密度全量绘制会增加每次刷新提交到 uGUI 的顶点数。下表同时列出全量与降采样工况。
+- 内置动态网格使用 16 位索引，每个实际绘制的数据点占两个顶点，直接提交路径最多处理 32,767 个点。使用 `VertexHelper` 的兼容路径时，uGUI 要求单个网格少于 65,000 个顶点，阴影和描边也会占用顶点。搭配大容量历史窗口时，可开启降采样来控制实际绘制点数。
 
 ### 主线程基准
 
@@ -250,7 +253,7 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
 - `Clear` 清除线条与渐变区域网格，重新加入数据后恢复绘制。
 - 自动轴范围下，值恒定的数据可画出居中的水平线。
 - 禁用、重新启用或销毁图表时，待处理的刷新按组件状态处理。
-- 运行中改变刷新率、调整容量、重配坐标轴分割数，以及一千次快速启停。
+- 运行中改变刷新率、调整容量、重配坐标轴分割数，以及一千次快速启停。缩放后等待重绘期间，悬停交点与当前显示的曲线对齐。
 - 动态网格与 `VertexHelper` 路径的三角形、颜色和 UV 匹配，验证了阴影、Mask 和网格生命周期。
 
 ## 常见问题
