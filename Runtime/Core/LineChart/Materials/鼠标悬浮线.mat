@@ -8,13 +8,12 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: "\u9F20\u6807\u60AC\u6D6E\u7EBF"
-  m_Shader: {fileID: 4800000, guid: 1edcb2ba35734fe42b31980beb1f2e98, type: 3}
+  m_Shader: {fileID: 4800000, guid: 895a2d6c24a74d728c30c3e6bc92d1e8, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
   - _VERTICAL_ON
-  m_InvalidKeywords:
-  - _HORIZONTAL_ON
+  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -32,9 +31,9 @@ Material:
     m_Ints: []
     m_Floats:
     - _ColorMask: 15
-    - _DotCount: 100
-    - _EachLength: 0.473
-    - _Horizontal: 1
+    - _DotCount: 32
+    - _EachLength: 0.55
+    - _MinPixelWidth: 2
     - _Stencil: 0
     - _StencilComp: 8
     - _StencilOp: 0

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using JH;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
@@ -40,20 +41,35 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
         var chart = FindAnyObjectByType<Vector2LineChart>();
         yield return new WaitForSecondsRealtime(0.12f);
 
-        // 确认样例实际使用了带像素下限的水平网格线材质。
-        var grid = chart.GetComponentsInChildren<BasicDividingLineRender>();
-        var axis = Array.Find(grid, item => item.GetType() == typeof(BasicDividingLineRender));
-        var divisionLine = axis ? axis.GetComponentInChildren<BasicDivisionLine>() : null;
-        var graphic = divisionLine ? divisionLine.GetComponent<Image>() : null;
-        var material = graphic ? graphic.material : null;
-        bool configured = material && material.HasProperty("_MinPixelWidth") &&
-            Mathf.Approximately(material.GetFloat("_MinPixelWidth"), 1.5f);
-        Check(configured, "预制体默认启用 1.5 屏幕像素的网格线材质");
-        if (configured)
+        // 轴线和虚线共用着色器，按虚线周期区分两类实例。
+        Material material = null;
+        bool solidAxis = false;
+        foreach (var division in chart.GetComponentsInChildren<BasicDivisionLine>())
+        {
+            // 仅检查图表实际生成的线条 Image。
+            var graphic = division.GetComponent<Image>();
+            var current = graphic ? graphic.material : null;
+            if (!current || !current.HasProperty("_MinPixelWidth")) continue;
+
+            // 轴线使用无虚线周期的两像素材质，分割线使用原来的像素下限。
+            float minimumWidth = current.GetFloat("_MinPixelWidth");
+            if (current.GetFloat("_DotCount") > 0f && Mathf.Approximately(minimumWidth, 1.5f))
+                material = current;
+            if (current.GetFloat("_DotCount") == 0f && Mathf.Approximately(minimumWidth, 2f))
+                solidAxis = true;
+        }
+
+        // 对实际启用像素下限的着色器执行不同缩放比例的光栅检查。
+        Check(material, "预制体默认启用 1.5 屏幕像素的网格线材质");
+        Check(solidAxis, "预制体默认启用 2 屏幕像素的实线坐标轴材质");
+        if (material)
             CheckRasterCoverage(material.shader);
 
         // 在真实图表中比较零边距和预留一倍线宽时的描边包围盒。
         yield return CheckStrokeMargin(chart);
+
+        // 确认预制体中的竖线能在第一个悬停事件显示。
+        yield return CheckHoverGuide(chart);
 
         // 用独立进程的退出状态向运行脚本报告验证结果。
         Debug.Log($"JCHART GRID WIDTH DONE failed={_failed}");
@@ -124,6 +140,12 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
                 // 对照组至少有一次近乎消失；启用下限后，所有相位都至少覆盖约一个像素。
                 Check(smallestWithoutFloor < 0.25f && smallestWithFloor >= 1.1f,
                     $"{(vertical ? "竖线" : "横线")}最弱覆盖率由 {smallestWithoutFloor:F2} 提高为 {smallestWithFloor:F2} 像素");
+
+                // 轴线与悬停竖线所用的下限也要在实际渲染中达到两个像素。
+                material.SetFloat("_MinPixelWidth", 2f);
+                float axisCoverage = ReadCoverage(camera, readback, vertical);
+                Check(Mathf.Abs(axisCoverage - 2f) <= 0.15f,
+                    $"{(vertical ? "纵轴" : "横轴")}最小线宽覆盖 {axisCoverage:F2} 屏幕像素");
 
                 // 检查下限不会覆盖原本已足够粗的线宽设定。
                 camera.orthographicSize = 64f;
@@ -227,6 +249,45 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
         float height = line.rectTransform.rect.height;
         Check(unpaddedY > height && paddedY <= height,
             $"顶部边距 {margin:F1} 让描边从超出 {unpaddedY - height:F2} 变为留出 {height - paddedY:F2} 局部单位");
+    }
+
+    /// <summary>验证悬停竖线的默认状态、像素下限和首次显示位置。</summary>
+    /// <param name="chart">使用包内预制体的样例图表。</param>
+    /// <returns>等待悬停入口处理本帧指针的协程。</returns>
+    private IEnumerator CheckHoverGuide(Vector2LineChart chart)
+    {
+        // 竖线用于绘制，指针事件仍由外层悬停组件接收。
+        var hover = chart.GetComponentInChildren<LineChartMouseHover>(true);
+        var guide = chart.GetComponentInChildren<LineActive>(true).GetComponent<Image>();
+        var dot = guide.GetComponentInChildren<IntersectionPoint>(true).GetComponent<RectTransform>();
+        Check(!guide.gameObject.activeSelf && !dot.gameObject.activeInHierarchy, "指针进入前竖线和交点不可见");
+        Check(!guide.raycastTarget && guide.material.HasProperty("_MinPixelWidth") &&
+            Mathf.Approximately(guide.material.GetFloat("_MinPixelWidth"), 2f) &&
+            guide.material.IsKeywordEnabled("_VERTICAL_ON"), "悬停竖线启用 2 屏幕像素下限并交由外层接收指针");
+
+        // 选取已提交的折线中点，通过现有事件入口触发首次显示。
+        var line = chart.GetComponentInChildren<Vector2LineRender>();
+        var center = Vector2.Lerp(line.NoWidthVertexList[0].OSPosition, line.NoWidthVertexList[1].OSPosition, 0.5f);
+        // 用绘图区内侧的指针位置取相同的 X，避开贴边案例的坐标舍入误差。
+        var rect = line.rectTransform;
+        var hit = rect.rect.min + center + Vector2.down * 8f;
+        var screen = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(hit));
+        var pointer = new PointerEventData(EventSystem.current) { position = screen };
+        hover.OnPointerEnter(pointer);
+        yield return null;
+        yield return new WaitForEndOfFrame();
+
+        // 核对竖线和交点都已显示，且线宽调整后仍以取样横坐标为中心。
+        float guideX = RectTransformUtility.WorldToScreenPoint(null,
+            guide.rectTransform.TransformPoint(guide.rectTransform.rect.center)).x;
+        float dotX = RectTransformUtility.WorldToScreenPoint(null, dot.TransformPoint(dot.rect.center)).x;
+        Check(guide.gameObject.activeInHierarchy && dot.gameObject.activeInHierarchy &&
+            Mathf.Abs(guideX - screen.x) < 1f && Mathf.Abs(dotX - guideX) < 1f,
+            $"首次悬停同时显示竖线和交点，横坐标误差 {Mathf.Abs(guideX - screen.x):F2}px");
+
+        // 指针离开后立即关闭悬停子层级。
+        hover.OnPointerExit(pointer);
+        Check(!guide.gameObject.activeSelf && !dot.gameObject.activeInHierarchy, "指针离开后竖线和交点复位");
     }
 
     /// <summary>记录网格回归中的一项断言。</summary>

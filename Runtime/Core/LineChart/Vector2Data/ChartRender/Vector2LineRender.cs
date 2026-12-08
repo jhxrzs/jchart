@@ -13,13 +13,13 @@ namespace JH
     public class Vector2LineRender : BasicGraphicRender<Vector2>
     {
         /// <summary>
-        ///  线宽，单位像素
+        ///  线宽，单位为图表矩形的局部 UI 单位。
         /// </summary>
         [SerializeField]
 #if ODIN_INSPECTOR
         [LabelText("线宽")]
 #endif
-        private float lineWidth;
+        private float lineWidth = 3f;
 
         /// <summary>
         ///  四边形顶点按折线前进方向排列。

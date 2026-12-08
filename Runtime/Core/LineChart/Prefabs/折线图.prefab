@@ -240,7 +240,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7317389155947455085
 RectTransform:
   m_ObjectHideFlags: 0
@@ -259,8 +259,8 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 1, y: 0}
-  m_Pivot: {x: 0, y: 0}
+  m_SizeDelta: {x: 2.5, y: 0}
+  m_Pivot: {x: 0.5, y: 0}
 --- !u!222 &6101076416842282110
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -283,7 +283,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   m_Material: {fileID: 2100000, guid: 9ca83faa4526acf4b80d7628e9aa759a, type: 2}
   m_Color: {r: 0.4117647, g: 0.85882354, b: 1, a: 0.8}
-  m_RaycastTarget: 1
+  m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
@@ -972,8 +972,8 @@ MonoBehaviour:
   xCustomRange: {x: 0, y: 170.9}
   customYRange: 1
   yCustomRange: {x: -10, y: 44.4}
-  top: 0
-  bottom: 0
+  top: 3
+  bottom: 3
   left: 0
   right: 0
   xRangeCache: {x: -500, y: 1000}
@@ -1094,7 +1094,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   <Priority>k__BackingField: 0
-  lineWidth: 1
+  lineWidth: 3
   boundaryHandler: {fileID: 7646172309082375601}
   isFullRendering: 0
   targetVertexCount: 500

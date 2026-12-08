@@ -117,19 +117,19 @@ public sealed class ChartFeed : MonoBehaviour
 | `BoundaryHandler` | `customXRange` / `xCustomRange` | 启用后使用固定 X 范围。示例关闭，坐标随数据窗口滚动 |
 | `BoundaryHandler` | `customYRange` / `yCustomRange` | 启用后使用固定 Y 范围。示例设为 `[-1.5, 1.5]` |
 | `BoundaryHandler` | `left` / `right` / `top` / `bottom` | 绘图区四侧的内边距 |
-| `Vector2LineRender` | `lineWidth` | 描边宽度。最终屏幕宽度随 Canvas 缩放变化 |
+| `Vector2LineRender` | `lineWidth` | 以局部 UI 单位设置描边宽度。默认预制体为 `3`，示例为 `4`。最终屏幕宽度随 Canvas 缩放变化 |
 | `Vector2LineRender` | `isFullRendering` | 启用后绘制全部数据点 |
 | `Vector2LineRender` | `targetVertexCount` | LTTB 的目标**数据点数**，默认为 `500`。最终网格顶点数由描边和填充几何决定 |
 | `BasicDividingLineRender` | `splitCount` | 坐标轴的分割线数量。`0` 隐藏，`1` 显示轴最小值 |
 | `BasicDividingLineRender` | `hideDividingLines` / `hideDividingLabels` | 分别设置要隐藏的分割线和标签索引 |
-| 网格线和轴线材质 | `Minimum Screen Width (px)` | 屏幕线宽下限，默认 `1.5` 像素。设为 `0` 时采用原始线宽 |
+| 网格线、坐标轴和悬停竖线材质 | `Minimum Screen Width (px)` | 网格线默认至少 `1.5` 屏幕像素，轴线和悬停竖线至少 `2` 屏幕像素。设为 `0` 时采用原始线宽 |
 | `LineChartMouseHover` | `sampleTolerance` | 曲线两端允许的悬停容差，以归一化 X 坐标计量 |
 
 折线颜色来自 `Vector2LineRender` 的 Graphic 颜色，渐变和虚线样式可以从 [图表材质](Runtime/Core/LineChart/Materials) 调整。要独立修改某个图表的材质，可以复制相应材质并分配给该实例。
 
 持续写点时，图表在目标刷新时刻用最近的数据重绘。图表刷新依赖 Unity 的帧循环，每帧最多刷新一次，空闲时停止重建。该设置适用于当前图表实例，应用的目标帧率继续由 Unity 的全局设置控制。
 
-曲线的描边以数据点坐标为中心向两侧展开。绘图区贴近遮罩边缘时，可以通过 `BoundaryHandler` 的 `top` 和 `bottom` 在矩形内部留空，取值可从一倍 `lineWidth` 开始。示例中的 `Signal panel outline` 用于绘制面板外框。
+曲线的描边以数据点坐标为中心向两侧展开。绘图区贴近遮罩边缘时，可以通过 `BoundaryHandler` 的 `top` 和 `bottom` 在矩形内部留空，默认预制体在上下各留一倍 `lineWidth`。如果加粗曲线，可同步增加边距。示例中的 `Signal panel outline` 用于绘制面板外框。
 
 ## 数据 API
 
@@ -258,7 +258,7 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
 - 禁用、重新启用或销毁图表时，待处理的刷新按组件状态处理。
 - 运行中改变刷新率、调整容量、重配坐标轴分割数，以及一千次快速启停。缩放后等待重绘期间，悬停交点与当前显示的曲线对齐。
 - 动态网格与 `VertexHelper` 路径的三角形、颜色和 UV 匹配，验证了阴影、Mask 和网格生命周期。
-- 在不同缩放等级和像素位置下检查横向与纵向网格线的覆盖率，并检查曲线顶部边距。
+- 在不同缩放等级和像素位置下检查横向与纵向网格线的覆盖率，并检查曲线顶部边距、悬停竖线的首次显示及对齐。
 
 ## 常见问题
 
