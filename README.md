@@ -236,7 +236,7 @@ public sealed class HoverReadout : MonoBehaviour, IMouseHoverSample
 
 ## 可组合图表
 
-`PlotChart` 让不同数据类型的折线和柱形共享绘图区，并可给各系列选择不同的坐标轴。导入 `CompositeChartSample` 可以查看双纵轴、缺测断点、系列图例和业务记录拾取。[组合架构](Documentation~/ComposableCharts.md) · [图种覆盖清单](Documentation~/ChartCoverage.md)
+`PlotChart` 让不同数据类型的折线和柱形共享绘图区，并可给各系列选择不同的坐标轴。导入 `CompositeChartSample` 可以查看双纵轴、缺测断点、系列图例和业务记录拾取。导入 `ChartGallerySample` 可逐页查看已实现图种。[组合架构](Documentation~/ComposableCharts.md) · [图种覆盖清单](Documentation~/ChartCoverage.md)
 
 ## 性能与验证
 

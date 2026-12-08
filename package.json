@@ -25,6 +25,11 @@
       "displayName": "CompositeChartSample",
       "description": "Mixed line and bar series, two value axes, a legend and record inspection.",
       "path": "Samples~/CompositeChartSample"
+    },
+    {
+      "displayName": "ChartGallerySample",
+      "description": "Switch between chart types and inspect the original record on each page.",
+      "path": "Samples~/ChartGallerySample"
     }
   ],
   "author": {
