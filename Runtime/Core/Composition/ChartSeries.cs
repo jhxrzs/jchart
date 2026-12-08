@@ -39,6 +39,15 @@ namespace JH
         }
     }
 
+    /// <summary>在一次图表刷新中处理多个系列之间的共用布局。</summary>
+    public interface IChartSeriesLayout
+    {
+        /// <summary>在系列数据全部就绪后计算布局与范围。</summary>
+        /// <param name="chart">当前提交中的绘图区。</param>
+        /// <param name="ranges">这轮提交使用的范围收集器。</param>
+        void Prepare(PlotChart chart, ChartRangeCollector ranges);
+    }
+
     /// <summary>
     ///  在同一绘图区注册的独立系列，管理自己的数据和图层。
     /// </summary>
@@ -61,6 +70,12 @@ namespace JH
 
         /// <summary>当前持有此系列的绘图区。</summary>
         public PlotChart Chart { get; private set; }
+
+        /// <summary>此系列参与的可选共用布局。</summary>
+        protected virtual IChartSeriesLayout Layout => null;
+
+        /// <summary>给图表提交顺序使用的共用布局。</summary>
+        internal IChartSeriesLayout SharedLayout => Visible ? Layout : null;
 
         /// <summary>当前可见画面使用的图形组件。</summary>
         protected MaskableGraphic Graphic { get; private set; }

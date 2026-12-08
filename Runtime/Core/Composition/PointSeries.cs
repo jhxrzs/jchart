@@ -63,6 +63,13 @@ namespace JH
             ApplyBatch(points, true);
         }
 
+        /// <summary>映射依赖的业务设置改变后重新准备已保存的数据。</summary>
+        public void RefreshData()
+        {
+            // 调整业务规则时可沿用当前原始记录。
+            InvalidateData();
+        }
+
         /// <summary>清空原始记录及下一次显示结果。</summary>
         public void Clear()
         {

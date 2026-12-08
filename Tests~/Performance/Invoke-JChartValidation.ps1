@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/BarSeriesGroup.cs')) {
+            # 混合类型共享轴、缺测和网格分批均由实际 Canvas 验收。
+            $scripts += 'JChartCompositionValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Basic/Chart/ChartRefreshScheduler.cs')) {
             # 只在支持运行时组件重绑的版本上安装归属回归。
             $scripts += @('JChartOwnershipValidation.cs', 'JChartOwnershipProbe.cs')
@@ -129,6 +133,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartCompositionValidation.cs') {
+            # 用同一个绘图区验证双轴、混合系列和真实网格。
+            $runs += @{ Mode = 'verify-jchart-composition'; Width = 1280; Height = 720; Completion = 'JCHART COMPOSITION DONE failed=False' }
+        }
         if ($scripts -contains 'JChartOwnershipValidation.cs') {
             # 在嵌套和动态组件场景运行同一刷新入口。
             $runs += @{ Mode = 'verify-jchart-ownership'; Width = 1280; Height = 720; Completion = 'JCHART OWNERSHIP DONE failed=False' }
@@ -154,7 +162,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
 
         # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
-        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP)' |
+        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION)' |
             ForEach-Object Line
         $messages | Write-Output
         if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {

@@ -29,6 +29,9 @@ namespace JH
         /// <summary>按轴标识查找绘图区中注册的坐标轴。</summary>
         private readonly Dictionary<string, ChartAxis> _axes = new(StringComparer.Ordinal);
 
+        /// <summary>按照所用系列的顺序记录本轮共用布局。</summary>
+        private readonly List<IChartSeriesLayout> _activeLayouts = new();
+
         /// <summary>供外部枚举的系列只读视图。</summary>
         private IReadOnlyList<ChartSeries> _seriesView;
 
@@ -254,6 +257,23 @@ namespace JH
             if (_submitting || _destroying) throw new InvalidOperationException("图表正在提交或销毁。");
         }
 
+        /// <summary>按顺序运行各可见系列共享的布局。</summary>
+        /// <param name="collector">接收组合布局范围的当前收集器。</param>
+        private void PrepareSharedLayouts(ChartRangeCollector collector)
+        {
+            // 每种布局实例在同一次提交中只运行一次。
+            _activeLayouts.Clear();
+            foreach (var series in _series)
+            {
+                // 各布局实例按其第一个系列的注册次序排列。
+                var layout = series.SharedLayout;
+                if (layout != null && !_activeLayouts.Contains(layout)) _activeLayouts.Add(layout);
+            }
+
+            // 所有系列数据都已准备完成，布局现在可以组合它们的结果。
+            foreach (var layout in _activeLayouts) layout.Prepare(this, collector);
+        }
+
         /// <summary>合并可见系列的范围并提交同一时刻的几何。</summary>
         private void Submit()
         {
@@ -266,6 +286,9 @@ namespace JH
                 foreach (var axis in _axes.Values) axis.BeginRange();
                 var collector = new ChartRangeCollector(_axes);
                 foreach (var series in _series) series.PrepareForChart(collector);
+
+                // 正负堆叠等跨系列布局在本轮数据就绪后贡献最终范围。
+                PrepareSharedLayouts(collector);
                 foreach (var axis in _axes.Values) axis.ResolveRange();
 
                 // 每个图层使用相同绘图区尺寸，并按自己的轴绑定投影。

@@ -121,6 +121,42 @@ namespace JH
             return Value.GetOsPositionByOriginPoint(axisPoint);
         }
 
+        /// <summary>截取数值矩形在当前绘图区内的部分。</summary>
+        /// <param name="a">矩形的一角。</param>
+        /// <param name="b">矩形的对角。</param>
+        /// <param name="rect">当前实际可见的局部矩形。</param>
+        /// <returns>裁剪后仍有面积时返回 true。</returns>
+        public bool TryProjectRect(Vector2 a, Vector2 b, out Rect rect)
+        {
+            // 两轴分别求交集，避免把整根不可见的柱子移动到边缘。
+            rect = default;
+            if (!ClipInterval(a.x, b.x, XRange, out var x) ||
+                !ClipInterval(a.y, b.y, YRange, out var y)) return false;
+
+            // 反向轴仍输出方向正常的局部绘制矩形。
+            var first = Project(new Vector2(x.x, y.x));
+            var second = Project(new Vector2(x.y, y.y));
+            var low = Vector2.Min(first, second);
+            var high = Vector2.Max(first, second);
+            rect = Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+            return rect.width > 0f && rect.height > 0f;
+        }
+
+        /// <summary>取一个待绘制区间在轴范围中的可见部分。</summary>
+        /// <param name="first">待绘制的第一个端点。</param>
+        /// <param name="second">待绘制的第二个端点。</param>
+        /// <param name="axis">有效轴范围。</param>
+        /// <param name="result">两个区间的交集。</param>
+        /// <returns>两个区间在当前轴上相交时返回 true。</returns>
+        private static bool ClipInterval(float first, float second, Vector2 axis, out Vector2 result)
+        {
+            // 先规范数值方向，再取区间交集。
+            float low = Mathf.Max(Mathf.Min(first, second), Mathf.Min(axis.x, axis.y));
+            float high = Mathf.Min(Mathf.Max(first, second), Mathf.Max(axis.x, axis.y));
+            result = new Vector2(low, high);
+            return float.IsFinite(low) && float.IsFinite(high) && low <= high;
+        }
+
         /// <summary>判断原始数值点是否位于当前可见范围。</summary>
         /// <param name="axisPoint">要检查的轴值。</param>
         /// <returns>两个分量均在有效范围内时返回 true。</returns>

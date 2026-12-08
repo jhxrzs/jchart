@@ -1,0 +1,295 @@
+using System;
+using System.Collections;
+using JH;
+using TMPro;
+using UnityEngine;
+
+/// <summary>在 Unity Player 验证系列、轴、图形与交互的组合边界。</summary>
+public sealed class JChartCompositionValidation : MonoBehaviour
+{
+    /// <summary>当前回归中是否有失败项。</summary>
+    private bool _failed;
+
+    /// <summary>在专用参数下创建复合图表回归。</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Launch()
+    {
+        // 默认保留原有滚动折线样例的行为。
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-verify-jchart-composition") < 0) return;
+        Application.runInBackground = true;
+        new GameObject("Composition validation").AddComponent<JChartCompositionValidation>();
+    }
+
+    /// <summary>验证多种原始数据跨系列与坐标轴组合后的真实画面。</summary>
+    /// <returns>等待 uGUI 提交和布局完成的协程。</returns>
+    private IEnumerator Start()
+    {
+        // 复用已导入样例的 Canvas 和 TMP 资源，对复合图表留出独立空间。
+        yield return null;
+        var sample = FindAnyObjectByType<TestChart>();
+        sample.enabled = false;
+        var canvas = FindAnyObjectByType<Vector2LineChart>().GetComponentInParent<Canvas>();
+        foreach (Transform child in canvas.transform) child.gameObject.SetActive(false);
+        var chart = CreateChart(canvas.transform);
+
+        // 用同一根类目横轴配合两根互相独立的单位轴。
+        var axisX = new ChartAxis("day", ChartAxisSide.Bottom);
+        axisX.SetCategories(new[]
+        {
+            new ChartCategory("mon", "Mon"), new ChartCategory("tue", "Tue"),
+            new ChartCategory("wed", "Wed"), new ChartCategory("thu", "Thu"), new ChartCategory("fri", "Fri")
+        });
+        var axisY = new ChartAxis("air", ChartAxisSide.Left);
+        var axisR = new ChartAxis("traffic", ChartAxisSide.Right) { Formatter = value => $"{value:0} pkt" };
+        chart.AddAxis(axisX);
+        chart.AddAxis(axisY);
+        chart.AddAxis(axisR);
+
+        // 第一条线保留自己的业务标识，第二条线直接保存 Vector2。
+        var left = chart.AddSeries(new LineSeries<Reading>("air", "Air", new("day", "air"),
+            new ReadingMapper(), Color.cyan, identify: reading => reading.Id));
+        var right = chart.AddSeries(new LineSeries<Vector2>("traffic", "Traffic", new("day", "traffic"),
+            new VectorMapper(), Color.yellow));
+        left.AddPoints(new[]
+        {
+            new Reading(11, 0, 0), new Reading(12, 1, 2), new Reading(13, 2, float.NaN),
+            new Reading(14, 3, 6), new Reading(15, 4, 8)
+        });
+        right.AddPoints(new[] { new Vector2(0, 700), new Vector2(2, 800), new Vector2(4, 200) });
+        yield return new WaitForSecondsRealtime(0.2f);
+
+        // 两根纵轴显示各自的数据单位，缺测两侧没有额外的可见线段。
+        Check(axisX.Range == new Vector2(-0.5f, 4.5f) && axisY.Range == new Vector2(0, 8) &&
+            axisR.Range == new Vector2(200, 800), "两种原始记录共用横轴并各自计算纵轴范围");
+        Check(Vertices(chart, "Air") == 8 && Vertices(chart, "Traffic") == 8,
+            "双轴折线提交实际 Canvas 网格，缺测被绘制成断点");
+        Check(Array.Exists(chart.GetComponentsInChildren<TextMeshProUGUI>(), label => label.text == "800 pkt"),
+            "右轴使用不同于左轴的标签格式");
+
+        // 检测断点周围的命中和经原始身份标记的可见线段。
+        var plot = chart.PlotRect;
+        Check(!chart.TryHit(Point(plot, 0.45f, 0.375f), 3f, out _),
+            "缺测区间没有可见线段可供拾取");
+        Check(chart.TryHit(Point(plot, 0.24f, 0.175f), 4f, out var hit) && hit.SeriesId == "air" && hit.RecordId == 12,
+            "折线拾取保留稳定记录身份");
+
+        // 右轴系列隐藏后，左轴和它的数据范围保持独立。
+        right.Visible = false;
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(axisY.Range == new Vector2(0, 8) && axisR.Range == new Vector2(0, 1) &&
+            !chart.transform.Find("Traffic").gameObject.activeSelf, "独立显隐同时更新图形与所属轴");
+        right.Visible = true;
+
+        // 折线和来自第三种原始记录的柱图共享类目轴与左侧数值轴。
+        var group = new BarSeriesGroup(new ChartAxisBinding("day", "air"), BarChartLayout.Stacked);
+        var bars = chart.AddSeries(new BarSeries<Column>("bars", "Bars", group, new ColumnMapper(),
+            Color.magenta, point => point.Id));
+        var extra = chart.AddSeries(new BarSeries<Column>("secondary", "More bars", group, new ColumnMapper(),
+            Color.green, point => point.Id));
+        bars.AddPoints(new[] { new Column(20, "wed", -2), new Column(21, "fri", 3) });
+        extra.AddPoint(new Column(22, "fri", 8));
+        yield return new WaitForSecondsRealtime(0.18f);
+        Check(axisY.Range == new Vector2(-2, 11) && axisR.Range == new Vector2(200, 800) &&
+            Vertices(chart, "Bars") == 8 && Vertices(chart, "More bars") == 4,
+            "同图混合折线和柱形，堆叠端点参与左轴范围");
+        Check(chart.TryHit(Point(chart.PlotRect, 0.5f, 1f / 13f), 2f, out hit) &&
+            hit.SeriesId == "bars" && hit.RecordId == 20, "负柱段命中回到稳定类目和原始记录");
+
+        // 移除系列会更新剩余图形的范围和归属。
+        bool removed = chart.RemoveSeries("secondary");
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(removed && chart.GetSeries("secondary") == null && axisY.Range == new Vector2(-2f, 8f),
+            "运行时移除堆叠系列后回收图层并重新合并范围");
+
+        // 在独立数值图中强制超过一块 uGUI 网格的顶点数量。
+        Destroy(chart.gameObject);
+        var largeChart = CreateChart(canvas.transform);
+        largeChart.AddAxis(new ChartAxis("x", ChartAxisSide.Bottom));
+        largeChart.AddAxis(new ChartAxis("y", ChartAxisSide.Left));
+        var large = largeChart.AddSeries(new LineSeries<Vector2>("dense", "Dense", new("x", "y"),
+            new VectorMapper(), Color.white));
+
+        // 点间上下交替，形成足够长且不会被跳过的线段。
+        var data = new Vector2[15003];
+        for (int index = 0; index < data.Length; index++)
+        {
+            // 使用确定性数据重现单 Graphic 顶点限制。
+            data[index] = new Vector2(index, index % 2);
+        }
+        large.AddPoints(data);
+        yield return new WaitForSecondsRealtime(0.26f);
+        var layer = largeChart.transform.Find("Dense");
+        var batches = layer.GetComponentsInChildren<ChartGeometryGraphic>();
+        Check(batches.Length == 2 && MeshVertices(batches[0]) == 60000 && MeshVertices(batches[1]) == 8,
+            "超过单块限制的折线由两块实际 Canvas 网格提交");
+
+        // 隐藏系列时同时隐藏全部批次，后续短数据也不保留旧批次画面。
+        large.Visible = false;
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(!batches[0].isActiveAndEnabled && !batches[1].isActiveAndEnabled, "隐藏密集系列会隐藏全部批次");
+        large.Visible = true;
+        large.SetPoints(new[] { Vector2.zero, Vector2.one });
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(MeshVertices(batches[0]) == 4 && !batches[1].isActiveAndEnabled, "缩小数据会回收多余批次");
+
+        // 将断言状态作为播放器的退出状态。
+        Destroy(largeChart.gameObject);
+        Debug.Log($"JCHART COMPOSITION DONE failed={_failed}");
+        Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>在实际 Canvas 下创建填满空间的复合图表。</summary>
+    /// <param name="parent">实际游戏画面的 Canvas 节点。</param>
+    /// <returns>可独立运行的图表根。</returns>
+    private static PlotChart CreateChart(Transform parent)
+    {
+        // 在创建组件前完成图表矩形，以免第一帧没有有效画布。
+        var host = new GameObject("Composite regression", typeof(RectTransform));
+        var rect = (RectTransform)host.transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(30, 30);
+        rect.offsetMax = new Vector2(-30, -30);
+        return host.AddComponent<PlotChart>();
+    }
+
+    /// <summary>将绘图区相对坐标转换为图层局部位置。</summary>
+    /// <param name="plot">图层的实际绘图区。</param>
+    /// <param name="x">相对横向位置。</param>
+    /// <param name="y">相对纵向位置。</param>
+    /// <returns>可传给图表拾取接口的点。</returns>
+    private static Vector2 Point(Rect plot, float x, float y)
+    {
+        // 测试位置随播放器分辨率变化。
+        return new Vector2(plot.xMin + plot.width * x, plot.yMin + plot.height * y);
+    }
+
+    /// <summary>读取系列实际提交给 Canvas 的首批顶点。</summary>
+    /// <param name="chart">拥有该系列的当前图表。</param>
+    /// <param name="layer">创建图层时采用的系列名称。</param>
+    /// <returns>首个批次中可见的顶点数量。</returns>
+    private static int Vertices(PlotChart chart, string layer)
+    {
+        // 根据公开的组件类型读取运行时渲染结果。
+        return MeshVertices(chart.transform.Find(layer).GetComponent<ChartGeometryGraphic>());
+    }
+
+    /// <summary>获取此图层实际提交的顶点数量。</summary>
+    /// <param name="graphic">画布中的系列图形。</param>
+    /// <returns>当前实际提交的顶点数量。</returns>
+    private static int MeshVertices(ChartGeometryGraphic graphic)
+    {
+        // 未创建网格时让断言报告零，而非中断整个验证协程。
+        var mesh = graphic.canvasRenderer.GetMesh();
+        return mesh ? mesh.vertexCount : 0;
+    }
+
+    /// <summary>记录一条组合架构断言。</summary>
+    /// <param name="condition">实际检查结果。</param>
+    /// <param name="description">本项检查的行为。</param>
+    private void Check(bool condition, string description)
+    {
+        // 保存前面失败项，同时输出这次检查。
+        _failed |= !condition;
+        if (condition) Debug.Log("JCHART COMPOSITION PASS " + description);
+        else Debug.LogError("JCHART COMPOSITION FAIL " + description);
+    }
+
+    /// <summary>带有业务身份的折线数据。</summary>
+    private readonly struct Reading
+    {
+        /// <summary>源记录身份。</summary>
+        internal readonly long Id;
+
+        /// <summary>对应的轴值位置。</summary>
+        internal readonly float X;
+
+        /// <summary>原始传感器读数。</summary>
+        internal readonly float Y;
+
+        /// <summary>建立业务采样记录。</summary>
+        /// <param name="id">源记录身份。</param>
+        /// <param name="x">类目位置。</param>
+        /// <param name="y">实际读数。</param>
+        internal Reading(long id, float x, float y)
+        {
+            // 业务数据完整保留原始字段。
+            Id = id;
+            X = x;
+            Y = y;
+        }
+    }
+
+    /// <summary>柱形来源保存类目身份和原始读数。</summary>
+    private readonly struct Column
+    {
+        /// <summary>源记录身份。</summary>
+        internal readonly long Id;
+
+        /// <summary>原始类别标识。</summary>
+        internal readonly string Category;
+
+        /// <summary>未经堆叠处理的数值。</summary>
+        internal readonly float Value;
+
+        /// <summary>建立带类目身份的业务记录。</summary>
+        /// <param name="id">源记录身份。</param>
+        /// <param name="category">类目身份。</param>
+        /// <param name="value">原始数值。</param>
+        internal Column(long id, string category, float value)
+        {
+            // 维持类目身份与轴位置的独立。
+            Id = id;
+            Category = category;
+            Value = value;
+        }
+    }
+
+    /// <summary>把传感器数据取成业务数值轴坐标。</summary>
+    private sealed class ReadingMapper : ILinePointMapper<Reading>
+    {
+        /// <summary>映射传感器记录。</summary>
+        /// <param name="point">原始传感器点。</param>
+        /// <param name="axisPoint">得到的轴值。</param>
+        /// <returns>读数有效时返回 true。</returns>
+        public bool TryMap(in Reading point, out Vector2 axisPoint)
+        {
+            // 非有限读数按业务缺测处理。
+            axisPoint = new Vector2(point.X, point.Y);
+            return float.IsFinite(point.Y);
+        }
+    }
+
+    /// <summary>默认的 Vector2 直接解释为轴值。</summary>
+    private sealed class VectorMapper : ILinePointMapper<Vector2>
+    {
+        /// <summary>读取原有的两个轴值。</summary>
+        /// <param name="point">原始位置。</param>
+        /// <param name="axisPoint">相同的数值坐标。</param>
+        /// <returns>输入记录具有轴值时返回 true。</returns>
+        public bool TryMap(in Vector2 point, out Vector2 axisPoint)
+        {
+            // 有限性由折线准备阶段统一检查。
+            axisPoint = point;
+            return true;
+        }
+    }
+
+    /// <summary>从柱形业务记录中读取类目和值。</summary>
+    private sealed class ColumnMapper : IBarPointMapper<Column>
+    {
+        /// <summary>映射一条柱形记录。</summary>
+        /// <param name="point">原始记录。</param>
+        /// <param name="category">稳定的类别名称。</param>
+        /// <param name="value">原始读数。</param>
+        /// <returns>类目存在时返回 true。</returns>
+        public bool TryMap(in Column point, out string category, out float value)
+        {
+            // 只输出当前图种所需的原始类别和数值。
+            category = point.Category;
+            value = point.Value;
+            return category != null;
+        }
+    }
+}
