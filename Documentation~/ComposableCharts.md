@@ -1,0 +1,58 @@
+# 可组合图表
+
+`PlotChart` 管理一个绘图区里的系列、坐标轴和刷新顺序。一个图表可以同时绑定业务类型不同的系列。仍然可以通过原有的 `Vector2LineChart`、`LineChart<TPoint>` 和 `Vector2BarChart` 使用已有预制体。
+
+## 一次刷新
+
+```mermaid
+flowchart TB
+    A["类型化数据入口<br/>PointSeries&lt;TPoint&gt;"] --> B["独立系列<br/>ChartSeries"]
+    B --> C["准备变更过的数据<br/>映射、排序、缺测与原始身份"]
+    C --> D["收集可见范围<br/>ChartRangeCollector"]
+    C --> E["共用系列布局<br/>IChartSeriesLayout"]
+    E --> D
+    D --> F["解析独立的轴范围<br/>ChartAxis"]
+    F --> G["本轮绘图区<br/>ChartFrame"]
+    C --> H["专用几何与实际命中结果"]
+    G --> H
+    H --> I["Canvas 网格<br/>ChartGeometryGraphic"]
+    H --> J["系列和记录身份<br/>ChartHit"]
+```
+
+1. 写入时由系列选择存储。默认列表保留所有记录，带滚动更新语义的数据可使用原有定长存储。
+2. `ChartRefreshScheduler` 在 Unity 主线程合并提交请求。目标频率默认 30 FPS，可独立于应用帧率设置。
+3. 可见系列各自准备数据，改变样式或视窗时复用已有准备结果。柱形等跨系列布局此时合并对应类目并将最终堆叠端点贡献给轴。
+4. 每根轴独立取固定范围、类目范围或可见系列的自动范围。系列使用自己绑定的轴进行投影。饼图、关系图等布局也可以直接从 `ChartFrame.PlotRect` 读取尺寸。
+5. 每个系列拥有自己的 UI 图层。几何超过单个 Graphic 的顶点预算时，批次按原顺序提交。交互读取实际已提交的几何和数据来源。
+
+## 主要边界
+
+| 组件 | 负责的内容 |
+| --- | --- |
+| `PointSeries<TPoint>` | 独立原始数据及批量写入，接受调用方选择并交由系列管理的存储 |
+| `ChartSeries` | 稳定系列标识、显隐、数据准备、所属图层和命中接口 |
+| `IChartSeriesLayout` | 多个系列之间的组合布局。每种布局实例在一次提交里运行一次 |
+| `ChartAxis` | 单根轴的范围、刻度、格式和类目顺序 |
+| `ChartAxisBinding` | 一条系列连接的横轴、纵轴身份 |
+| `ChartFrame` / `ChartProjection` | 当前绘图区与范围，局部坐标与裁剪。可以保留投影值用于当前显示帧的交互 |
+| `ChartGeometryGraphic` | 复用几何缓冲，按批次提交 Canvas 网格 |
+| `ChartHit` | 数据所属系列、提交时的原始索引及可选稳定记录 ID |
+
+## 组合样例
+
+从 Unity Package Manager 导入 **CompositeChartSample**，打开场景并进入 Play Mode。该图共享星期横轴。温度系列使用左侧 °C 轴，计划运力和实际人数使用右侧人数轴。温度的缺测值形成断点。点击图例可独立显示或隐藏系列，悬停可以读取对应原始数据。样例使用项目的 TMP Essential Resources 和 Input System。
+
+原始数据类型、类别映射、图例绑定及完整初始化代码见 [组合图表样例](../Samples~/CompositeChartSample/CompositeChartSample.cs)。
+
+## 坐标与交互细节
+
+- 类目排序可以改变，源记录继续通过类目 ID 归属。同列或同柱使用稳定的类目身份对齐。
+- 折线映射拒收与非有限数据默认产生断点。密集数据使用连续区段内的峰谷选择，保留区段首尾和业务来源。设置 `MaxDisplayPoints = 0` 可提交全量折线。
+- 固定轴范围参与实际几何裁剪。柱形不会把完全超出范围的矩形夹到边界，折线在裁剪后用可见线段做命中。
+- `ChartHit.DataIndex` 对应提交画面时的源位置。输入会持续移动或覆盖时，为记录提供稳定 `RecordId`。
+- 动态添加、移除系列或轴后，同一帧重新收集所有可见贡献。图例通过系列身份控制显隐。
+- 定时提交、Canvas 对象以及系列配置均由 Unity 主线程管理。
+
+## 第一阶段回归
+
+使用仓库的 [Windows 验证脚本](../Tests~/Performance/Invoke-JChartValidation.ps1)。已有预制体、泛型折线、坐标轴和网格基准仍在运行。额外测试覆盖嵌套组件归属、运行时重新绑定、不同业务类型、双轴、混合布局、缺测、原始身份、大网格分批和无轴图形。

@@ -234,6 +234,10 @@ public sealed class HoverReadout : MonoBehaviour, IMouseHoverSample
 
 需要在图表中保留业务记录时，可以派生 `LineChart<TPoint>` 并使用自己的结构体。具体组件分别指定去重、绘制顺序和轴值映射，原有折线、渐变、坐标轴和悬停组件直接使用准备好的绘制数据。[架构与接入指南](Documentation~/LineDataArchitecture.md)
 
+## 可组合图表
+
+`PlotChart` 让不同数据类型的折线和柱形共享绘图区，并可给各系列选择不同的坐标轴。导入 `CompositeChartSample` 可以查看双纵轴、缺测断点、系列图例和业务记录拾取。[组合架构](Documentation~/ComposableCharts.md) · [图种覆盖清单](Documentation~/ChartCoverage.md)
+
 ## 性能与验证
 
 - 已经形成一批的数据可直接交给 `AddPoints`，把处理器通知合并为一次。高频单点写入也会复用内置排序缓存，并合并绘制。
