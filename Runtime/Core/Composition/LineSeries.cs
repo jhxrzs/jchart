@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace JH
+{
+    /// <summary>绘制在一个复合绘图区中的强类型折线系列。</summary>
+    /// <typeparam name="TPoint">原始记录的值类型。</typeparam>
+    public sealed class LineSeries<TPoint> : PointSeries<TPoint> where TPoint : struct
+    {
+        /// <summary>系列使用的横轴和纵轴。</summary>
+        private readonly ChartAxisBinding _axes;
+
+        /// <summary>原始数据生成数值坐标的规则。</summary>
+        private readonly ILinePointMapper<TPoint> _mapper;
+
+        /// <summary>可选的原始记录绘制顺序。</summary>
+        private readonly IComparer<TPoint> _order;
+
+        /// <summary>在排序后仍保留源记录位置的索引比较器。</summary>
+        private readonly IComparer<int> _indexOrder;
+
+        /// <summary>为交互保留业务记录标识的可选规则。</summary>
+        private readonly Func<TPoint, long> _identify;
+
+        /// <summary>乱序输入使用的索引缓冲。</summary>
+        private readonly List<int> _indices = new();
+
+        /// <summary>包含原始来源和缺测信息的轴值。</summary>
+        private readonly List<PreparedPoint> _points = new();
+
+        /// <summary>已显示画面可以命中的线段。</summary>
+        private List<VisibleSegment> _displayed = new();
+
+        /// <summary>下一轮图形可命中的线段。</summary>
+        private List<VisibleSegment> _pending = new();
+
+        /// <summary>各轴的数据范围下界。</summary>
+        private Vector2 _minimum;
+
+        /// <summary>各轴的数据范围上界。</summary>
+        private Vector2 _maximum;
+
+        /// <summary>本系列的颜色。</summary>
+        private Color _color;
+
+        /// <summary>以图层局部单位表示的线宽。</summary>
+        private float _width = 2f;
+
+        /// <summary>缺测点是否允许连接前后两段。</summary>
+        private bool _connectAcrossMissing;
+
+        /// <summary>当前系列的折线颜色。</summary>
+        public Color Color
+        {
+            // 可读配置沿用图例使用的同一颜色。
+            get => _color;
+            set
+            {
+                // 调整颜色时复用已有轴值。
+                _color = value;
+                RequestRefresh();
+            }
+        }
+
+        /// <summary>设置图层局部单位下的折线宽度。</summary>
+        public float Width
+        {
+            // 允许调用方读取已经校验的配置。
+            get => _width;
+            set
+            {
+                // 非有限值无法生成有效描边。
+                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                _width = Mathf.Max(0f, value);
+                RequestRefresh();
+            }
+        }
+
+        /// <summary>控制是否跨过映射拒收或非有限的记录继续连线。</summary>
+        public bool ConnectAcrossMissing
+        {
+            // 默认将缺测位置转换为折线断点。
+            get => _connectAcrossMissing;
+            set
+            {
+                // 缺测决定准备结果中如何分段。
+                if (_connectAcrossMissing == value) return;
+                _connectAcrossMissing = value;
+                InvalidateData();
+            }
+        }
+
+        /// <summary>创建能独立绑定坐标轴的折线系列。</summary>
+        /// <param name="id">绘图区内的唯一系列标识。</param>
+        /// <param name="name">图例中显示的系列名称。</param>
+        /// <param name="axes">系列绑定的轴。</param>
+        /// <param name="mapper">把业务结构映射为轴值的规则。</param>
+        /// <param name="color">系列的绘制颜色。</param>
+        /// <param name="order">业务记录的绘制顺序，空值使用存储顺序。</param>
+        /// <param name="identify">交互使用的可选稳定记录标识。</param>
+        /// <param name="storage">由系列管理的可写存储策略。</param>
+        public LineSeries(string id, string name, ChartAxisBinding axes, ILinePointMapper<TPoint> mapper,
+            Color color, IComparer<TPoint> order = null, Func<TPoint, long> identify = null,
+            IList<TPoint> storage = null) : base(id, name, storage)
+        {
+            // 各系列可以对同一种业务数据选择不同的显示方式。
+            _axes = axes;
+            _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
+            _color = color;
+            _order = order;
+            _identify = identify;
+            if (order != null) _indexOrder = Comparer<int>.Create(CompareIndices);
+        }
+
+        /// <summary>创建绘制二维折线所用的网格层。</summary>
+        /// <param name="layer">绘图区拥有的图层对象。</param>
+        /// <returns>当前系列的几何图形。</returns>
+        protected override MaskableGraphic CreateGraphic(GameObject layer)
+        {
+            // 与其他二维图种共用网格批次的 Canvas 接口。
+            return layer.AddComponent<ChartGeometryGraphic>();
+        }
+
+        /// <summary>按业务顺序准备有效轴值和折线断点。</summary>
+        protected override void PrepareData()
+        {
+            // 读取排序后的源索引，已排序时直接沿存储次序。
+            bool reordered = PrepareOrder();
+            _points.Clear();
+            _minimum = _maximum = Vector2.zero;
+            bool breakBefore = true;
+            for (int offset = 0; offset < Data.Count; offset++)
+            {
+                // 映射拒收或有限性失败可以在画面中产生断点。
+                int index = reordered ? _indices[offset] : offset;
+                var sample = Data[index];
+                if (!_mapper.TryMap(in sample, out var value) || !float.IsFinite(value.x) || !float.IsFinite(value.y))
+                {
+                    // 显式配置跨缺测连线时保留之前的有效段。
+                    breakBefore |= !_connectAcrossMissing;
+                    continue;
+                }
+
+                // 使用全量有效值计算自动范围并保留原始记录的来源。
+                if (_points.Count == 0) _minimum = _maximum = value;
+                else
+                {
+                    // 更新两个分量各自的范围端点。
+                    _minimum = Vector2.Min(_minimum, value);
+                    _maximum = Vector2.Max(_maximum, value);
+                }
+
+                // 首点和缺测后的首点各自开始新的连续段。
+                _points.Add(new PreparedPoint(index, _identify?.Invoke(sample), value, breakBefore));
+                breakBefore = false;
+            }
+        }
+
+        /// <summary>把当前系列的范围提供给它绑定的两根轴。</summary>
+        /// <param name="collector">本轮的轴范围收集器。</param>
+        protected override void CollectRanges(ChartRangeCollector collector)
+        {
+            // 空系列或尚未完成轴绑定的系列没有可见范围。
+            if (_points.Count == 0 || !collector.HasAxes(_axes)) return;
+            collector.Include(_axes.Horizontal, new Vector2(_minimum.x, _maximum.x));
+            collector.Include(_axes.Vertical, new Vector2(_minimum.y, _maximum.y));
+        }
+
+        /// <summary>按本轮坐标范围裁剪、绘制并记录可命中的折线。</summary>
+        /// <param name="frame">本轮绘图区的投影参数。</param>
+        protected override void Present(ChartFrame frame)
+        {
+            // 在暂存区绘制完整画面，成功提交后再替换交互数据。
+            var graphic = (ChartGeometryGraphic)Graphic;
+            var geometry = graphic.BeginFrame();
+            _pending.Clear();
+            if (_width > 0f && frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
+            {
+                // 分段构建几何，缺测之间没有连接。
+                for (int index = 1; index < _points.Count; index++)
+                {
+                    // 在双轴的有效范围内裁剪实线。
+                    var a = _points[index - 1];
+                    var b = _points[index];
+                    if (b.BreakBefore || !projection.TryProjectSegment(a.Value, b.Value, out var start, out var end))
+                        continue;
+                    if ((end - start).sqrMagnitude < 0.000001f) continue;
+
+                    // 绘制和交互使用相同的实际线段。
+                    geometry.AddLine(start, end, _width, _color);
+                    _pending.Add(new VisibleSegment(a, b, start, end));
+                }
+            }
+
+            // Canvas 和命中测试以相同的一次提交为准。
+            graphic.CommitFrame();
+            (_displayed, _pending) = (_pending, _displayed);
+        }
+
+        /// <summary>返回可见线段附近的一条业务记录。</summary>
+        /// <param name="localPoint">图层左下角坐标系里的指针。</param>
+        /// <param name="radius">允许命中的局部距离。</param>
+        /// <param name="hit">系列标识、源记录和轴坐标。</param>
+        /// <returns>可见的实际线段在指定位置附近时返回 true。</returns>
+        protected override bool TryHit(Vector2 localPoint, float radius, out ChartHit hit)
+        {
+            // 比较实际提交的线段，缩放和缺测裁剪都与显示一致。
+            hit = default;
+            bool found = false;
+            float best = radius * radius;
+            foreach (var segment in _displayed)
+            {
+                // 在线段范围内求指针投影，再计算实际局部距离。
+                var direction = segment.End - segment.Start;
+                float fraction = Mathf.Clamp01(Vector2.Dot(localPoint - segment.Start, direction) / direction.sqrMagnitude);
+                float distance = (segment.Start + direction * fraction - localPoint).sqrMagnitude;
+                if (distance > best) continue;
+
+                // 把最近端点的业务记录作为可重复的来源。
+                var source = fraction < 0.5f ? segment.First : segment.Second;
+                hit = new ChartHit(Id, source.Index, source.Value, Mathf.Sqrt(distance), source.Id);
+                best = distance;
+                found = true;
+            }
+
+            // 返回是否命中任何可见段。
+            return found;
+        }
+
+        /// <summary>在需要排序时重建按业务顺序排列的源索引。</summary>
+        /// <returns>使用索引列表读取当前记录时返回 true。</returns>
+        private bool PrepareOrder()
+        {
+            // 无排序规则时按系列选择的存储顺序绘制。
+            if (_indexOrder == null) return false;
+            for (int index = 1; index < Data.Count; index++)
+            {
+                // 发现逆序后一次建立索引，原始存储不做重排。
+                if (_order.Compare(Data[index - 1], Data[index]) <= 0) continue;
+                _indices.Clear();
+                for (int source = 0; source < Data.Count; source++) _indices.Add(source);
+                _indices.Sort(_indexOrder);
+                return true;
+            }
+
+            // 已有序的流可直接读取原始索引。
+            return false;
+        }
+
+        /// <summary>比较两个源记录位置的绘制顺序。</summary>
+        /// <param name="first">第一条记录的索引。</param>
+        /// <param name="second">第二条记录的索引。</param>
+        /// <returns>绘制顺序比较结果。</returns>
+        private int CompareIndices(int first, int second)
+        {
+            // 同排序值保留原始写入次序。
+            int order = _order.Compare(Data[first], Data[second]);
+            return order == 0 ? first.CompareTo(second) : order;
+        }
+
+        /// <summary>准备层输出的有效折线点。</summary>
+        private readonly struct PreparedPoint
+        {
+            /// <summary>源记录在本次准备中的位置。</summary>
+            internal readonly int Index;
+
+            /// <summary>可跨写入定位的业务标识。</summary>
+            internal readonly long? Id;
+
+            /// <summary>此记录对应的数值轴位置。</summary>
+            internal readonly Vector2 Value;
+
+            /// <summary>此点是新一段折线的首点。</summary>
+            internal readonly bool BreakBefore;
+
+            /// <summary>记录一个有效点及其原始来源。</summary>
+            /// <param name="index">源记录位置。</param>
+            /// <param name="id">可选的业务标识。</param>
+            /// <param name="value">映射得到的轴值。</param>
+            /// <param name="breakBefore">是否在此点开始新片段。</param>
+            internal PreparedPoint(int index, long? id, Vector2 value, bool breakBefore)
+            {
+                // 保留参与绘制和点击定位需要的信息。
+                Index = index;
+                Id = id;
+                Value = value;
+                BreakBefore = breakBefore;
+            }
+        }
+
+        /// <summary>实际显示并参与命中测试的折线片段。</summary>
+        private readonly struct VisibleSegment
+        {
+            /// <summary>线段起点对应的原始记录。</summary>
+            internal readonly PreparedPoint First;
+
+            /// <summary>线段终点对应的原始记录。</summary>
+            internal readonly PreparedPoint Second;
+
+            /// <summary>裁剪后的显示起点。</summary>
+            internal readonly Vector2 Start;
+
+            /// <summary>裁剪后的显示终点。</summary>
+            internal readonly Vector2 End;
+
+            /// <summary>将实际显示线段和源记录关联。</summary>
+            /// <param name="first">起点记录。</param>
+            /// <param name="second">终点记录。</param>
+            /// <param name="start">裁剪后的位置。</param>
+            /// <param name="end">裁剪后的第二个位置。</param>
+            internal VisibleSegment(PreparedPoint first, PreparedPoint second, Vector2 start, Vector2 end)
+            {
+                // 同时保存这次可见几何和它对应的数据来源。
+                First = first;
+                Second = second;
+                Start = start;
+                End = end;
+            }
+        }
+    }
+}

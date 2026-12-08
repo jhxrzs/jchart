@@ -82,8 +82,11 @@ namespace JH
         }
 
         /// <summary>
-        ///  获取当前图表组件的图表
+        ///  查找最近且数据类型匹配的所属图表。
         /// </summary>
+        /// <typeparam name="TPoint">调用方需要的原始点类型。</typeparam>
+        /// <param name="chartBase">发起查找的组件。</param>
+        /// <returns>数据类型匹配的图表，未找到时返回 null。</returns>
         public static IChart<TPoint> GetChart<TPoint>(this IChartBase chartBase) where TPoint : struct
         {
             if (chartBase == null)
@@ -105,8 +108,13 @@ namespace JH
 
 
         /// <summary>
-        ///  获取当前图表组件的类型
+        ///  查找属于当前图表的第一个指定组件。
         /// </summary>
+        /// <typeparam name="TFind">要读取的组件类型。</typeparam>
+        /// <typeparam name="TPoint">图表的原始点类型。</typeparam>
+        /// <param name="chartBase">发起查找的组件。</param>
+        /// <param name="includeInactive">是否包括未激活的对象。</param>
+        /// <returns>指定组件，未找到时返回默认值。</returns>
         public static TFind GetChartComp<TFind, TPoint>(this IChartBase chartBase, bool includeInactive = false)
             where TFind : IChartBase
             where TPoint : struct
@@ -133,8 +141,13 @@ namespace JH
         }
 
         /// <summary>
-        ///  获取当前图表组件的所有类型
+        ///  查找属于当前图表的全部指定组件。
         /// </summary>
+        /// <typeparam name="TFind">要读取的组件类型。</typeparam>
+        /// <typeparam name="TPoint">图表的原始点类型。</typeparam>
+        /// <param name="chartBase">发起查找的组件。</param>
+        /// <param name="includeInactive">是否包括未激活的对象。</param>
+        /// <returns>符合归属与类型的组件，缺少图表时返回 null。</returns>
         public static TFind[] GetChartComps<TFind, TPoint>(this IChartBase chartBase, bool includeInactive = false)
             where TFind : IChartBase
             where TPoint : struct
