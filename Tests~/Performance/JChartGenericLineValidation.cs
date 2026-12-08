@@ -38,11 +38,19 @@ public sealed class JChartGenericLineValidation : MonoBehaviour
         yield return null;
         var origin = FindAnyObjectByType<Vector2LineChart>();
         var parent = new GameObject("Generic chart parent", typeof(RectTransform));
-        parent.transform.SetParent(origin.transform.parent, false);
+        var layout = (RectTransform)parent.transform;
+        layout.SetParent(origin.transform.parent, false);
+        layout.anchorMin = Vector2.zero;
+        layout.anchorMax = Vector2.one;
+        layout.offsetMin = layout.offsetMax = Vector2.zero;
         parent.SetActive(false);
 
+        // 在相同尺寸的绘图区验证副本，避免原演示重叠或继续更新。
+        var copy = Instantiate(origin.gameObject, layout, false);
+        FindAnyObjectByType<TestChart>().enabled = false;
+        origin.gameObject.SetActive(false);
+
         // 在启用前替换数据入口，保留渲染组件和所有子组件引用。
-        var copy = Instantiate(origin.gameObject, parent.transform, false);
         Destroy(copy.GetComponent<Vector2LineChart>());
         Destroy(copy.GetComponentInChildren<SortByX>(true));
         Destroy(copy.GetComponentInChildren<SortByY>(true));
@@ -80,8 +88,13 @@ public sealed class JChartGenericLineValidation : MonoBehaviour
             "乱序记录按时间与 ID 绘制，绝对毫秒时间保留相邻间隔");
         Check(boundary.XRange == new Vector2(1, 2) && boundary.YRange == new Vector2(3, 8),
             "折线及双轴共用已映射的有限值范围");
-        Check(line.canvasRenderer.GetMesh().vertexCount == 6 && area.canvasRenderer.GetMesh().vertexCount == 6 &&
-            axes.Length >= 2, "原预制体的折线、区域网格和轴组件随泛型入口一起运行");
+        // 让所有需要 Canvas 更新的组件完成真实网格与刻度提交。
+        Canvas.ForceUpdateCanvases();
+        var lineMesh = line.canvasRenderer.GetMesh();
+        var areaMesh = area.canvasRenderer.GetMesh();
+        Check(lineMesh && areaMesh && lineMesh.vertexCount == 6 && areaMesh.vertexCount == 6 &&
+            axes.Length >= 2 && Array.TrueForAll(axes, axis => axis.GetComponentInChildren<BasicDivisionLine>()),
+            $"原预制体的折线、区域网格和轴组件随泛型入口一起运行，顶点 {lineMesh?.vertexCount}/{areaMesh?.vertexCount}");
 
         // 使用原来的悬停二分查找，验证它仍能读取新绘制出的线段。
         var sample = typeof(LineChartMouseHover).GetMethod("Sample", BindingFlags.Instance | BindingFlags.NonPublic);

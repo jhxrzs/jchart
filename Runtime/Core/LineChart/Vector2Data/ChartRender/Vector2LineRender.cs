@@ -104,7 +104,7 @@ namespace JH
         {
             // 从准备层读取轴值，旧扩展图表仍可提供原有排序结果。
             var chart = this.FindChartRoot();
-            var origin = chart is ILinePlotSource line ? line.Plot.Points : GetLegacyRenderData(chart);
+            var origin = (chart as ILinePlotSource)?.Plot.Points ?? GetLegacyRenderData(chart);
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 

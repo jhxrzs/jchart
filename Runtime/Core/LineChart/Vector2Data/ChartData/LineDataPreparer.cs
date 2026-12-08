@@ -74,11 +74,19 @@ namespace JH
         /// <returns>本轮的折线数据和轴范围。</returns>
         internal LinePlot Prepare(IReadOnlyList<TPoint> data, IComparer<TPoint> order, ILinePointMapper<TPoint> mapper)
         {
-            // 连续上报的时序数据通常已经有序，可直接读取原始窗口。
+            // 连续上报的时序数据通常已经有序，保留上一条记录以减少窗口读取。
+            var previous = data.Count > 1 ? data[0] : default;
             for (int index = 1; index < data.Count; index++)
             {
+                // 已经有序时只更新下一轮比较的前一条记录。
+                var current = data[index];
+                if (order.Compare(previous, current) <= 0)
+                {
+                    previous = current;
+                    continue;
+                }
+
                 // 首个逆序点出现时才复制全量记录并排序。
-                if (order.Compare(data[index - 1], data[index]) <= 0) continue;
                 _sorted.Clear();
                 for (int sourceIndex = 0; sourceIndex < data.Count; sourceIndex++)
                 {

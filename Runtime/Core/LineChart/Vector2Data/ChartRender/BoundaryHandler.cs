@@ -60,14 +60,14 @@ namespace JH
         /// <summary>
         ///  获取折线准备层给出的 X 轴范围，旧图表仍可使用已有的范围组件。
         /// </summary>
-        protected virtual Vector2 XDataRange => ChartRoot is ILinePlotSource line
+        protected virtual Vector2 XDataRange => ChartRoot is ILinePlotSource line && line.Plot.Points != null
             ? line.Plot.XRange
             : SortByX ? new Vector2(SortByX.Min.x, SortByX.Max.x) : Vector2.zero;
 
         /// <summary>
         ///  获取折线准备层给出的 Y 轴范围，旧图表仍可使用已有的范围组件。
         /// </summary>
-        protected virtual Vector2 YDataRange => ChartRoot is ILinePlotSource line
+        protected virtual Vector2 YDataRange => ChartRoot is ILinePlotSource line && line.Plot.Points != null
             ? line.Plot.YRange
             : SortByY ? new Vector2(SortByY.Min.y, SortByY.Max.y) : Vector2.zero;
 
