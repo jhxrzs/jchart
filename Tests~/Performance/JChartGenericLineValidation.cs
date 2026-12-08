@@ -143,6 +143,19 @@ public sealed class JChartGenericLineValidation : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.14f);
         Check(!chart && !line, "销毁泛型图表及其渲染组件");
 
+        // 同一验证场景继续检查内置轴坐标的单次扫描路径。
+        origin.gameObject.SetActive(true);
+        origin.Clear();
+        var defaultBoundary = origin.GetComponentInChildren<BoundaryHandler>();
+        var defaultLine = origin.GetComponentInChildren<Vector2LineRender>();
+        defaultBoundary.customYRange = false;
+        origin.AddPoints(new[] { new Vector2(3, 7), new Vector2(2, -4), new Vector2(1, float.NaN),
+            new Vector2(float.PositiveInfinity, 10), new Vector2(2, -5) });
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(origin.Data.Count == 4 && HasPoints(defaultLine, new Vector2(2, -5), new Vector2(3, 7)) &&
+            defaultBoundary.XRange == new Vector2(2, 3) && defaultBoundary.YRange == new Vector2(-5, 7),
+            "默认 Vector2 入口按 X 更新、排序并只绘制有限轴值");
+
         // 用退出码和成功标记同时反映断言结果。
         Debug.Log($"JCHART GENERIC LINE DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);

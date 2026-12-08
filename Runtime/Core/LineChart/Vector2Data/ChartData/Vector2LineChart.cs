@@ -10,7 +10,7 @@ namespace JH
         /// <summary>
         ///  复用折线的排序和坐标缓冲。
         /// </summary>
-        private readonly LineDataPreparer<Vector2> _preparer = new();
+        private readonly Vector2LineDataPreparer _preparer = new();
 
         /// <summary>
         ///  最近一次准备完成的折线数据。
@@ -32,12 +32,12 @@ namespace JH
             if (sorter && sorter.GetType() != typeof(SortByX))
             {
                 // 派生排序器已经按照自己的规则准备了原始序列。
-                _plot = _preparer.PrepareOrdered(sorter.OrderedData, AxisPointMapper.Instance);
+                _plot = _preparer.Prepare(sorter.OrderedData, true);
                 return;
             }
 
             // 内置折线继续按 X 递增，原始 Vector2 已经是轴值。
-            _plot = _preparer.Prepare(Data, Vector2ComparerByX.Comparer, AxisPointMapper.Instance);
+            _plot = _preparer.Prepare(Data);
         }
 
         /// <summary>
@@ -49,30 +49,6 @@ namespace JH
             // 旧预制体可能还处于禁用状态，仍能用原有层级解析引用。
             var renderer = this.FindChartComponent<Vector2LineRender>(true);
             return renderer ? renderer.rectTransform : null;
-        }
-
-        /// <summary>
-        ///  将内置输入直接解释为两个数值轴坐标。
-        /// </summary>
-        private sealed class AxisPointMapper : ILinePointMapper<Vector2>
-        {
-            /// <summary>
-            ///  跨默认折线实例共享的无状态映射。
-            /// </summary>
-            internal static readonly AxisPointMapper Instance = new();
-
-            /// <summary>
-            ///  使用输入的两个分量作为轴值。
-            /// </summary>
-            /// <param name="point">输入的二维数据点。</param>
-            /// <param name="axisPoint">原样输出的轴坐标。</param>
-            /// <returns>默认映射始终提供轴值，数值有效性由准备层核对。</returns>
-            public bool TryMap(in Vector2 point, out Vector2 axisPoint)
-            {
-                // 保持默认输入的 X 和 Y 含义。
-                axisPoint = point;
-                return true;
-            }
         }
     }
 }

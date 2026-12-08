@@ -9,6 +9,9 @@ flowchart LR
     A["调用方 · IChart&lt;TPoint&gt;"] --> B["FixedUniqueArray&lt;TPoint&gt;<br/>原始记录、身份更新、容量淘汰"]
     C["CartesianChart&lt;TPoint&gt;<br/>目标刷新率、主线程调度、取消"] --> D["LineDataPreparer&lt;TPoint&gt;<br/>绘制顺序、轴值映射、自动范围"]
     B --> D
+    J["Vector2LineDataPreparer<br/>直接处理内置轴坐标"] --> E
+    B --> J
+    C --> J
     D --> E["LinePlot<br/>有序轴值、X/Y 自动范围"]
     E --> F["BoundaryHandler.Projection<br/>轴值 → UV 和局部位置"]
     E --> G["Vector2LineRender<br/>可选 LTTB、线宽、折线网格"]
@@ -38,6 +41,7 @@ classDiagram
     class Vector2LineChart
     class LineChart~TPoint~
     class LineDataPreparer~TPoint~
+    class Vector2LineDataPreparer
     class IEqualityComparer~TPoint~ {
         <<interface>>
         Equals(TPoint, TPoint)
@@ -67,10 +71,12 @@ classDiagram
     Vector2LineChart ..|> ILinePlotSource
     CartesianChart~TPoint~ --> IEqualityComparer~TPoint~ : inherited storage
     LineChart~TPoint~ --> LineDataPreparer~TPoint~
-    Vector2LineChart --> LineDataPreparer~TPoint~ : TPoint = Vector2
+    Vector2LineChart --> Vector2LineDataPreparer
     LineDataPreparer~TPoint~ --> IComparer~TPoint~
     LineDataPreparer~TPoint~ --> ILinePointMapper~TPoint~
     ILinePlotSource --> LinePlot
+    LineDataPreparer~TPoint~ --> LinePlot
+    Vector2LineDataPreparer --> LinePlot
     Vector2LineRender ..> ILinePlotSource
     BoundaryHandler ..> ILinePlotSource
 ```
@@ -83,7 +89,7 @@ classDiagram
 | --- | --- | --- |
 | 原始数据 | `IChart<TPoint>`、`FixedUniqueArray<TPoint>` | 保留原始字段。命中身份索引时在原槽替换；超容量时按写入顺序淘汰。 |
 | 系列配置 | `LineChart<TPoint>` 的 `Comparer`、`PointOrder`、`PointMapper` | 具体图表定义记录身份、连线次序和轴值。内置 `Vector2LineChart` 继续使用 X 识别和排序。 |
-| 准备 | `LineDataPreparer<TPoint>` → `LinePlot` | 已经有序的数据直接遍历，发现乱序才复制到排序缓冲。过滤映射拒收和非有限坐标，收集双轴完整范围，并复用缓冲容量。 |
+| 准备 | `LineDataPreparer<TPoint>`、`Vector2LineDataPreparer` → `LinePlot` | 泛型入口按配置排序、映射和收集范围。默认入口直接扫描轴值，一次完成过滤、范围和有序检测。只有乱序才需要排序，两条路径都复用缓冲。 |
 | 布局 | `BoundaryHandler.Projection` | 取同一轮的自动范围或用户设置的范围，结合绘图区和边距，将轴值转换成 UV 与局部位置。 |
 | 绘制 | `Vector2LineRender`、`LinAreaRender` 和坐标轴组件 | 折线按配置降采样并生成网格；面积及悬停复用显示顶点。范围使用降采样前的点计算。 |
 | 调度 | `CartesianChart<TPoint>` | 合并重绘请求，保持编辑模式同步预览，禁用时取消待执行的刷新，重新启用后从现有数据重绘。 |

@@ -74,6 +74,9 @@ namespace JH
         /// <returns>本轮的折线数据和轴范围。</returns>
         internal LinePlot Prepare(IReadOnlyList<TPoint> data, IComparer<TPoint> order, ILinePointMapper<TPoint> mapper)
         {
+            // 释放上轮乱序缓冲持有的记录，同时保留容量。
+            _sorted.Clear();
+
             // 连续上报的时序数据通常已经有序，保留上一条记录以减少窗口读取。
             var previous = data.Count > 1 ? data[0] : default;
             for (int index = 1; index < data.Count; index++)
@@ -87,7 +90,6 @@ namespace JH
                 }
 
                 // 首个逆序点出现时才复制全量记录并排序。
-                _sorted.Clear();
                 for (int sourceIndex = 0; sourceIndex < data.Count; sourceIndex++)
                 {
                     // 保留原始窗口的写入顺序和去重索引。
@@ -110,7 +112,7 @@ namespace JH
         /// <param name="data">按折线绘制顺序排列的记录。</param>
         /// <param name="mapper">将原始记录转换成轴坐标的映射。</param>
         /// <returns>本轮的折线数据和轴范围。</returns>
-        internal LinePlot PrepareOrdered(IReadOnlyList<TPoint> data, ILinePointMapper<TPoint> mapper)
+        private LinePlot PrepareOrdered(IReadOnlyList<TPoint> data, ILinePointMapper<TPoint> mapper)
         {
             // 保留上轮缓冲容量，当前为空时将范围回到零。
             _axisPoints.Clear();
