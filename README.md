@@ -1,6 +1,6 @@
 # JChart
 
-**JChart 是面向 Unity 6 的 uGUI 实时折线图包。** 它把连续到达的 `(x, y)` 数据绘制成带渐变填充的滚动曲线，并提供坐标轴、悬停参考线、交点标记和读数。可以用它展示传感器信号、模拟数据或游戏内调试指标。
+**JChart 是面向 Unity 6 的 uGUI 图表包。** 实时折线图支持滚动窗口、渐变和悬停读数，二维柱状图支持分类刻度、并列、正负堆叠、百分比堆叠和横竖切换。两者都可以用来展示传感器信号、模拟数据或游戏内调试指标。
 
 ![JChart 在 Unity 6 Windows Player 中显示滚动曲线、渐变区域和悬停读数](Documentation~/Images/line-chart-sample.png)
 
@@ -66,6 +66,21 @@
 4. 移动鼠标查看交点和读数。示例控制器 `TestChart` 会持续写点。验证手动加点或清空行为时，可以先禁用该控制器。
 
 示例源文件位于 [Samples~/LineChartSample](Samples~/LineChartSample)。
+
+### 运行柱状图示例
+
+在 Package Manager 的 **Samples** 中导入 **BarChartSample**，打开同名场景并运行。示例提供两组有正有负的数据，可以切换并列、堆叠、百分比和横向显示，也可以暂停更新。
+
+将 [BarChart 预制体](Runtime/Core/BarChart/Prefabs/BarChart.prefab) 放进 Canvas 后，用 `(x, y)` 表示类别位置和幅值。主系列沿用 `AddPoint`、`AddPoints` 和 `Clear`。同一个 X 会更新原有主系列柱子，`Clear` 会清空所有系列。使用 `SetSeries` 从索引 1 开始设置附加系列。
+
+```csharp
+chart.SetCategoryLabels(new[] { "上午", "下午" });
+chart.AddPoints(new[] { new Vector2(0, 12), new Vector2(1, -8) });
+chart.SetSeries(1, "电池", Color.yellow, new[] { new Vector2(0, 5), new Vector2(1, -3) });
+chart.Layout = BarChartLayout.Stacked;
+```
+
+柱子从零基线起画，正负段在堆叠时分别累计。数值轴可固定范围。多个系列共享单图的网格预算，每个系列的有效容量可从 `MaxSize` 读取。
 
 ### 将折线图加入自己的场景
 
@@ -284,6 +299,7 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
 Runtime/
   Core/Basic/                      图表接口、容量容器、数据处理器与渲染基类
   Core/LineChart/                  折线图、坐标轴、悬停、材质、着色器和预制体
+  Core/BarChart/                   柱状图布局、系列、渲染和预制体
   com.jh.chart.runtime.asmdef      运行时程序集定义
 Samples~/
   LineChartSample/                 示例场景与信号生成脚本
