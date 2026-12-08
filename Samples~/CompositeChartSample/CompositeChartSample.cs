@@ -42,6 +42,14 @@ public sealed class CompositeChartSample : MonoBehaviour
     /// <summary>创建带运行时交互的独立示例场景。</summary>
     private void Awake()
     {
+        // 独立场景需要有效的渲染相机，为 Overlay Canvas 提供画面提交。
+        var scene = new GameObject("Sample camera", typeof(Camera));
+        scene.transform.SetParent(transform, false);
+        var camera = scene.GetComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color32(11, 19, 29, 255);
+        camera.cullingMask = 0;
+
         // 创建独立 Overlay Canvas，样例随不同窗口尺寸缩放。
         var surface = new GameObject("Composite Canvas", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));
