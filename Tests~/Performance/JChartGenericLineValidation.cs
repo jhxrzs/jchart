@@ -165,6 +165,7 @@ public sealed class JChartGenericLineValidation : MonoBehaviour
             if (points[index].OriginPoint != expected[index]) return false;
         }
 
+        // 每个点都符合期望，整条折线通过检查。
         return true;
     }
 

@@ -117,6 +117,7 @@ namespace JH
             Vector2 minimum = default;
             Vector2 maximum = default;
 
+            // 使用同一次遍历生成绘图点及对应的范围。
             for (int index = 0; index < data.Count; index++)
             {
                 // 缺测或非有限值不写入折线，也不影响自动范围。
