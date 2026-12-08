@@ -19,15 +19,31 @@ namespace JH
         private Vector2 _pointerPosition;
         private IMouseHoverSample[] _samples;
 
-        private IMouseHoverSample[] Samples => _samples ??= this.GetChartComps<IMouseHoverSample, Vector2>(true);
+        /// <summary>
+        ///  获取所属图表中接收悬停结果的组件。
+        /// </summary>
+        private IMouseHoverSample[] Samples => _samples ??= this.FindChartRoot() is Component root && root
+            ? root.GetComponentsInChildren<IMouseHoverSample>(true)
+            : System.Array.Empty<IMouseHoverSample>();
 
         /// <summary>
         ///  按当前显示的折线位置更新悬停读数和交点。
         /// </summary>
         private void LateUpdate()
         {
+            // 未进入绘图区时无需解析折线组件。
+            if (!_isEnter)
+            {
+                ShowSample(false);
+                return;
+            }
+
+            // 支持在运行时安装到采用任意原始记录类型的折线图上。
+            if (!lineRender) lineRender = this.FindChartComponent<Vector2LineRender>(true);
+            if (!boundaryHandler) boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
+
             // 图表重绘可能仍在等待，指针和可见曲线必须使用同一份投影。
-            if (!_isEnter || !boundaryHandler || !lineRender ||
+            if (!boundaryHandler || !lineRender ||
                 !boundaryHandler.TryGetUVByScreenPosition(_pointerPosition, _eventCamera, out var uv,
                     lineRender.DisplayProjection))
             {
@@ -133,14 +149,18 @@ namespace JH
         }
 
 #if UNITY_EDITOR
+        /// <summary>
+        ///  将悬停组件绑定到当前图表的几何与坐标轴。
+        /// </summary>
         protected override void OnValidate()
         {
-            base.OnValidate();
+            // 在触发图表刷新前关联当前绘图区，清除旧的接收者缓存。
             color = Color.clear;
             Priority = 1;
             _samples = null;
-            lineRender = this.GetChartComp<Vector2LineRender, Vector2>(true);
-            boundaryHandler = this.GetChartComp<BoundaryHandler, Vector2>();
+            lineRender = this.FindChartComponent<Vector2LineRender>(true);
+            boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
+            base.OnValidate();
         }
 #endif
     }

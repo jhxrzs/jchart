@@ -61,21 +61,28 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     Expand-Archive -LiteralPath $zip -DestinationPath $package
 
     # 仅在运行时刷新处注入等量计时代码。
-    $chart = Join-Path $package 'Runtime/Core/Basic/Chart/Vector2CartesianChart.cs'
-    if (!(Test-Path -LiteralPath $chart)) {
-        $chart = Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/Vector2LineChart.cs'
-    }
-    $hook = '(?m)^ {12}base\.RefreshRenderers\(\);'
+    $submitHook = '(?m)^ {12}base\.RefreshRenderers\(\);'
+    $chartPaths = @(
+        'Runtime/Core/Basic/Chart/CartesianChart.cs'
+        'Runtime/Core/Basic/Chart/Vector2CartesianChart.cs'
+        'Runtime/Core/LineChart/Vector2Data/ChartData/Vector2LineChart.cs'
+    )
+
+    # 同时支持旧基线的具体图表和当前的泛型调度入口。
+    $chart = $chartPaths | ForEach-Object { Join-Path $package $_ } | Where-Object {
+        (Test-Path -LiteralPath $_) -and [regex]::Matches([IO.File]::ReadAllText($_), $submitHook).Count -eq 1
+    } | Select-Object -First 1
+    if (!$chart) { throw '找不到唯一的运行时刷新入口，请先核对计时注入位置。' }
+
+    # 如果图表有准备步骤，将数据准备也计入本轮 CPU 时间。
     $source = [IO.File]::ReadAllText($chart)
-    if ([regex]::Matches($source, $hook).Count -ne 1) {
-        throw '找不到唯一的运行时刷新入口，请先核对计时注入位置。'
-    }
-    $injection = @(
-        '            var started = System.Diagnostics.Stopwatch.GetTimestamp();'
-        '            base.RefreshRenderers();'
-        '            JChartTimingProbe.Complete(started);'
-    ) -join [Environment]::NewLine
-    [IO.File]::WriteAllText($chart, [regex]::Replace($source, $hook, $injection))
+    $prepareHook = '(?m)^ {12}PreparePlot\(\);'
+    $startHook = if ([regex]::Matches($source, $prepareHook).Count -eq 1) { $prepareHook } else { $submitHook }
+    $begin = '            var started = System.Diagnostics.Stopwatch.GetTimestamp();'
+    $end = '            JChartTimingProbe.Complete(started);'
+    $source = [regex]::Replace($source, $startHook, ($begin + [Environment]::NewLine + '$0'))
+    $source = [regex]::Replace($source, $submitHook, ('$0' + [Environment]::NewLine + $end))
+    [IO.File]::WriteAllText($chart, $source)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'JChartTimingProbe.cs') -Destination (Join-Path $package 'Runtime')
 
     # 基线只装入共享的运行代码，当前版本再装入功能用例。
@@ -83,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/LineChart.cs')) {
+            # 自定义结构体验收只安装到具有泛型折线入口的版本。
+            $scripts += @('JChartGenericLineValidation.cs', 'JChartSensorLine.cs')
+        }
     }
     foreach ($script in $scripts) {
         # Editor 代码进入 Unity 专用目录。
@@ -114,6 +125,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartGenericLineValidation.cs') {
+            # 在真实 Canvas、坐标轴和悬停组件上验收泛型入口。
+            $runs += @{ Mode = 'verify-jchart-generic-line'; Width = 1280; Height = 720; Completion = 'JCHART GENERIC LINE DONE failed=False' }
+        }
     }
 
     foreach ($test in $runs) {
@@ -131,7 +146,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
 
         # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
-        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA)' |
+        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC)' |
             ForEach-Object Line
         $messages | Write-Output
         if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {

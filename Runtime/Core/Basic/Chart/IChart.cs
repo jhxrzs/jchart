@@ -7,14 +7,9 @@ namespace JH
     ///  图表的数据接口，数据不允许重复
     /// </summary>
     /// <typeparam name="TPoint">数据点类型</typeparam>
-    public interface IChart<TPoint> : IDataProcessor<TPoint>
+    public interface IChart<TPoint> : IDataProcessor<TPoint>, IChartRoot
         where TPoint : struct
     {
-        /// <summary>
-        ///  可以通过此函数刷新图表
-        /// </summary>
-        public void Refresh();
-
         /// <summary>
         ///  图表的渲染器列表
         /// </summary>

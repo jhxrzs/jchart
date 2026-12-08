@@ -196,7 +196,7 @@ flowchart TD
 ```
 
 - 数据先写入固定容量的环形列表，哈希索引直接定位重复 X。内置处理器在读取时更新排序和范围，供同一批数据的多个读取者共用。自定义处理器仍在数据操作时按优先级同步运行。[数据容器](Runtime/Core/Basic/Chart/FixedCount/FixedUniqueArray.cs) · [排序缓存](Runtime/Core/Basic/Chart/DataProcessor/Sort/BasicSort.cs)
-- UniTask 在 Unity 主线程的 `PreLateUpdate` 合并绘制请求。折线、渐变区域和悬停共用一次读取的布局与轴范围。连续调用 `Clear()` 和 `AddPoints()` 后，下一次绘制使用最后写入的数据。[图表调度](Runtime/Core/LineChart/Vector2Data/ChartData/Vector2LineChart.cs) · [坐标映射](Runtime/Core/LineChart/Vector2Data/ChartRender/BoundaryHandler.cs)
+- UniTask 在 Unity 主线程的 `PreLateUpdate` 合并绘制请求。折线、渐变区域和悬停共用一次读取的布局与轴范围。连续调用 `Clear()` 和 `AddPoints()` 后，下一次绘制使用最后写入的数据。[图表调度](Runtime/Core/Basic/Chart/CartesianChart.cs) · [坐标映射](Runtime/Core/LineChart/Vector2Data/ChartRender/BoundaryHandler.cs)
 - 折线和填充各持有一个动态 Mesh，相邻线段共享边缘顶点，点数稳定时复用索引。运行时在 uGUI 的几何重建阶段提交。挂有 `Shadow`、`Outline` 等 `IMeshModifier` 的组件以及自定义渲染器子类继续使用 `VertexHelper`。[动态网格](Runtime/Core/LineChart/Vector2Data/ChartRender/ChartMesh.cs)
 - 禁用图表会取消待处理的刷新，启用后按当前数据绘制。销毁渲染组件会释放它持有的 Mesh。要连同曲线、轴和悬停一起隐藏，可以停用图表根 GameObject。
 
@@ -229,6 +229,10 @@ public sealed class HoverReadout : MonoBehaviour, IMouseHoverSample
     }
 }
 ```
+
+## 自定义折线数据结构
+
+需要在图表中保留业务记录时，可以派生 `LineChart<TPoint>` 并使用自己的结构体。具体组件分别指定去重、绘制顺序和轴值映射，原有折线、渐变、坐标轴和悬停组件直接使用准备好的绘制数据。[架构与接入指南](Documentation~/LineDataArchitecture.md)
 
 ## 性能与验证
 

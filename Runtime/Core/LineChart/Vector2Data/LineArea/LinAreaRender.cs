@@ -22,7 +22,7 @@ namespace JH
         ///  获取线渲染器
         /// </summary>
         private Vector2LineRender LineRender =>
-            _lineRender ? _lineRender : _lineRender = this.GetChartComp<Vector2LineRender, Vector2>(true);
+            _lineRender ? _lineRender : _lineRender = this.FindChartComponent<Vector2LineRender>(true);
 
         /// <summary>
         ///  在 uGUI 重建阶段提交折线的填充区域。

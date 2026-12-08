@@ -39,10 +39,11 @@ namespace JH
         /// <summary>
         ///  获取边界处理器
         /// </summary>
-        private BoundaryHandler BoundaryHandler => boundaryHandler;
+        private BoundaryHandler BoundaryHandler =>
+            boundaryHandler ? boundaryHandler : boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
 
         /// <summary>
-        ///  直接为折线提供有序数据的处理器。
+        ///  尚未提供折线准备数据的旧图表使用的排序处理器。
         /// </summary>
         private SortByX _sortByX;
 
@@ -101,9 +102,9 @@ namespace JH
         /// <returns>按 X 有序且与当前渲染设置匹配的数据点。</returns>
         private IReadOnlyList<Vector2> GetRenderData()
         {
-            // 从图表的数据处理器读取连续排序数据，绘图区只提供坐标映射。
-            if (!_sortByX) _sortByX = Chart?.GetProcessor<SortByX>();
-            var origin = _sortByX ? _sortByX.OrderedData : null;
+            // 从准备层读取轴值，旧扩展图表仍可提供原有排序结果。
+            var chart = this.FindChartRoot();
+            var origin = chart is ILinePlotSource line ? line.Plot.Points : GetLegacyRenderData(chart);
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 
@@ -111,6 +112,18 @@ namespace JH
             _downSampleData ??= new List<Vector2>(targetVertexCount);
             LttbUtility.LttbDownSample(origin, targetVertexCount, _downSampleData);
             return _downSampleData;
+        }
+
+        /// <summary>
+        ///  为使用原有排序组件的自定义图表获取轴坐标。
+        /// </summary>
+        /// <param name="chart">渲染器当前所属的图表。</param>
+        /// <returns>旧图表的有序点，没有可用排序组件时返回 null。</returns>
+        private IReadOnlyList<Vector2> GetLegacyRenderData(IChartRoot chart)
+        {
+            // 兼容仍直接从基础图表类型派生的 Vector2 折线。
+            if (!_sortByX && chart is IChart<Vector2> legacy) _sortByX = legacy.GetProcessor<SortByX>();
+            return _sortByX ? _sortByX.OrderedData : null;
         }
 
         /// <summary>
@@ -355,7 +368,7 @@ namespace JH
 
             // 图表没有新数据时也能按新尺寸重绘。
             if (Application.isPlaying && isActiveAndEnabled)
-                Chart?.Refresh();
+                this.FindChartRoot()?.Refresh();
         }
 
 #if UNITY_EDITOR
@@ -364,9 +377,8 @@ namespace JH
         /// </summary>
         protected override void OnValidate()
         {
-            // 优先验证绘图区引用，清除旧图表解析出的数据处理器。
-            var chart = this.GetChart<Vector2>();
-            boundaryHandler = chart?.GetChartComp<BoundaryHandler, Vector2>();
+            // 重新查找当前绘图区，清除旧图表解析出的兼容处理器。
+            boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
             _sortByX = null;
 
             // 以当前宽度和布局更新编辑器预览。

@@ -9,8 +9,51 @@ namespace JH
     {
     }
 
+    /// <summary>
+    ///  为布局、渲染器和交互组件提供与原始数据类型无关的图表入口。
+    /// </summary>
+    public interface IChartRoot : IChartBase
+    {
+        /// <summary>
+        ///  请求所属图表刷新。
+        /// </summary>
+        void Refresh();
+    }
+
+    /// <summary>
+    ///  提供图表和子组件的层级查找及布局方法。
+    /// </summary>
     public static class ChartBaseExtension
     {
+        /// <summary>
+        ///  查找最近的图表根，包含禁用中的图表。
+        /// </summary>
+        /// <param name="chartBase">图表或它的子组件。</param>
+        /// <returns>最近的图表根，组件尚未安装时返回 null。</returns>
+        internal static IChartRoot FindChartRoot(this IChartBase chartBase)
+        {
+            // 保留编辑器中组件还未绑定到图表时的空结果。
+            return chartBase is Component component && component
+                ? component.GetComponentInParent<IChartRoot>(true)
+                : null;
+        }
+
+        /// <summary>
+        ///  在所属图表中查找一个渲染或布局组件。
+        /// </summary>
+        /// <typeparam name="TFind">要查找的组件类型。</typeparam>
+        /// <param name="chartBase">发起查找的图表组件。</param>
+        /// <param name="includeInactive">是否查找未激活的子对象。</param>
+        /// <returns>找到的组件，尚未绑定时返回默认值。</returns>
+        internal static TFind FindChartComponent<TFind>(this IChartBase chartBase, bool includeInactive = false)
+            where TFind : IChartBase
+        {
+            // 从最近的图表根向下查找，允许组件位于该根上。
+            return chartBase.FindChartRoot() is Component root && root
+                ? root.GetComponentInChildren<TFind>(includeInactive)
+                : default;
+        }
+
         /// <summary>
         ///  获取当前图表组件的图表
         /// </summary>

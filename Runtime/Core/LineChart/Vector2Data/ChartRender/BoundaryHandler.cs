@@ -47,14 +47,29 @@ namespace JH
         public SortByY SortByY => sortByY;
 
         /// <summary>
-        ///  原始数据的X范围
+        ///  缓存当前所属的图表组件，以支持 Unity 对销毁对象的检查。
         /// </summary>
-        protected virtual Vector2 XDataRange => SortByX ? new Vector2(SortByX.Min.x, SortByX.Max.x) : Vector2.zero;
+        private Component _chartRoot;
 
         /// <summary>
-        ///  原始数据的Y范围
+        ///  获取与原始点类型无关的图表根。
         /// </summary>
-        protected virtual Vector2 YDataRange => SortByY ? new Vector2(SortByY.Min.y, SortByY.Max.y) : Vector2.zero;
+        private IChartRoot ChartRoot =>
+            (_chartRoot ? _chartRoot : _chartRoot = this.FindChartRoot() as Component) as IChartRoot;
+
+        /// <summary>
+        ///  获取折线准备层给出的 X 轴范围，旧图表仍可使用已有的范围组件。
+        /// </summary>
+        protected virtual Vector2 XDataRange => ChartRoot is ILinePlotSource line
+            ? line.Plot.XRange
+            : SortByX ? new Vector2(SortByX.Min.x, SortByX.Max.x) : Vector2.zero;
+
+        /// <summary>
+        ///  获取折线准备层给出的 Y 轴范围，旧图表仍可使用已有的范围组件。
+        /// </summary>
+        protected virtual Vector2 YDataRange => ChartRoot is ILinePlotSource line
+            ? line.Plot.YRange
+            : SortByY ? new Vector2(SortByY.Min.y, SortByY.Max.y) : Vector2.zero;
 
         #endregion
 
@@ -166,7 +181,7 @@ namespace JH
                 // 显式绑定由预制体或调用方提供，旧实例由所属图表提供原基准。
                 if (chartRect) return chartRect;
                 if (_defaultChartRect) return _defaultChartRect;
-                return _defaultChartRect = this.GetChart<Vector2>() is IChartRectProvider provider
+                return _defaultChartRect = ChartRoot is IChartRectProvider provider
                     ? provider.GetDefaultChartRect()
                     : transform as RectTransform;
             }
@@ -222,12 +237,23 @@ namespace JH
 
 
         /// <summary>
+        ///  清除跟随旧父物体解析的布局与图表引用。
+        /// </summary>
+        private void OnTransformParentChanged()
+        {
+            // 显式设置的绘图区引用继续由调用方管理。
+            _chartRoot = null;
+            _defaultChartRect = null;
+        }
+
+        /// <summary>
         ///  把编辑器中的范围处理器和布局重新绑定到当前图表。
         /// </summary>
         protected override void OnValidate()
         {
-            // 编辑器允许暂时单独编辑此组件，范围处理器依所属图表解析。
-            var chart = this.GetChart<Vector2>();
+            // 重新定位当前图表，继续为旧组件保存原有处理器引用。
+            _chartRoot = null;
+            var chart = ChartRoot as IChart<Vector2>;
             sortByX = chart?.GetProcessor<SortByX>();
             sortByY = chart?.GetProcessor<SortByY>();
             _defaultChartRect = null;

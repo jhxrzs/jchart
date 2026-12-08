@@ -96,7 +96,11 @@ namespace JH
         public override void Render()
         {
             // 分割线实例只在运行时维护。
-            if (!boundaryHandler || !Application.isPlaying) return;
+            if (!Application.isPlaying) return;
+
+            // 动态安装到泛型图表上的组件也能解析绘图区。
+            if (!boundaryHandler) boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
+            if (!boundaryHandler) return;
 
             // 场景中已有的分割线也可以继续使用。
             CollectExistingLines();
@@ -258,12 +262,16 @@ namespace JH
             return line;
         }
 
+        /// <summary>
+        ///  校验轴组件的渲染顺序、刻度数量和绘图区引用。
+        /// </summary>
         protected override void OnValidate()
         {
-            base.OnValidate();
+            // 在触发图表刷新前完成轴组件的绑定。
             Priority = 1;
             splitCount = Mathf.Max(0, splitCount);
-            boundaryHandler = this.GetChartComp<BoundaryHandler, Vector2>();
+            boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
+            base.OnValidate();
         }
     }
 }

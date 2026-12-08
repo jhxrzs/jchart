@@ -1,5 +1,4 @@
-﻿using System.Linq;
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace JH
 {
@@ -15,12 +14,15 @@ namespace JH
         IChartBase
         where TPoint : struct
     {
+        /// <summary>
+        ///  更新子组件布局并请求所属图表刷新。
+        /// </summary>
         protected virtual void OnValidate()
         {
-            // 如果不是图表本身，则设置RectTransform
-            if (!GetComponents<IChart<TPoint>>().Any()) this.SetRectTransform();
-            
-            // 刷新图表
+            // 图表根保留自己的布局，其他组件延展到父物体。
+            if (GetComponent<IChartRoot>() == null) this.SetRectTransform();
+
+            // 用与数据类型无关的图表入口触发刷新。
             RefreshChart();
         }
 
@@ -29,8 +31,8 @@ namespace JH
         /// </summary>
         protected void RefreshChart()
         {
-            var chart = this.GetChart<TPoint>();
-            chart?.Refresh();
+            // 坐标轴和交互组件可以挂在任意数据类型的图表上。
+            this.FindChartRoot()?.Refresh();
         }
     }
 }

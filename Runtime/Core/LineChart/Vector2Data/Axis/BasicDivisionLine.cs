@@ -121,7 +121,10 @@ namespace JH
         /// </summary>
         public BoundaryHandler BoundaryHandler
         {
-            get => _boundaryHandler ??= this.GetChartComp<BoundaryHandler, Vector2>();
+            // 运行期间添加的刻度也从所属图表获取绘图区。
+            get => _boundaryHandler ? _boundaryHandler : _boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
+
+            // 轴渲染组件可以直接传入绘图区，省去层级查找。
             set => _boundaryHandler = value;
         }
 
