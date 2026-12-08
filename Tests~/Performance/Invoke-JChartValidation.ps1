@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Multivariate/RadarSeries.cs')) {
+            # 多维图测试包含真实轴标签、闭合面积与独立值域。
+            $scripts += 'JChartMultivariateValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Cartesian/HeatmapSeries.cs')) {
             # 验证金融实体和对应不同强度的实际颜色网格。
             $scripts += 'JChartFinancialHeatValidation.cs'
@@ -141,6 +145,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartMultivariateValidation.cs') {
+            # 逐个确认已提交的多维几何和源记录匹配。
+            $runs += @{ Mode = 'verify-jchart-multivariate'; Width = 1280; Height = 720; Completion = 'JCHART MULTIVARIATE DONE failed=False' }
+        }
         if ($scripts -contains 'JChartFinancialHeatValidation.cs') {
             # 用真实网格验证 K 线和热力图的轴、数值和拾取。
             $runs += @{ Mode = 'verify-jchart-financial-heat'; Width = 1280; Height = 720; Completion = 'JCHART FINANCIAL HEAT DONE failed=False' }
@@ -178,7 +186,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
 
         # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
-        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION|RADIAL|FINANCIAL)' |
+        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION|RADIAL|FINANCIAL|MULTIVARIATE)' |
             ForEach-Object Line
         $messages | Write-Output
         if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {

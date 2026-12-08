@@ -68,6 +68,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         // 图种文件分别登记页面和数据搭建方法。
         RegisterRadialAndScatterPages();
         RegisterCartesianDetailPages();
+        RegisterDimensionPages();
         BuildNavigation();
 
         // 首先显示一个有明确几何与交互的样例。
