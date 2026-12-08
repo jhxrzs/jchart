@@ -74,13 +74,19 @@ namespace JH
         ///  降采样后的数据点列表
         /// </summary>
         private List<Vector2> _downSampleData;
+
+        /// <summary>
+        ///  最近一次刷新中使用的坐标映射。
+        /// </summary>
+        private BoundaryHandler.Projection _projection;
         
         /// <summary>
         ///  获取要渲染的原始数据
         /// </summary>
         private IReadOnlyList<Vector2> GetRenderData()
         {
-            var origin = BoundaryHandler?.SortByX?.SortedData;
+            // 绘制阶段只请求一次连续排序数据。
+            var origin = BoundaryHandler?.SortByX?.OrderedData;
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 
@@ -99,7 +105,10 @@ namespace JH
             // 获取需要渲染的数据
             var data = GetRenderData();
 
-            // 转换为数据点
+            // 在转换全部顶点前冻结这次的布局和坐标范围。
+            _projection = BoundaryHandler ? BoundaryHandler.CaptureProjection() : default;
+
+            // 转换为与本次显示匹配的折线顶点。
             InitNoWidthVertexList(data);
         }
 
@@ -137,7 +146,7 @@ namespace JH
             var vertex = UIVertex.simpleVert;
             vertex.position = position;
             vertex.color = vertexColor;
-            vertex.uv0 = BoundaryHandler.GetUVByOsPosition(position);
+            vertex.uv0 = _projection.GetUVByOsPosition(position);
             return vertex;
         }
 
@@ -165,57 +174,53 @@ namespace JH
         /// <param name="origin">原始数据点</param>
         private void InitNoWidthVertexList(IReadOnlyList<Vector2> origin)
         {
-            // 清空之前的数据
-            noWidthVertexList ??= new List<LineVertexInfo>(((FixedBasicChart<Vector2>)Chart).MaxSize);
+            // 以实际绘制点数量准备缓冲，并保留上一次分配的容量。
+            noWidthVertexList ??= new List<LineVertexInfo>(origin.Count);
             noWidthVertexList.Clear();
 
-            // 逐个处理原始数据点
-            for (int i = 0; i < origin.Count; i++)
+            for (int index = 0; index < origin.Count; index++)
             {
-                //实例化一个顶点信息
+                // 在生成快照时一次性求出坐标，后续读取保持一致。
+                var point = origin[index];
+                var uv = _projection.GetUVByOriginPoint(point);
                 var vertex = new LineVertexInfo
                 {
                     BoundaryHandler = BoundaryHandler,
                     Color = color,
-                    OriginPoint = origin[i],
+                    OriginPoint = point,
+                    DisplayUV = uv,
+                    DisplayPosition = _projection.GetOsPositionByUV(uv)
                 };
 
-                if (i > 0)
+                if (index > 0)
                 {
-                    // 拿到前一个副本
-                    var prev = noWidthVertexList[i - 1];
+                    // 两个相邻点共享同一条线段的方向。
+                    var previous = noWidthVertexList[index - 1];
+                    var direction = (vertex.OSPosition - previous.OSPosition).normalized;
+                    previous.RightDir = direction;
+                    vertex.LeftDir = -direction;
 
-                    // 修改前一个的右向量
-                    prev.RightDir = (vertex.OSPosition - prev.OSPosition).normalized;
-
-                    // 写回List
-                    noWidthVertexList[i - 1] = prev;
-
-                    // 计算左向量
-                    vertex.LeftDir = (prev.OSPosition - vertex.OSPosition).normalized;
-                }
-                else
-                {
-                    vertex.LeftDir = null;
+                    // 将对应方向写回前一个顶点。
+                    noWidthVertexList[index - 1] = previous;
                 }
 
-                // 把当前顶点添加到列表中
+                // 首尾顶点未设置的方向保持为空。
                 noWidthVertexList.Add(vertex);
             }
-
-            // 如果没有数据，直接返回
-            if (noWidthVertexList.Count == 0) return;
-
-            // 获取最后一个顶点的副本
-            var lastVertex = noWidthVertexList[^1];
-
-            // 设置最后一个顶点的右向量为null
-            lastVertex.RightDir = null;
-
-            // 写回最后一个顶点
-            noWidthVertexList[^1] = lastVertex;
         }
 
+        /// <summary>
+        ///  布局变化时让图表在下一次刷新中使用新尺寸。
+        /// </summary>
+        protected override void OnRectTransformDimensionsChange()
+        {
+            // 保留 uGUI 自己的布局失效行为。
+            base.OnRectTransformDimensionsChange();
+
+            // 图表没有新数据时也能按新尺寸重绘。
+            if (Application.isPlaying && isActiveAndEnabled)
+                Chart?.Refresh();
+        }
 
 #if UNITY_EDITOR
         protected override void OnValidate()

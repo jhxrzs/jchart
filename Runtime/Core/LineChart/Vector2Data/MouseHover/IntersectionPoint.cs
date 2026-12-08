@@ -36,9 +36,8 @@ namespace JH
         {
             if (intersectionPoint == null) return;
             
-            // 设置交点位置，将UV坐标的y值映射到0~Height设置给AnchoredPosition.y即可
-            var v = sample.UV.y;
-            var height = v * sample.BoundaryHandler.Height;
+            // 使用可见曲线快照的局部 Y 坐标，即使新一批数据已经进入。
+            var height = sample.OSPosition.y;
             intersectionPoint.anchoredPosition = new Vector2(0, height - intersectionPoint.sizeDelta.y / 2);
         }
 

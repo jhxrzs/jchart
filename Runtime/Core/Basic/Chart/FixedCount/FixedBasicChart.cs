@@ -67,12 +67,23 @@ namespace JH
 
         protected override void OnValidate()
         {
-            _dataList = null;
+            // 容量始终保持合法。
             maxSize = Mathf.Max(1, maxSize);
-            var overflow = editorPoint.Count - maxSize;
-            for (int i = 0; i < overflow; i++) editorPoint.RemoveAt(0);
+
+            // 只在编辑器预览时重建临时数据，运行时修改刷新率保留原数据。
+            if (!Application.isPlaying)
+            {
+                _dataList = null;
+
+                // 从头部裁剪超过容量的预览点。
+                if (editorPoint != null && editorPoint.Count > maxSize)
+                    editorPoint.RemoveRange(0, editorPoint.Count - maxSize);
+            }
+
+            // 更新图表组件和绘制状态。
             base.OnValidate();
 #if UNITY_EDITOR
+            // 更新 Inspector 中的数据视图。
             realData = DataList.ToList();
 #endif
         }

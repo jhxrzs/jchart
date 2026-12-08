@@ -44,7 +44,8 @@ namespace JH
                 // 偏移顶点
                 var offsetVert = vertex;
                 offsetVert.uv0 = new Vector2(vertex.uv0.x, 0);
-                offsetVert.position = each.BoundaryHandler.GetOSPositionByUV(offsetVert.uv0);
+                // 直接复用折线点的 X，保证填充和折线使用同一帧的坐标。
+                offsetVert.position = new Vector3(vertex.position.x, 0f, vertex.position.z);
 
                 // 添加偏移顶点到顶点列表
                 vh.AddVert(offsetVert);

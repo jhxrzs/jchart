@@ -62,7 +62,7 @@ namespace JH
 #if UNITY_EDITOR
             osPosition =
 #endif
-                BoundaryHandler.GetOSPositionByUV(UV);
+                DisplayPosition ?? BoundaryHandler.GetOSPositionByUV(UV);
 
         /// <summary>
         ///  颜色
@@ -73,7 +73,15 @@ namespace JH
 #endif
         public Color Color { get; set; }
 
+        /// <summary>
+        ///  当前已准备画面中使用的 UV。
+        /// </summary>
         internal Vector2? DisplayUV { get; set; }
+
+        /// <summary>
+        ///  当前已准备画面中使用的局部位置。
+        /// </summary>
+        internal Vector2? DisplayPosition { get; set; }
 
         /// <summary>
         /// UV

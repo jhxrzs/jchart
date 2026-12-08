@@ -65,6 +65,7 @@ namespace JH
                 BoundaryHandler = a.BoundaryHandler,
                 OriginPoint = Vector2.Lerp(a.OriginPoint, b.OriginPoint, t),
                 DisplayUV = Vector2.Lerp(a.UV, b.UV, t),
+                DisplayPosition = Vector2.Lerp(a.OSPosition, b.OSPosition, t),
                 Color = Color.Lerp(a.Color, b.Color, t),
                 LeftDir = a.LeftDir.HasValue && b.LeftDir.HasValue
                     ? Vector2.Lerp(a.LeftDir.Value, b.LeftDir.Value, t)

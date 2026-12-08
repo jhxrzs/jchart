@@ -186,14 +186,20 @@ namespace JH
         /// </summary>
         public void RemovePoints(IEnumerable<TPoint> points)
         {
+            // 空输入无需修改图表。
             if (points == null) return;
+
+            // 先读取输入，避免删除过程中改变来自图表本身的枚举。
+            var snapshot = points as TPoint[] ?? points.ToArray();
             bool anySuccess = false;
-            foreach (var point in points)
+            foreach (var point in snapshot)
             {
+                // 批量删除时只在最后刷新一次。
                 if (!RemovePoint(point, false)) continue;
-                if (!anySuccess) anySuccess = true;
+                anySuccess = true;
             }
 
+            // 数据确实改变后通知处理器和渲染器。
             if (anySuccess) Refresh();
         }
 
@@ -202,18 +208,11 @@ namespace JH
         /// </summary>
         public void RemovePoints(Predicate<TPoint> predicate)
         {
-            if (DataList == null || predicate == null) return;
-            bool anySuccess = false;
-            foreach (var each in DataList)
-            {
-                if (predicate(each))
-                {
-                    if (!RemovePoint(each, false)) continue;
-                    if (!anySuccess) anySuccess = true;
-                }
-            }
+            // 条件匹配在修改数据之前完成。
+            if (predicate == null || DataList == null) return;
 
-            if (anySuccess) Refresh();
+            // 复用批量删除入口，让相邻匹配项也能全部移除。
+            RemovePoints(DataList.Where(point => predicate(point)));
         }
 
         /// <summary>
@@ -238,12 +237,26 @@ namespace JH
 #endif
         public void Refresh()
         {
-            // 优先进行数据处理
-            for (int i = 0; i < Processors.Length; i++) Processors[i].Process();
+            // 更新处理器的数据状态。
+            ProcessData();
 
+            // 为最新的数据请求绘制。
             RefreshRenderers();
         }
 
+        /// <summary>
+        ///  按优先级处理当前图表数据。
+        /// </summary>
+        protected virtual void ProcessData()
+        {
+            // 默认图表继续同步运行既有处理器。
+            foreach (var processor in Processors)
+                processor.Process();
+        }
+
+        /// <summary>
+        ///  按优先级刷新当前图表的渲染器。
+        /// </summary>
         protected virtual void RefreshRenderers()
         {
             foreach (var renderer in Renders)
@@ -264,10 +277,18 @@ namespace JH
 
         protected override void OnValidate()
         {
-            foreach (var each in editorPoint)
-                AddPoint(each, false);
+            // 仅在编辑模式装入预览点，避免调整运行时设置时写入预览数据。
+            if (!Application.isPlaying && editorPoint != null)
+            {
+                foreach (var point in editorPoint)
+                    AddPoint(point, false);
+            }
+
+            // Inspector 配置变化后重新发现子组件。
             _renders = null;
             _sortedProcessors = null;
+
+            // 交给基类请求一次刷新。
             base.OnValidate();
         }
     }
