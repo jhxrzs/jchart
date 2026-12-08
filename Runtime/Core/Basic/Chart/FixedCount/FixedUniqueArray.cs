@@ -1,401 +1,398 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
-using UnityEngine.Profiling;
 
 namespace JH
 {
     /// <summary>
-    /// 固定长度唯一的数组，当添加一个新的元素时，如果数组已满，则会丢弃最早添加的元素。
-    ///  如果添加的元素已经存在于数组中，则会更新该元素。
+    ///  固定容量的环形列表。新项超过容量时丢弃最早的项，重复项在原位置更新。
     /// </summary>
-    /// ReSharper disable  MemberCanBePrivate.Global
+    /// <typeparam name="T">列表保存的元素类型。</typeparam>
     public class FixedUniqueArray<T> : IList<T>, IReadOnlyList<T>
     {
         /// <summary>
-        /// 这个值指向数组实际存放的首个元素的位置,数组为空时为 -1
-        /// </summary>
-        private int _header;
-
-        /// <summary>
-        /// 这个值指向数组实际存放的最后一个元素的位置，数组为空时为-1
-        /// </summary>
-        private int _tail;
-
-        /// <summary>
-        ///  栈的最大容量
-        /// </summary>
-        public int MaxSize { get; }
-
-        /// <summary>
-        ///  使用数据进行内部存储
+        ///  按实际环形位置保存的元素。
         /// </summary>
         private readonly T[] _array;
 
         /// <summary>
-        ///  用来维护唯一性的哈希集合
+        ///  根据元素直接查到它的环形位置。
         /// </summary>
-        private readonly HashSet<T> _hashSet;
+        private readonly Dictionary<Key, int> _positions;
 
         /// <summary>
-        ///  比较器，用于判断元素是否相等
+        ///  第一个逻辑元素的环形位置。
         /// </summary>
-        private readonly IEqualityComparer<T> _comparer;
+        private int _head;
 
         /// <summary>
-        ///  当前元素数量
+        ///  列表最多可以保存的唯一元素数量。
         /// </summary>
-        public int Count
-        {
-            get
-            {
-                if (_header == -1 && _tail == -1) return 0;
-
-                return _tail < _header ? _tail + MaxSize - _header + 1 : _tail - _header + 1;
-            }
-        }
+        public int MaxSize { get; }
 
         /// <summary>
-        ///  是否只读
+        ///  当前元素数量。
+        /// </summary>
+        public int Count { get; private set; }
+
+        /// <summary>
+        ///  该列表支持修改。
         /// </summary>
         public bool IsReadOnly => false;
 
+#if UNITY_EDITOR
         /// <summary>
-        /// 构造函数，设置固定大小的栈的最大容量
+        ///  供 Inspector 预览识别数据是否已更新的版本号。
         /// </summary>
+        internal int Version { get; private set; }
+#endif
+
+        /// <summary>
+        ///  创建具有指定容量和去重比较器的环形列表。
+        /// </summary>
+        /// <param name="maxSize">必须大于零的容量。</param>
+        /// <param name="comparer">用于判定元素是否重复的比较器。</param>
         public FixedUniqueArray(int maxSize, IEqualityComparer<T> comparer = null)
         {
+            // 容量必须能容纳至少一个元素。
             if (maxSize <= 0)
                 throw new ArgumentException("maxSize 必须为正数", nameof(maxSize));
 
-            // 设置最大容量
+            // 预留固定容量，避免滚动写入中扩容。
             MaxSize = maxSize;
-
-            // 初始化数组
-            _array = new T[MaxSize];
-
-            // 初始化指针
-            _header = _tail = -1;
-
-            // 初始化比较器
-            _comparer = comparer ?? EqualityComparer<T>.Default;
-
-            // 初始化哈希集合
-            _hashSet = new(MaxSize, _comparer);
+            _array = new T[maxSize];
+            _positions = new Dictionary<Key, int>(maxSize, new KeyComparer(comparer ?? EqualityComparer<T>.Default));
         }
 
         /// <summary>
-        ///  尝试按照数组为空的逻辑添加，失败则表示数组不为空，返回false
+        ///  追加新元素，或在原位置更新已有元素。
         /// </summary>
-        private bool TryAddAsEmpty(T item)
-        {
-            if (Count != 0) return false;
-
-            // 头指针指向首个元素位置，尾指针指向最后一个元素位置，都是0
-            _header = _tail = 0;
-
-            // 将新元素放在头部和尾部
-            _array[_header] = item;
-
-            return true;
-        }
-
-        /// <summary>
-        ///  处理如果元素已经存在的情况
-        /// </summary>
-        private bool Exist(T item)
-        {
-            //如果已经存在，则直接返回,否则添加到哈希集合中，转而更新数据
-            if (!_hashSet.Add(item))
-            {
-                // 如果元素已经存在，直接更新该元素
-                var index = FindIndex(item);
-                if (index != -1) _array[(_header + index) % MaxSize] = item;
-
-                _hashSet.Remove(item);
-                _hashSet.Add(item);
-
-                return false;
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// 添加一个元素
-        /// </summary>
+        /// <param name="item">需要保存的元素。</param>
         public void Add(T item)
         {
-            //如果已经存在，则不再添加
-            if (!Exist(item)) return;
+            // 命中去重索引时直接更新，保留原有逻辑顺序。
+            if (TryReplace(item)) return;
 
-            //处理容量溢出
-            HandleOverflow();
+            // 满容量时仅移除首项，不搬动任何其他元素。
+            if (Count == MaxSize) RemoveAt(0);
 
-            // 如果容器不为空
-            if (!TryAddAsEmpty(item))
-            {
-                //如果容器不为空时，尾指针向后移动一位
-                _tail = (_tail + 1) % MaxSize;
-
-                // 将新元素放在尾部
-                _array[_tail] = item;
-            }
+            // 在当前逻辑末尾写入新项并登记它的位置。
+            int slot = Slot(Count);
+            _array[slot] = item;
+            _positions.Add(new Key(item), slot);
+            Count++;
+#if UNITY_EDITOR
+            Version++;
+#endif
         }
 
         /// <summary>
-        ///  移除一个元素
+        ///  移除指定元素。
         /// </summary>
+        /// <param name="item">需要移除的元素。</param>
+        /// <returns>列表包含并移除了该元素时返回 true。</returns>
         public bool Remove(T item)
         {
-            var index = FindIndex(item);
-            if (index == -1) return false;
+            // 通过元素索引定位，不扫描整个列表。
+            int index = IndexOf(item);
+            if (index < 0) return false;
 
-            // 移除元素
+            // 统一维护数组、元素位置和数量。
             RemoveAt(index);
-
             return true;
         }
 
         /// <summary>
-        /// 寻找元素的索引
+        ///  获取指定元素的逻辑索引。
         /// </summary>
-        private int FindIndex(T item)
-        {
-            for (int i = 0; i < Count; i++)
-            {
-                if (_comparer.Equals(_array[(_header + i) % MaxSize], item))
-                    return i;
-            }
-
-            return -1;
-        }
-
-        /// <summary>
-        ///  获取元素的索引
-        /// </summary>
+        /// <param name="item">需要查找的元素。</param>
+        /// <returns>元素索引，未找到时返回 -1。</returns>
         public int IndexOf(T item)
         {
-            return FindIndex(item);
+            // 从物理槽位反推相对头部的逻辑位置。
+            if (!_positions.TryGetValue(new Key(item), out int slot)) return -1;
+            return slot < _head ? MaxSize - _head + slot : slot - _head;
         }
 
         /// <summary>
-        ///  在指定索引处插入一个元素
+        ///  在指定位置插入元素，重复项在已有位置更新。
         /// </summary>
+        /// <param name="index">插入前的逻辑索引，允许使用 Count 追加。</param>
+        /// <param name="item">需要插入的元素。</param>
         public void Insert(int index, T item)
         {
-            // 检查索引范围
-            if (index < 0 || index > Count)
-                throw new ArgumentOutOfRangeException($"索引超出范围，当前仅 {Count} 个元素！企图在索引 {index} 处插入元素！");
+            // 插入可以使用当前末端的下一个位置。
+            if ((uint)index > (uint)Count)
+                throw new ArgumentOutOfRangeException(nameof(index));
 
-            //如果已经存在，则不再添加
-            if (!Exist(item)) return;
+            // 重复元素仍遵循固定容量列表的原位更新语义。
+            if (TryReplace(item)) return;
 
-            // 处理容量溢出
-            HandleOverflow();
+            if (Count == MaxSize)
+            {
+                // 淘汰首项后，将原插入点映射到余下的逻辑序列。
+                RemoveAt(0);
+                if (index > 0) index--;
+            }
 
-            // 插入头部的情况
             if (index == 0)
             {
-                // 如果数组不为空
-                if (!TryAddAsEmpty(item))
-                {
-                    // 头指针向前移动一位
-                    _header = (_header - 1 + MaxSize) % MaxSize;
-                    _array[_header] = item;
-                }
+                // 在首部插入时只需前移起点。
+                _head = _head == 0 ? MaxSize - 1 : _head - 1;
             }
-            // 插入尾部的情况
-            else if (index == Count + 1)
-            {
-                // 尾指针向后移动一位
-                _tail = (_tail + 1) % MaxSize;
-                _array[_tail] = item;
-            }
-            // 插入中间的情况
             else
             {
-                // 计算插入位置
-                var position = (_header + index) % MaxSize;
-
-                //保证插入位置>头指针
-                while (position < _header) position += MaxSize;
-
-                //保证尾指针在头指针之后
-                while (_tail < _header) _tail += MaxSize;
-
-                // 从插入位置到尾部的元素都向后移动一位
-                for (int i = _tail; i >= position; i--)
-                {
-                    //从尾部开始移动元素
-                    _array[(i + 1) % MaxSize] = _array[i % MaxSize];
-                }
-
-                // 插入元素到指定位置
-                _array[position % MaxSize] = item;
-
-                // 更新尾指针
-                _tail = (_tail + 1) % MaxSize;
+                // 将插入点后方的元素逐个向右移一格。
+                for (int i = Count; i > index; i--)
+                    Move(Slot(i - 1), Slot(i));
             }
+
+            // 最后登记新元素，维持实际槽位和逻辑顺序一致。
+            int slot = Slot(index);
+            _array[slot] = item;
+            _positions.Add(new Key(item), slot);
+            Count++;
+#if UNITY_EDITOR
+            Version++;
+#endif
         }
 
         /// <summary>
-        ///  移除一个元素
+        ///  删除指定位置的元素。
         /// </summary>
+        /// <param name="index">待删除元素的逻辑索引。</param>
         public void RemoveAt(int index)
         {
-            if (index < 0 || index >= Count)
-                throw new ArgumentOutOfRangeException("索引超出范围，当前仅" + Count + "个元素！");
+            // 删除前从查找表中移除当前元素。
+            int slot = CheckedSlot(index);
+            _positions.Remove(new Key(_array[slot]));
 
-            // 从哈希集合中移除丢弃的元素
-            _hashSet.Remove(_array[(_header + index) % MaxSize]);
-
-            //如果只有一个元素，直接清空数组
-            if (Count == 1)
+            if (index < Count / 2)
             {
-                _array[_header] = default; // 清除引用
-                _header = _tail = -1; // 重置为空
-                return;
-            }
+                // 优先移动靠近首端的一侧，并释放原首槽。
+                for (int i = index; i > 0; i--)
+                    Move(Slot(i - 1), Slot(i));
 
-            //移除头部元素
-            if (index == 0)
-            {
-                _array[_header] = default; // 清除引用
-                _header = (_header + 1) % MaxSize; //头指针向后移动一位
+                // 将下一槽设为首部，允许回绕到数组起点。
+                _array[_head] = default;
+                _head = Slot(1);
             }
-            //移除尾部元素
-            else if (index == Count - 1)
-            {
-                _array[_tail] = default; // 清除引用
-                _tail = (_tail - 1 + MaxSize) % MaxSize; //尾指针向前移动一位
-            }
-
-            //移除中间元素
             else
             {
-                var position = (_header + index) % MaxSize;
+                // 元素接近末端时，只需移动它右侧的元素。
+                for (int i = index; i + 1 < Count; i++)
+                    Move(Slot(i + 1), Slot(i));
 
-                // 保证插入位置大于头指针
-                while (position < _header) position += MaxSize;
-
-                // 保证尾指针在头指针之后
-                while (_tail < _header) _tail += MaxSize;
-
-                // 从当前位置到尾指针，逐个向前移动
-                for (int i = position; i <= _tail; i++)
-                {
-                    //将后一个元素覆盖前一个元素
-                    _array[i % MaxSize] = _array[(i + 1) % MaxSize];
-                }
-
-                // 尾指针向前移动一位
-                _tail = (_tail - 1 + MaxSize) % MaxSize;
+                // 清理不再属于列表的最后一个槽位。
+                _array[Slot(Count - 1)] = default;
             }
+
+            // 数据和查找表更新完成后再发布数量。
+            Count--;
+#if UNITY_EDITOR
+            Version++;
+#endif
         }
 
         /// <summary>
-        ///   是否包含某个元素
+        ///  判断列表是否包含指定元素。
         /// </summary>
+        /// <param name="item">用于查找的元素。</param>
+        /// <returns>该元素已存在时返回 true。</returns>
         public bool Contains(T item)
         {
-            return _hashSet.Contains(item);
+            // 与添加操作共享同一去重比较器。
+            return _positions.ContainsKey(new Key(item));
         }
 
         /// <summary>
-        ///  清空栈
+        ///  清空列表并释放对当前元素的引用。
         /// </summary>
         public void Clear()
         {
-            //将数组中的所有元素置为默认值,不再持有任何元素的引用
-            for (int i = 0; i < Count; i++) this[i] = default;
+            // 只清理环形列表中尚在使用的两段。
+            if (Count == 0) return;
+            int firstLength = Math.Min(Count, MaxSize - _head);
+            Array.Clear(_array, _head, firstLength);
+            Array.Clear(_array, 0, Count - firstLength);
 
-            //重置指针
-            _header = _tail = -1;
-
-            //清空哈希集合
-            _hashSet.Clear();
+            // 清除索引，回到空数组状态。
+            _positions.Clear();
+            _head = 0;
+            Count = 0;
+#if UNITY_EDITOR
+            Version++;
+#endif
         }
 
         /// <summary>
-        ///  拷贝到数组
+        ///  按列表顺序复制到现有数组。
         /// </summary>
-        /// <param name="target">目标数组</param>
-        /// <param name="index">从目标数组的哪个位置开始拷贝</param>
+        /// <param name="target">存放复制结果的目标数组。</param>
+        /// <param name="index">目标数组中开始写入的位置。</param>
         public void CopyTo(T[] target, int index)
         {
-            if (target == null)
-                throw new ArgumentNullException(nameof(target), "目标数组不能为空");
-            if (index < 0)
-                throw new ArgumentOutOfRangeException(nameof(index), "索引不合法，小于0的索引是无效的！当前传入：" + index);
-            if (target.Length - index < Count)
-                throw new ArgumentException("目标数组空间不足");
+            // 保留 IList 对目标数组和可写范围的校验。
+            if (target == null) throw new ArgumentNullException(nameof(target));
+            if (index < 0) throw new ArgumentOutOfRangeException(nameof(index));
+            if (target.Length - index < Count) throw new ArgumentException("目标数组空间不足", nameof(target));
 
-            for (int i = 0; i < Count; i++)
-            {
-                target[index + i] = this[i];
-            }
+            // 物理上折返的列表最多使用两次连续复制。
+            int firstLength = Math.Min(Count, MaxSize - _head);
+            Array.Copy(_array, _head, target, index, firstLength);
+            Array.Copy(_array, 0, target, index + firstLength, Count - firstLength);
         }
 
+        /// <summary>
+        ///  枚举当前列表中的所有元素。
+        /// </summary>
+        /// <returns>按逻辑位置从首至尾的枚举器。</returns>
         public IEnumerator<T> GetEnumerator()
         {
-            // 如果没有元素，直接返回
-            if (Count == 0) yield break;
-
-            for (int i = 0; i < Count; i++)
-            {
-                var currentIndex = (_header + i) % MaxSize;
-                yield return _array[currentIndex];
-            }
+            // 逻辑索引对外保持连续。
+            for (int index = 0; index < Count; index++)
+                yield return _array[Slot(index)];
         }
 
+        /// <summary>
+        ///  为非泛型调用方提供相同顺序的枚举器。
+        /// </summary>
+        /// <returns>列表的非泛型枚举器。</returns>
         IEnumerator IEnumerable.GetEnumerator()
         {
+            // 复用泛型枚举实现。
             return GetEnumerator();
         }
 
+        /// <summary>
+        ///  读取或替换列表中指定位置的元素。
+        /// </summary>
+        /// <param name="index">元素的逻辑索引。</param>
         public T this[int index]
         {
-            get
-            {
-                if (index < 0 || index >= Count) throw new ArgumentOutOfRangeException("索引超出范围，当前仅" + Count + "个元素！");
-
-                return _array[(_header + index) % MaxSize];
-            }
+            // 先进行列表索引校验，再访问物理数组。
+            get => _array[CheckedSlot(index)];
             set
             {
-                if (index < 0 || index >= Count)
-                    throw new ArgumentOutOfRangeException(nameof(index), $"索引超出范围，当前仅{Count}个元素！");
+                // 保留重复值更新已有位置的语义。
+                int slot = CheckedSlot(index);
+                if (TryReplace(value)) return;
 
-                //如果已经存在，则不再添加
-                if (!Exist(value)) return;
-
-                _array[(_header + index) % MaxSize] = value;
+                // 用新值取代旧值，同时更新查找表中的键。
+                _positions.Remove(new Key(_array[slot]));
+                _array[slot] = value;
+                _positions.Add(new Key(value), slot);
+#if UNITY_EDITOR
+                Version++;
+#endif
             }
         }
 
         /// <summary>
-        ///  获取需要丢弃的元素
+        ///  更新已存在的相等元素。
         /// </summary>
-        T GetDiscardItem()
+        /// <param name="item">用于替换当前元素的值。</param>
+        /// <returns>找到并更新元素时返回 true。</returns>
+        private bool TryReplace(T item)
         {
-            // 丢弃首个元素
-            return _array[_header];
+            // 判断重复值的过程与滚动窗口大小无关。
+            var key = new Key(item);
+            if (!_positions.TryGetValue(key, out int slot)) return false;
+
+            // 让查找表和数据槽同时指向最新对象，释放旧对象的引用。
+            _positions.Remove(key);
+            _positions.Add(key, slot);
+            _array[slot] = item;
+#if UNITY_EDITOR
+            Version++;
+#endif
+            return true;
         }
 
         /// <summary>
-        ///  处理溢出
+        ///  在两个物理槽位之间搬移元素。
         /// </summary>
-        private void HandleOverflow()
+        /// <param name="source">元素的原槽位。</param>
+        /// <param name="destination">元素的新槽位。</param>
+        private void Move(int source, int destination)
         {
-            // 如果当前容量未满，不需要处理溢出
-            if (Count != MaxSize) return;
+            // 搬移数据时同步更新查找表。
+            var item = _array[source];
+            _array[destination] = item;
+            _positions[new Key(item)] = destination;
+        }
 
-            // 获取丢弃元素的逻辑
-            var discardedItem = GetDiscardItem();
+        /// <summary>
+        ///  将已验证的逻辑索引转换到环形数组。
+        /// </summary>
+        /// <param name="index">相对于表头的元素索引。</param>
+        /// <returns>元素所使用的物理槽位。</returns>
+        private int Slot(int index)
+        {
+            // 达到数组末尾时从位置零回绕。
+            int tailLength = MaxSize - _head;
+            return index >= tailLength ? index - tailLength : index + _head;
+        }
 
-            // 移除指定索引处的元素
-            Remove(discardedItem);
+        /// <summary>
+        ///  验证索引并取得相应的环形位置。
+        /// </summary>
+        /// <param name="index">相对于表头的元素索引。</param>
+        /// <returns>元素所使用的物理槽位。</returns>
+        private int CheckedSlot(int index)
+        {
+            // 负值和超出列表末端的值都无效。
+            if ((uint)index >= (uint)Count)
+                throw new ArgumentOutOfRangeException(nameof(index));
+            return Slot(index);
+        }
+
+        /// <summary>
+        ///  包装字典的键，使引用类型仍可存储 null。
+        /// </summary>
+        private readonly struct Key
+        {
+            /// <summary>元素本身。</summary>
+            public readonly T Value;
+
+            /// <summary>将元素保存在字典键中。</summary>
+            /// <param name="value">包括 null 在内的任意合法元素。</param>
+            public Key(T value)
+            {
+                // 字典保存结构体键，值仍可为 null。
+                Value = value;
+            }
+        }
+
+        /// <summary>
+        ///  使用调用方指定的元素比较器对字典键去重。
+        /// </summary>
+        private sealed class KeyComparer : IEqualityComparer<Key>
+        {
+            /// <summary>原始元素的比较器。</summary>
+            private readonly IEqualityComparer<T> _comparer;
+
+            /// <summary>保存列表使用的去重策略。</summary>
+            /// <param name="comparer">原始元素的比较器。</param>
+            public KeyComparer(IEqualityComparer<T> comparer)
+            {
+                // 等值判断以调用方的比较器为准。
+                _comparer = comparer;
+            }
+
+            /// <summary>判断两个元素键是否相同。</summary>
+            public bool Equals(Key x, Key y)
+            {
+                // 包括空值在内的相等判断与原有列表一致。
+                return _comparer.Equals(x.Value, y.Value);
+            }
+
+            /// <summary>计算元素键的哈希值。</summary>
+            public int GetHashCode(Key obj)
+            {
+                // 与 HashSet 的空值规则保持一致。
+                return obj.Value is null ? 0 : _comparer.GetHashCode(obj.Value);
+            }
         }
     }
 }

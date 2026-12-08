@@ -1,10 +1,8 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 #if ODIN_INSPECTOR
 using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
-using UnityEngine.Profiling;
 
 namespace JH
 {
@@ -17,7 +15,7 @@ namespace JH
         /// <summary>
         ///  最大容量
         /// </summary>
-        [SerializeField]
+        [SerializeField] [Min(1)]
 #if ODIN_INSPECTOR
         [LabelText("最大容量")]
 #endif
@@ -26,7 +24,7 @@ namespace JH
         /// <summary>
         ///  获取原始数据的最大容量
         /// </summary>
-        public int MaxSize => maxSize;
+        public int MaxSize => Mathf.Max(1, maxSize);
 
 #if UNITY_EDITOR
         /// <summary>
@@ -38,6 +36,16 @@ namespace JH
         [ReadOnly]
 #endif
         private List<TPoint> realData;
+
+        /// <summary>
+        ///  Inspector 上次显示的数据容器。
+        /// </summary>
+        private FixedUniqueArray<TPoint> _previewSource;
+
+        /// <summary>
+        ///  Inspector 上次显示的数据版本。
+        /// </summary>
+        private int _previewVersion;
 #endif
 
         /// <summary>
@@ -57,9 +65,21 @@ namespace JH
         {
             get
             {
-                // 如果数据列表为空或者容量变化， 则重新创建一个新的FixedUniqueArray
-                if (_dataList == null || _dataList.MaxSize != maxSize)
-                    _dataList = new FixedUniqueArray<TPoint>(maxSize, Comparer);
+                // 起始数据容器至少具有一个元素的位置。
+                int capacity = MaxSize;
+                if (_dataList == null)
+                    _dataList = new FixedUniqueArray<TPoint>(capacity, Comparer);
+                else if (_dataList.MaxSize != capacity)
+                {
+                    // 修改运行时容量时保留最新的数据及其顺序。
+                    var resized = new FixedUniqueArray<TPoint>(capacity, Comparer);
+                    int first = Mathf.Max(0, _dataList.Count - capacity);
+                    for (int index = first; index < _dataList.Count; index++)
+                        resized.Add(_dataList[index]);
+
+                    // 新容量的数据准备好后再替换旧容器。
+                    _dataList = resized;
+                }
 
                 return _dataList;
             }
@@ -84,17 +104,39 @@ namespace JH
             base.OnValidate();
 #if UNITY_EDITOR
             // 更新 Inspector 中的数据视图。
-            realData = DataList.ToList();
+            UpdatePreviewData();
 #endif
         }
 
         protected virtual void LateUpdate()
         {
 #if UNITY_EDITOR
-            Profiler.BeginSample("Editor Only");
-            realData = DataList.ToList();
-            Profiler.EndSample();
+            // 只在数据变化时更新已有的 Inspector 列表。
+            UpdatePreviewData();
 #endif
         }
+
+#if UNITY_EDITOR
+        /// <summary>
+        ///  将当前数据写入 Inspector 的预览列表。
+        /// </summary>
+        private void UpdatePreviewData()
+        {
+            // 确保预览读取的容器已按照当前容量初始化。
+            var data = DataList;
+            var buffered = data as FixedUniqueArray<TPoint>;
+            if (buffered != null && ReferenceEquals(_previewSource, buffered) && _previewVersion == buffered.Version)
+                return;
+
+            // 复用预览列表，各点的逻辑顺序与图表数据保持一致。
+            realData ??= new List<TPoint>(data.Count);
+            realData.Clear();
+            realData.AddRange(data);
+
+            // 保存容器实例和版本，以区分缩容和预览重置。
+            _previewSource = buffered;
+            _previewVersion = buffered?.Version ?? 0;
+        }
+#endif
     }
 }

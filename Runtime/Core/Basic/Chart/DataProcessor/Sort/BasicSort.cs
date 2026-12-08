@@ -144,25 +144,40 @@ namespace JH
             var comparer = Comparer;
             sortedData.Clear();
             bool ordered = true;
+            int maxIndex = 0;
 
             for (int index = 0; index < data.Count; index++)
             {
                 // 时序数据若已按 X 增长，只需复制。
                 var point = data[index];
                 if (ordered && index > 0)
-                    ordered = comparer.Compare(sortedData[index - 1], point) <= 0;
+                {
+                    // 保存第一次到达最大值的位置，使同值边界与范围扫描一致。
+                    int order = comparer.Compare(sortedData[index - 1], point);
+                    ordered = order <= 0;
+                    if (order < 0) maxIndex = index;
+                }
 
                 // 以当前插入顺序先填充连续缓冲。
                 sortedData.Add(point);
             }
 
             // 乱序输入仍能得到完整的已排序序列。
-            if (!ordered) sortedData.Sort(comparer);
+            if (!ordered)
+            {
+                // 从插入顺序提取边界，保持同值情况下访问顺序无关。
+                EnsureRange();
+                sortedData.Sort(comparer);
+            }
+            else if (_rangeDirty)
+            {
+                // 有序输入的边界已经在复制过程中得到。
+                min = sortedData.Count == 0 ? default : sortedData[0];
+                max = sortedData.Count == 0 ? default : sortedData[maxIndex];
+                _rangeDirty = false;
+            }
 
-            // 排序已经给出边界，避免随后再扫描一次。
-            min = sortedData.Count == 0 ? default : sortedData[0];
-            max = sortedData.Count == 0 ? default : sortedData[^1];
-            _rangeDirty = false;
+            // 后续消费者可以读取同一份排序结果。
             _orderDirty = false;
         }
 

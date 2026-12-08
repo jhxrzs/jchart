@@ -19,6 +19,14 @@ namespace JH
         {
             int n = origin.Count;
 
+            // 允许调用方使用同一个 List 作为输入和输出。
+            if (ReferenceEquals(origin, result))
+            {
+                // 无须采样时保留原集合，采样时保护即将读取的数据。
+                if (threshold >= n || threshold < 3) return;
+                origin = result.ToArray();
+            }
+
             // 1. 检查参数合法性，如果目标点数过多或过少，直接返回原始数据
             if (threshold >= n || threshold < 3)
             {
@@ -48,8 +56,10 @@ namespace JH
                 int avgRange = rangeEnd - rangeStart;
                 for (int j = rangeStart; j < rangeEnd; j++)
                 {
-                    avgX += origin[j].x;
-                    avgY += origin[j].y;
+                    // 每个点通过接口只读取一次。
+                    var point = origin[j];
+                    avgX += point.x;
+                    avgY += point.y;
                 }
 
                 if (avgRange > 0)
@@ -60,8 +70,9 @@ namespace JH
                 else if (rangeStart - 1 < n)
                 {
                     // 如果没有可用的平均点，则用前一个
-                    avgX = origin[rangeStart - 1].x;
-                    avgY = origin[rangeStart - 1].y;
+                    var point = origin[rangeStart - 1];
+                    avgX = point.x;
+                    avgY = point.y;
                 }
 
                 // 4.2 在当前bucket内，寻找与a点、avg点组成三角形面积最大的那个点
@@ -72,12 +83,20 @@ namespace JH
                 float maxArea = -1f;
                 int maxAreaIndex = bucketStart;
 
+                // 三角形的两个公共顶点在桶内保持固定。
+                var previous = origin[a];
+                float anchorToAverageX = previous.x - avgX;
+                float averageToAnchorY = avgY - previous.y;
+
                 for (int j = bucketStart; j < bucketEnd; j++)
                 {
+                    // 读取一次候选点，保持原有三角形运算次序。
+                    var candidate = origin[j];
+
                     // 三角形面积公式（叉积法），忽略0.5，因为只比大小
                     float area = Mathf.Abs(
-                        (origin[a].x - avgX) * (origin[j].y - origin[a].y) -
-                        (origin[a].x - origin[j].x) * (avgY - origin[a].y)
+                        anchorToAverageX * (candidate.y - previous.y) -
+                        (previous.x - candidate.x) * averageToAnchorY
                     );
                     if (area > maxArea)
                     {

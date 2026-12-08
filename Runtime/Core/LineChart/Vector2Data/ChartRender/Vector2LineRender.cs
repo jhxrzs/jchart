@@ -256,36 +256,47 @@ namespace JH
             // 以实际绘制点数量准备缓冲，并保留上一次分配的容量。
             noWidthVertexList ??= new List<LineVertexInfo>(origin.Count);
             noWidthVertexList.Clear();
+            if (origin.Count == 0) return;
 
-            for (int index = 0; index < origin.Count; index++)
+            // 每次刷新只读取一次 Graphic 颜色。
+            var lineColor = color;
+            var current = CreateSnapshotVertex(origin[0], lineColor);
+
+            for (int index = 1; index < origin.Count; index++)
             {
-                // 在生成快照时一次性求出坐标，后续读取保持一致。
-                var point = origin[index];
-                var uv = _projection.GetUVByOriginPoint(point);
-                var vertex = new LineVertexInfo
-                {
-                    BoundaryHandler = BoundaryHandler,
-                    Color = color,
-                    OriginPoint = point,
-                    DisplayUV = uv,
-                    DisplayPosition = _projection.GetOsPositionByUV(uv)
-                };
+                // 两个相邻点共享同一条线段的方向。
+                var next = CreateSnapshotVertex(origin[index], lineColor);
+                var direction = (next.OSPosition - current.OSPosition).normalized;
+                current.RightDir = direction;
+                next.LeftDir = -direction;
 
-                if (index > 0)
-                {
-                    // 两个相邻点共享同一条线段的方向。
-                    var previous = noWidthVertexList[index - 1];
-                    var direction = (vertex.OSPosition - previous.OSPosition).normalized;
-                    previous.RightDir = direction;
-                    vertex.LeftDir = -direction;
-
-                    // 将对应方向写回前一个顶点。
-                    noWidthVertexList[index - 1] = previous;
-                }
-
-                // 首尾顶点未设置的方向保持为空。
-                noWidthVertexList.Add(vertex);
+                // 等右侧方向就绪后再写入，每个顶点只写入一次。
+                noWidthVertexList.Add(current);
+                current = next;
             }
+
+            // 尾点没有右侧方向，可直接写入快照。
+            noWidthVertexList.Add(current);
+        }
+
+        /// <summary>
+        ///  将单个采样点转换为折线和悬停共用的顶点。
+        /// </summary>
+        /// <param name="point">采样点的原始坐标。</param>
+        /// <param name="lineColor">本次刷新对应的折线颜色。</param>
+        /// <returns>保存了本次投影坐标的顶点。</returns>
+        private LineVertexInfo CreateSnapshotVertex(Vector2 point, Color lineColor)
+        {
+            // 由同一份投影得到 UV 和局部坐标。
+            var uv = _projection.GetUVByOriginPoint(point);
+            return new LineVertexInfo
+            {
+                BoundaryHandler = BoundaryHandler,
+                Color = lineColor,
+                OriginPoint = point,
+                DisplayUV = uv,
+                DisplayPosition = _projection.GetOsPositionByUV(uv)
+            };
         }
 
         /// <summary>
