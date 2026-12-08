@@ -150,6 +150,22 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         Check(independent.GetAxis("x") == null && Vertices(independent, "Plot fill") == 4,
             "非笛卡尔图层无需注册坐标轴便能提交实际网格");
 
+        // 同一几何可以由动态网格提交，也可以经过标准 uGUI 网格效果。
+        var fill = independent.transform.Find("Plot fill").GetComponent<ChartGeometryGraphic>();
+        var direct = fill.canvasRenderer.GetMesh();
+        var positions = direct ? direct.vertices : Array.Empty<Vector3>();
+        var effect = fill.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(MeshVertices(fill) == 12, "组合图层仍由 uGUI 处理 Shadow 扩展");
+
+        // 移除效果后验证相同的直接几何和动态资源释放。
+        Destroy(effect);
+        yield return null;
+        fill.SetVerticesDirty();
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(direct && fill.canvasRenderer.GetMesh() == direct && positions.Length == 4 &&
+            direct.vertices[0] == positions[0], "恢复直接提交时复用网格和顶点值");
+
         // 将断言状态作为播放器的退出状态。
         Destroy(independent.gameObject);
         Debug.Log($"JCHART COMPOSITION DONE failed={_failed}");

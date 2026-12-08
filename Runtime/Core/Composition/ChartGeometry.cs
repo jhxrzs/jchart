@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -94,7 +95,26 @@ namespace JH
             vertices.Clear();
             if (index >= BatchCount) return;
             var batch = _batches[index];
-            vertices.AddUIVertexStream(batch.Vertices, batch.Indices);
+            batch.CopyTo(vertices);
+        }
+
+        /// <summary>将一个已准备的批次直接提交给 Canvas。</summary>
+        /// <param name="index">图层内的批次位置。</param>
+        /// <param name="mesh">对应图形持有的可复用动态网格。</param>
+        /// <param name="renderer">接收当前 UI 网格的 CanvasRenderer。</param>
+        internal void SubmitBatch(int index, ChartGeometryUpload mesh, CanvasRenderer renderer)
+        {
+            // 收缩后的图层清除之前的网格，同时保留后续使用的容量。
+            if (index >= BatchCount)
+            {
+                // 空批次不提交过期几何。
+                renderer.SetMesh(null);
+                return;
+            }
+
+            // 顶点、索引和局部包围盒已经在准备阶段构建完毕。
+            var batch = _batches[index];
+            mesh.Submit(batch.Vertices, batch.Indices, batch.Bounds, renderer);
         }
 
         /// <summary>为当前图元取得还有足够空间的连续批次。</summary>
@@ -109,8 +129,7 @@ namespace JH
             // 超过单 Graphic 限制时分批，同时保留之前创建的缓冲容量。
             if (BatchCount == _batches.Count) _batches.Add(new Batch());
             current = _batches[BatchCount++];
-            current.Vertices.Clear();
-            current.Indices.Clear();
+            current.Clear();
             return current;
         }
 
@@ -118,10 +137,49 @@ namespace JH
         private sealed class Batch
         {
             /// <summary>按图元写入顺序排列的顶点。</summary>
-            internal readonly List<UIVertex> Vertices = new();
+            internal readonly List<PackedVertex> Vertices = new();
 
             /// <summary>用三角形表示的批次本地索引。</summary>
-            internal readonly List<int> Indices = new();
+            internal readonly List<ushort> Indices = new();
+
+            /// <summary>延迟分配的 uGUI 兼容顶点缓冲。</summary>
+            private List<UIVertex> _fallbackVertices;
+
+            /// <summary>延迟分配的 uGUI 兼容索引缓冲。</summary>
+            private List<int> _fallbackIndices;
+
+            /// <summary>写入阶段累计的局部包围盒下界。</summary>
+            private Vector2 _minimum;
+
+            /// <summary>写入阶段累计的局部包围盒上界。</summary>
+            private Vector2 _maximum;
+
+            /// <summary>当前批次在图层上的包围盒。</summary>
+            internal Bounds Bounds => new((_minimum + _maximum) * 0.5f, _maximum - _minimum);
+
+            /// <summary>准备从原点归属相同的新一批几何。</summary>
+            internal void Clear()
+            {
+                // 复用容量，首个顶点同时设置包围盒。
+                Vertices.Clear();
+                Indices.Clear();
+            }
+
+            /// <summary>使用 uGUI 的顶点辅助器提交兼容几何。</summary>
+            /// <param name="helper">等待填充的 uGUI 顶点缓冲。</param>
+            internal void CopyTo(VertexHelper helper)
+            {
+                // 只在编辑模式或存在网格特效时转换成 uGUI 的内存结构。
+                _fallbackVertices ??= new List<UIVertex>(Vertices.Count);
+                _fallbackIndices ??= new List<int>(Indices.Count);
+                _fallbackVertices.Clear();
+                _fallbackIndices.Clear();
+                foreach (var vertex in Vertices) _fallbackVertices.Add(vertex.ToUiVertex());
+                foreach (ushort index in Indices) _fallbackIndices.Add(index);
+
+                // 标准 uGUI 仍可在已经转换的网格上应用遮罩和网格效果。
+                helper.AddUIVertexStream(_fallbackVertices, _fallbackIndices);
+            }
 
             /// <summary>按常规 UI 材质格式保存顶点。</summary>
             /// <param name="position">图层上的局部位置。</param>
@@ -129,12 +187,17 @@ namespace JH
             /// <param name="uv">当前顶点的纹理坐标。</param>
             internal void AddVertex(Vector2 position, Color32 color, Vector2 uv)
             {
-                // 使用 Unity 默认法线和切线，具体图元只提供自身数据。
-                var vertex = UIVertex.simpleVert;
-                vertex.position = position;
-                vertex.color = color;
-                vertex.uv0 = uv;
-                Vertices.Add(vertex);
+                // 在写入时累计包围盒，提交阶段无需再次访问全部顶点。
+                if (Vertices.Count == 0) _minimum = _maximum = position;
+                else
+                {
+                    // 直接使用局部坐标计算批次可见区域。
+                    _minimum = Vector2.Min(_minimum, position);
+                    _maximum = Vector2.Max(_maximum, position);
+                }
+
+                // 顶点布局与现有动态 Canvas 网格一致。
+                Vertices.Add(new PackedVertex(position, color, uv));
             }
 
             /// <summary>写入一个三角形的顶点索引。</summary>
@@ -144,9 +207,71 @@ namespace JH
             internal void AddTriangle(int a, int b, int c)
             {
                 // 索引在当前批次内连续追加。
-                Indices.Add(a);
-                Indices.Add(b);
-                Indices.Add(c);
+                Indices.Add((ushort)a);
+                Indices.Add((ushort)b);
+                Indices.Add((ushort)c);
+            }
+        }
+
+        /// <summary>对应现有 uGUI 顶点通道的交错数据。</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal readonly struct PackedVertex
+        {
+            /// <summary>图层局部位置。</summary>
+            private readonly Vector3 _position;
+
+            /// <summary>UI 平面的默认法线。</summary>
+            private readonly Vector3 _normal;
+
+            /// <summary>默认材质的切线方向。</summary>
+            private readonly Vector4 _tangent;
+
+            /// <summary>顶点的四通道颜色。</summary>
+            private readonly Color32 _color;
+
+            /// <summary>第一组纹理坐标。</summary>
+            private readonly Vector4 _uv0;
+
+            /// <summary>第二组纹理坐标。</summary>
+            private readonly Vector4 _uv1;
+
+            /// <summary>第三组纹理坐标。</summary>
+            private readonly Vector4 _uv2;
+
+            /// <summary>第四组纹理坐标。</summary>
+            private readonly Vector4 _uv3;
+
+            /// <summary>写入一个当前图层使用的 UI 顶点。</summary>
+            /// <param name="position">局部坐标。</param>
+            /// <param name="color">顶点颜色。</param>
+            /// <param name="uv">用于基本材质的纹理坐标。</param>
+            internal PackedVertex(Vector2 position, Color32 color, Vector2 uv)
+            {
+                // 默认法线、切线和附加通道与 VertexHelper 使用的值一致。
+                this = default;
+                _position = position;
+                _normal = Vector3.back;
+                _tangent = new Vector4(1f, 0f, 0f, -1f);
+                _color = color;
+                _uv0 = uv;
+            }
+
+            /// <summary>将交错数据转换为 uGUI 网格效果使用的格式。</summary>
+            /// <returns>具有相同通道值的标准顶点。</returns>
+            internal UIVertex ToUiVertex()
+            {
+                // 按字段复制，保留默认与自定义材质读取的所有通道。
+                return new UIVertex
+                {
+                    position = _position,
+                    normal = _normal,
+                    tangent = _tangent,
+                    color = _color,
+                    uv0 = _uv0,
+                    uv1 = _uv1,
+                    uv2 = _uv2,
+                    uv3 = _uv3
+                };
             }
         }
     }

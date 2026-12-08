@@ -9,6 +9,9 @@ namespace JH
     /// </summary>
     public sealed class ChartGeometryGraphic : MaskableGraphic
     {
+        /// <summary>运行时用于重复提交当前批次的网格。</summary>
+        private readonly ChartGeometryUpload _upload = new();
+
         /// <summary>已经提交的几何内容。</summary>
         private ChartGeometry _displayed = new();
 
@@ -52,6 +55,30 @@ namespace JH
                 graphic.gameObject.SetActive(index < required);
                 if (index < required) graphic.SetVerticesDirty();
             }
+        }
+
+        /// <summary>在 uGUI 重建阶段提交当前图形批次。</summary>
+        protected override void UpdateGeometry()
+        {
+            // 保留编辑器和 Shadow、Outline 等网格效果的 uGUI 原有路径。
+            if (!Application.isPlaying || !_upload.CanSubmit(this))
+            {
+                // 旧路径承担网格特效及编辑器预览。
+                base.UpdateGeometry();
+                return;
+            }
+
+            // 运行时画面直接读取当前提交的几何缓冲。
+            var source = _source ? _source : this;
+            source._displayed.SubmitBatch(_batch, _upload, canvasRenderer);
+        }
+
+        /// <summary>释放图层持有的运行时网格。</summary>
+        protected override void OnDestroy()
+        {
+            // 先解除 Canvas 注册，再释放图形资源。
+            base.OnDestroy();
+            _upload.Release();
         }
 
         /// <summary>将当前批次交给 uGUI 生成网格。</summary>

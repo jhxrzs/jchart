@@ -19,7 +19,7 @@ namespace JH
         /// <summary>
         ///  与 VertexHelper 对齐的顶点通道，供 Canvas 和自定义材质读取。
         /// </summary>
-        private static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
@@ -34,7 +34,7 @@ namespace JH
         /// <summary>
         ///  索引由连续点对生成，包围盒由填充顶点时计算。
         /// </summary>
-        private const MeshUpdateFlags UploadFlags =
+        internal const MeshUpdateFlags UploadFlags =
             MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds;
 
         /// <summary>
