@@ -61,7 +61,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     Expand-Archive -LiteralPath $zip -DestinationPath $package
 
     # 仅在运行时刷新处注入等量计时代码。
-    $chart = Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/Vector2LineChart.cs'
+    $chart = Join-Path $package 'Runtime/Core/Basic/Chart/Vector2CartesianChart.cs'
+    if (!(Test-Path -LiteralPath $chart)) {
+        $chart = Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/Vector2LineChart.cs'
+    }
     $hook = '(?m)^ {12}base\.RefreshRenderers\(\);'
     $source = [IO.File]::ReadAllText($chart)
     if ([regex]::Matches($source, $hook).Count -ne 1) {

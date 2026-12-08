@@ -2,6 +2,7 @@
 using Sirenix.OdinInspector;
 #endif
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace JH
@@ -48,12 +49,12 @@ namespace JH
         /// <summary>
         ///  原始数据的X范围
         /// </summary>
-        private Vector2 XDataRange => SortByX ? new Vector2(SortByX.Min.x, SortByX.Max.x) : Vector2.zero;
+        protected virtual Vector2 XDataRange => SortByX ? new Vector2(SortByX.Min.x, SortByX.Max.x) : Vector2.zero;
 
         /// <summary>
         ///  原始数据的Y范围
         /// </summary>
-        private Vector2 YDataRange => SortByY ? new Vector2(SortByY.Min.y, SortByY.Max.y) : Vector2.zero;
+        protected virtual Vector2 YDataRange => SortByY ? new Vector2(SortByY.Min.y, SortByY.Max.y) : Vector2.zero;
 
         #endregion
 
@@ -208,6 +209,16 @@ namespace JH
         ///  获取Y轴的范围
         /// </summary>
         public Vector2 YRange => customYRange ? yCustomRange : YDataRange;
+
+        /// <summary>如果图表使用类别轴，提供该轴的类别位置。</summary>
+        /// <param name="horizontalLine">是否是横向分割线，即 Y 轴。</param>
+        /// <returns>类别位置，数值轴返回 null。</returns>
+        internal virtual IReadOnlyList<float> GetCategoryTicks(bool horizontalLine) => null;
+
+        /// <summary>获取对应类别的显示文本。</summary>
+        /// <param name="value">类别的数值位置。</param>
+        /// <returns>自定义文本，默认返回 null。</returns>
+        internal virtual string GetCategoryLabel(float value) => null;
 
 
         /// <summary>
@@ -485,7 +496,15 @@ namespace JH
             private static float Normalize(float value, Vector2 range)
             {
                 // 恒定数据仍显示在相应轴的中间。
-                return range.x == range.y ? 0.5f : Mathf.Clamp01((value - range.x) / (range.y - range.x));
+                if (range.x == range.y) return 0.5f;
+
+                // 极宽的有限值范围可能超过单精度，把该区间的归一化改用双精度计算。
+                float span = range.y - range.x;
+                if (float.IsInfinity(span))
+                    return Mathf.Clamp01((float)(((double)value - range.x) / ((double)range.y - range.x)));
+
+                // 常规范围保留现有的单精度投影路径。
+                return Mathf.Clamp01((value - range.x) / span);
             }
         }
 

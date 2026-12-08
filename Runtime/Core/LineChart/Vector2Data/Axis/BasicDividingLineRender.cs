@@ -101,8 +101,24 @@ namespace JH
             // 场景中已有的分割线也可以继续使用。
             CollectExistingLines();
 
+            // 类别刻度只选取可见范围内的柱槽中心，数值轴继续使用等间距刻度。
+            var projection = boundaryHandler.CaptureProjection();
+            var range = IsHorizontal ? projection.YRange : projection.XRange;
+            var categories = boundaryHandler.GetCategoryTicks(IsHorizontal);
+            int firstCategory = 0;
+            int available = categories?.Count ?? 0;
+            if (categories != null)
+            {
+                // 跳过固定轴范围以外的类别，避免边缘标签折叠重叠。
+                float minimum = Mathf.Min(range.x, range.y);
+                float maximum = Mathf.Max(range.x, range.y);
+                while (firstCategory < available && categories[firstCategory] < minimum) firstCategory++;
+                while (available > firstCategory && categories[available - 1] > maximum) available--;
+                available -= firstCategory;
+            }
+
             // 优先回收位置或预制体发生变更的分割线。
-            int count = Mathf.Max(0, splitCount);
+            int count = categories == null ? Mathf.Max(0, splitCount) : Mathf.Clamp(splitCount, 0, available);
             for (int index = 0; index < _dividingLines.Count; index++)
             {
                 // 预制体一致时让已有实例留在原来的位置。
@@ -119,10 +135,9 @@ namespace JH
                 _dividingLines.RemoveRange(count, _dividingLines.Count - count);
             if (count == 0) return;
 
-            // 刻度值与折线共用本次投影的轴范围。
-            var projection = boundaryHandler.CaptureProjection();
-            var range = IsHorizontal ? projection.YRange : projection.XRange;
+            // 刻度值与图形共用本次投影的轴范围。
             float interval = count > 1 ? (range.y - range.x) / (count - 1) : 0f;
+            bool wideRange = float.IsInfinity(interval);
             int displayIndex = 0;
 
             // 按逻辑位置更新刻度，缺少实例时先尝试从对象池获取。
@@ -142,12 +157,26 @@ namespace JH
                     _dividingLines[index] = (prefab, line);
                 }
 
-                // 数值未变时也应用坐标，用于处理布局变化。
-                line.Value = range.x + interval * index;
+                // 数值未变时也应用坐标；过密的类别标签均匀选取。
+                if (categories == null)
+                {
+                    // 极宽范围以双精度生成仍然有限的中间刻度。
+                    line.Value = wideRange
+                        ? (float)(range.x + ((double)range.y - range.x) * index / (count - 1))
+                        : range.x + interval * index;
+                }
+                else
+                {
+                    // 类别轴的标签落在实际柱槽中心。
+                    int offset = count == 1 ? 0 : Mathf.RoundToInt(index * (available - 1f) / (count - 1f));
+                    float category = categories[firstCategory + offset];
+                    line.SetValue(category, boundaryHandler.GetCategoryLabel(category));
+                }
 
-                // 保持现有隐藏索引语义，仅统计实际配置的分割线。
+                // 类别轴保留标签，数值轴按设置显示分割线。
                 line.ShowLabel = hideDividingLabels == null || System.Array.IndexOf(hideDividingLabels, displayIndex) < 0;
-                line.ShowLine = hideDividingLines == null || System.Array.IndexOf(hideDividingLines, displayIndex) < 0;
+                line.ShowLine = categories == null &&
+                    (hideDividingLines == null || System.Array.IndexOf(hideDividingLines, displayIndex) < 0);
                 displayIndex++;
             }
         }

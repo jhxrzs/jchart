@@ -24,7 +24,12 @@ namespace JH
         /// <summary>
         ///  获取原始数据的最大容量
         /// </summary>
-        public int MaxSize => Mathf.Max(1, maxSize);
+        public int MaxSize => Mathf.Clamp(maxSize, 1, CapacityLimit);
+
+        /// <summary>
+        ///  图表的绘制方式允许保留的最大原始点数。
+        /// </summary>
+        protected virtual int CapacityLimit => int.MaxValue;
 
 #if UNITY_EDITOR
         /// <summary>
@@ -91,7 +96,7 @@ namespace JH
         protected override void OnValidate()
         {
             // 容量始终保持合法。
-            maxSize = Mathf.Max(1, maxSize);
+            maxSize = MaxSize;
 
             // 只在编辑器预览时重建临时数据，运行时修改刷新率保留原数据。
             if (!Application.isPlaying)

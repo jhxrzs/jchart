@@ -221,7 +221,7 @@ namespace JH
         /// <summary>
         ///  清空图表数据
         /// </summary>
-        public void Clear()
+        public virtual void Clear()
         {
             if (DataList == null) return;
 

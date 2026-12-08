@@ -137,22 +137,25 @@ namespace JH
         public float Value
         {
             get => value;
-            set
-            {
-                // 设置分割线的位置
-                OnSetValue(value);
+            set => SetValue(value, null);
+        }
 
-                // 根据是否展示分割线，来决定是否显示分割线
-                ShowLine = showLine;
+        /// <summary>更新刻度位置并可指定类别标签。</summary>
+        /// <param name="newValue">轴上的数值位置。</param>
+        /// <param name="text">类别标签，为空时按数值格式生成。</param>
+        internal void SetValue(float newValue, string text)
+        {
+            // 更新分割线位置，恢复该分割线已有的可见状态。
+            OnSetValue(newValue);
+            ShowLine = showLine;
+            ShowLabel = showLabel;
 
-                //根据是否展示分割线标签，来决定是否显示标签的文本
-                ShowLabel = showLabel;
+            // 相同文本无需重新生成 TextMeshPro 几何。
+            if (text == null) UpdateLabel(newValue);
+            else if (label && label.text != text) label.text = text;
 
-                // 每条分割线独立缓存文本，保留各自的小数位和区域格式。
-                UpdateLabel(value);
-
-                this.value = value;
-            }
+            // 保留当前显示的数值位置。
+            value = newValue;
         }
 
         /// <summary>

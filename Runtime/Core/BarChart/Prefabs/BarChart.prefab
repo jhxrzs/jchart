@@ -1,0 +1,272 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3157878185123093142
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6690029857488624208}
+  - component: {fileID: 8932470913333810234}
+  m_Layer: 0
+  m_Name: Horizontal grid
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &6690029857488624208
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3157878185123093142}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4801289210616143746}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0, y: 0}
+--- !u!114 &8932470913333810234
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3157878185123093142}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 53ab0e1b06014d7bb1eca7681cedb61c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: com.jh.chart.runtime::JH.HorizontalDividingLineRender
+  <Priority>k__BackingField: 1
+  hideDividingLines:
+  hideDividingLabels:
+  leftOrBottomLinePrefab: {fileID: 5002564286452139520, guid: 30cd11146399f3b4683ccee6a5e8f7ff, type: 3}
+  middleDividingLinePrefab: {fileID: 5002564286452139520, guid: f6fcc9d839a1a504b97114cc3a1a197d, type: 3}
+  rightOrTopLinePrefab: {fileID: 5002564286452139520, guid: f7ed75d346ce7aa42abc7a93aeaab727, type: 3}
+  splitCount: 8
+  boundaryHandler: {fileID: 6376258834745363938}
+--- !u!1 &5145311916019922473
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4801289210616143746}
+  - component: {fileID: 4549064435708869939}
+  - component: {fileID: 6376258834745363938}
+  m_Layer: 0
+  m_Name: BarChart
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &4801289210616143746
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5145311916019922473}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6690029857488624208}
+  - {fileID: 2333581454753623882}
+  - {fileID: 7358686018217005927}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 960, y: 330}
+  m_Pivot: {x: 0, y: 0}
+--- !u!114 &4549064435708869939
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5145311916019922473}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eef2a8efe1214386985cd57604fc268e, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: com.jh.chart.runtime::JH.Vector2BarChart
+  editorPoint: []
+  maxSize: 96
+  realData: []
+  targetRenderFrameRate: 30
+  additionalSeries: []
+  categoryLabels: []
+  layout: 0
+  orientation: 0
+--- !u!114 &6376258834745363938
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5145311916019922473}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ff4ae19c16f4ee88adaa0f254dfc3e1, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: com.jh.chart.runtime::JH.BarChartBoundary
+  sortByX: {fileID: 0}
+  sortByY: {fileID: 0}
+  customXRange: 0
+  xCustomRange: {x: 0, y: 1}
+  customYRange: 0
+  yCustomRange: {x: 0, y: 1}
+  top: 0
+  bottom: 0
+  left: 0
+  right: 0
+  chartRect: {fileID: 7358686018217005927}
+  xRangeCache: {x: 0, y: 1}
+  yRangeCache: {x: 0, y: 1}
+--- !u!1 &5288907791997347259
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2333581454753623882}
+  - component: {fileID: 5172617158058297177}
+  m_Layer: 0
+  m_Name: Vertical grid
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &2333581454753623882
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5288907791997347259}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4801289210616143746}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0, y: 0}
+--- !u!114 &5172617158058297177
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5288907791997347259}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3ba98f6700314ab6affa857d12025c55, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: com.jh.chart.runtime::JH.VerticalDividingLineRender
+  <Priority>k__BackingField: 1
+  hideDividingLines:
+  hideDividingLabels:
+  leftOrBottomLinePrefab: {fileID: -3700150129370447354, guid: 7aa814d4ebe359c41ae76d67d02ca009, type: 3}
+  middleDividingLinePrefab: {fileID: -3700150129370447354, guid: 5b01ea6bffd72b647874497129db7ad7, type: 3}
+  rightOrTopLinePrefab: {fileID: -3700150129370447354, guid: 488efdcd1335d0b45af62062edca4e81, type: 3}
+  splitCount: 8
+  boundaryHandler: {fileID: 6376258834745363938}
+--- !u!1 &9020350300305356062
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7358686018217005927}
+  - component: {fileID: 1843504207422592614}
+  - component: {fileID: 3292198819108072920}
+  m_Layer: 0
+  m_Name: Bar mesh
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &7358686018217005927
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9020350300305356062}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4801289210616143746}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0, y: 0}
+--- !u!222 &1843504207422592614
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9020350300305356062}
+  m_CullTransparentMesh: 1
+--- !u!114 &3292198819108072920
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9020350300305356062}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ad3af4f8124043509981c27e51a1626b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: com.jh.chart.runtime::JH.Vector2BarRender
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.36078432, g: 0.88235295, b: 0.7176471, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  <Priority>k__BackingField: 0
+  boundaryHandler: {fileID: 6376258834745363938}
+  barWidthRatio: 0.68
+  negativeColor: {r: 0.36078432, g: 0.88235295, b: 0.7176471, a: 1}
+  showZeroLine: 1
+  zeroLineColor: {r: 0.47843137, g: 0.6, b: 0.7019608, a: 1}
+  zeroLineWidth: 2
+  seriesGapRatio: 0.15
