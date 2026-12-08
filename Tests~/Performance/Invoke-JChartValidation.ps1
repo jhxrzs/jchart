@@ -1,0 +1,162 @@
+#Requires -Version 7.0
+
+param(
+    [Parameter(Mandatory)] [string] $ProjectPath,
+    [Parameter(Mandatory)] [string] $UnityExe,
+    [string] $Revision = 'HEAD',
+    [string] $Baseline
+)
+
+$ErrorActionPreference = 'Stop'
+
+# 使用独立工程，保留原来的包清单、版本锁和验证用的项目资源。
+$project = (Resolve-Path -LiteralPath $ProjectPath).Path
+$unity = (Resolve-Path -LiteralPath $UnityExe).Path
+$repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$manifest = Join-Path $project 'Packages/manifest.json'
+$lock = Join-Path $project 'Packages/packages-lock.json'
+$savedManifest = [IO.File]::ReadAllBytes($manifest)
+$savedLock = if (Test-Path -LiteralPath $lock) { ,([IO.File]::ReadAllBytes($lock)) }
+$savedBuildPath = $env:JCHART_VALIDATION_BUILD
+
+# 使用专用目录安装测试脚本，避免覆盖工程中已经存在的文件。
+$fixture = Join-Path $project 'Assets/JChartValidationHarness'
+if ((Test-Path -LiteralPath $fixture) -or (Test-Path -LiteralPath "$fixture.meta")) {
+    throw "验证目录已存在，请使用新的独立工程或移除上轮留下的验证目录。$fixture"
+}
+$scene = Join-Path $project 'Assets/Samples/JH_Chart/1.0.0/LineChartSample/LineChartSample.unity'
+if (!(Test-Path -LiteralPath $scene)) {
+    throw '请先在独立工程中导入 LineChartSample 和 TMP Essential Resources。'
+}
+
+# 产物目录保留每一轮构建、日志和截图。
+$runName = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 6)
+$run = Join-Path $project "JChartValidationRuns/$runName"
+[void](New-Item -ItemType Directory -Path $run)
+[void](New-Item -ItemType Directory -Path (Join-Path $fixture 'Editor'))
+
+# 记录脚本创建的资产，以便构建结束后只清理这些文件。
+$installed = [System.Collections.Generic.List[string]]::new()
+
+<#
+.SYNOPSIS
+将指定提交构建为 Windows Player 并按相同负载运行。
+.PARAMETER Ref
+需要导出的提交、分支或标签。
+.PARAMETER BenchmarkOnly
+基线只运行两个版本都具备的数据和绘制入口。
+#>
+function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
+    # 从 Git 导出版本，给临时包加计时点，不修改仓库工作树。
+    $hash = git -C $repository rev-parse --verify "$Ref^{commit}"
+    if ($LASTEXITCODE -ne 0) { throw "无效的 Git 版本 $Ref" }
+
+    $label = if ($BenchmarkOnly) { 'baseline' } else { 'revision' }
+    $output = Join-Path $run "$label-$($hash.Substring(0, 9))"
+    $package = Join-Path $output 'package'
+    [void](New-Item -ItemType Directory -Path $output)
+    $zip = Join-Path $output 'package.zip'
+    git -C $repository archive --format=zip "--output=$zip" $hash
+    if ($LASTEXITCODE -ne 0) { throw "无法导出 Git 提交 $hash" }
+    Expand-Archive -LiteralPath $zip -DestinationPath $package
+
+    # 仅在运行时刷新处注入等量计时代码。
+    $chart = Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/Vector2LineChart.cs'
+    $hook = '(?m)^ {12}base\.RefreshRenderers\(\);'
+    $source = [IO.File]::ReadAllText($chart)
+    if ([regex]::Matches($source, $hook).Count -ne 1) {
+        throw '找不到唯一的运行时刷新入口，请先核对计时注入位置。'
+    }
+    $injection = @(
+        '            var started = System.Diagnostics.Stopwatch.GetTimestamp();'
+        '            base.RefreshRenderers();'
+        '            JChartTimingProbe.Complete(started);'
+    ) -join [Environment]::NewLine
+    [IO.File]::WriteAllText($chart, [regex]::Replace($source, $hook, $injection))
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'JChartTimingProbe.cs') -Destination (Join-Path $package 'Runtime')
+
+    # 基线只装入共享的运行代码，当前版本再装入功能用例。
+    $scripts = @('JChartEndToEnd.cs', 'Editor/JChartValidationEditor.cs')
+    if (!$BenchmarkOnly) {
+        $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs')
+    }
+    foreach ($script in $scripts) {
+        # Editor 代码进入 Unity 专用目录。
+        $destination = Join-Path $fixture $script
+        $sourceName = Split-Path $script -Leaf
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $sourceName) -Destination $destination
+        if (!$installed.Contains($destination)) { $installed.Add($destination) }
+    }
+
+    # 其余工程依赖始终读取运行前的清单。
+    $configuration = [Text.Encoding]::UTF8.GetString($savedManifest).TrimStart([char]0xFEFF) | ConvertFrom-Json
+    $configuration.dependencies.'com.jh.jchart' = 'file:' + $package.Replace('\', '/')
+    $configuration | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $manifest -Encoding utf8NoBOM
+
+    # 按同一个 Windows Development Build 配置构建当前包。
+    $buildLog = Join-Path $output 'build.log'
+    $env:JCHART_VALIDATION_BUILD = Join-Path $output 'JChartValidation.exe'
+    $unityArgs = @('-batchmode', '-nographics', '-quit', '-projectPath', ('"{0}"' -f $project),
+        '-executeMethod', 'JChartValidationEditor.Build', '-logFile', ('"{0}"' -f $buildLog))
+    $editor = Start-Process -FilePath $unity -ArgumentList $unityArgs -WindowStyle Hidden -Wait -PassThru
+    if ($editor.ExitCode -ne 0) { throw "Unity 构建失败，日志位于 $buildLog" }
+
+    # 跑相同的端到端基准。当前版本在两种分辨率上额外验证示例。
+    $runs = @(@{ Mode = 'jchart-end-to-end'; Width = 1280; Height = 720; Completion = 'JCHART E2E DONE' })
+    if (!$BenchmarkOnly) {
+        $runs += @{ Mode = 'verify-jchart'; Width = 1280; Height = 720; Completion = 'JCHART PASS no runtime errors' }
+        $runs += @{ Mode = 'verify-jchart'; Width = 1024; Height = 768; Completion = 'JCHART PASS no runtime errors' }
+        $runs += @{ Mode = 'verify-jchart-timing'; Width = 1280; Height = 720; Completion = 'JCHART TIMING DONE failed=False' }
+        $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
+        $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
+    }
+
+    foreach ($test in $runs) {
+        # 每项用独立 Player 进程和日志，启动参数统一使用 D3D11。
+        $mode = $test.Mode
+        $log = Join-Path $output "$mode-$($test.Width)x$($test.Height).log"
+        $playerArgs = @("-$mode", '-force-d3d11', '-screen-fullscreen', '0',
+            '-screen-width', $test.Width, '-screen-height', $test.Height, '-logFile', ('"{0}"' -f $log))
+        $player = Start-Process -FilePath $env:JCHART_VALIDATION_BUILD -ArgumentList $playerArgs -WindowStyle Hidden -PassThru
+
+        # 超时时只结束当前脚本启动的验证 Player。
+        if (!$player.WaitForExit(60000)) {
+            Stop-Process -InputObject $player
+            throw "测试超时，日志位于 $log"
+        }
+
+        # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
+        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA)' |
+            ForEach-Object Line
+        $messages | Write-Output
+        if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {
+            throw "测试失败，日志位于 $log"
+        }
+    }
+}
+
+try {
+    # 先跑基线，随后使用同一工程构建当前提交。
+    if ($Baseline) { Invoke-Revision $Baseline $true }
+    Invoke-Revision $Revision $false
+    Write-Output "验证产物 $run"
+}
+finally {
+    # 恢复项目依赖及输出环境，只移除本轮放入 Assets 的代码与 Unity 元数据。
+    [IO.File]::WriteAllBytes($manifest, $savedManifest)
+    if ($null -ne $savedLock) { [IO.File]::WriteAllBytes($lock, $savedLock) }
+    elseif (Test-Path -LiteralPath $lock) { Remove-Item -LiteralPath $lock }
+
+    $env:JCHART_VALIDATION_BUILD = $savedBuildPath
+    foreach ($file in $installed) {
+        Remove-Item -LiteralPath $file, "$file.meta" -ErrorAction SilentlyContinue
+    }
+
+    # 如果工程在此期间加入了其他文件，继续保留对应目录。
+    foreach ($folder in (Join-Path $fixture 'Editor'), $fixture) {
+        if ((Test-Path -LiteralPath $folder) -and !(Get-ChildItem -LiteralPath $folder -Force)) {
+            Remove-Item -LiteralPath $folder
+            Remove-Item -LiteralPath "$folder.meta" -ErrorAction SilentlyContinue
+        }
+    }
+}
