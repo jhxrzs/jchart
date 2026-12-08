@@ -84,7 +84,12 @@ namespace JH
         ///  最近一次刷新中使用的坐标映射。
         /// </summary>
         private BoundaryHandler.Projection _projection;
-        
+
+        /// <summary>
+        ///  当前折线顶点和网格共用的坐标映射。
+        /// </summary>
+        internal BoundaryHandler.Projection DisplayProjection => _projection;
+
         /// <summary>
         ///  获取要渲染的原始数据
         /// </summary>

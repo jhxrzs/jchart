@@ -21,15 +21,21 @@ namespace JH
 
         private IMouseHoverSample[] Samples => _samples ??= this.GetChartComps<IMouseHoverSample, Vector2>(true);
 
+        /// <summary>
+        ///  按当前显示的折线位置更新悬停读数和交点。
+        /// </summary>
         private void LateUpdate()
         {
-            if (!_isEnter || !boundaryHandler ||
-                !boundaryHandler.TryGetUVByScreenPosition(_pointerPosition, _eventCamera, out var uv))
+            // 图表重绘可能仍在等待，指针和可见曲线必须使用同一份投影。
+            if (!_isEnter || !boundaryHandler || !lineRender ||
+                !boundaryHandler.TryGetUVByScreenPosition(_pointerPosition, _eventCamera, out var uv,
+                    lineRender.DisplayProjection))
             {
                 ShowSample(false);
                 return;
             }
 
+            // 在显示折线上取样，只有命中时才向各悬停组件发布数据。
             var samplePoint = Sample(uv.x);
             ShowSample(samplePoint.HasValue);
             if (!samplePoint.HasValue) return;

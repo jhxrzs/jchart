@@ -314,6 +314,19 @@ namespace JH
             }
 
             /// <summary>
+            ///  判断局部位置是否在这次绘制的有效区域内。
+            /// </summary>
+            /// <param name="position">以图表矩形左下角为原点的局部位置。</param>
+            /// <returns>位置位于本次绘制区域内时返回 true。</returns>
+            internal bool ContainsPlotPosition(Vector2 position)
+            {
+                // 用快照中的边距和尺寸判断，防止扩容期间采样到尚未绘制的区域。
+                var end = _offset + _plotSize;
+                return position.x >= _offset.x && position.x <= end.x &&
+                    position.y >= _offset.y && position.y <= end.y;
+            }
+
+            /// <summary>
             ///  从 UV 取得本次刷新下的局部位置。
             /// </summary>
             /// <param name="uv">图表 UV。</param>
@@ -372,8 +385,18 @@ namespace JH
             return new Vector2(Mathf.Clamp01(uv.x), Mathf.Clamp01(uv.y));
         }
 
-        internal bool TryGetUVByScreenPosition(Vector2 screenPosition, Camera camera, out Vector2 uv)
+        /// <summary>
+        ///  将指针位置换算为当前绘图区或指定显示快照的 UV。
+        /// </summary>
+        /// <param name="screenPosition">指针在屏幕中的位置。</param>
+        /// <param name="camera">用于转换坐标的事件摄像机，叠加模式可以为空。</param>
+        /// <param name="uv">转换得到的图表 UV。</param>
+        /// <param name="displayProjection">悬停取样需要使用的折线显示快照。</param>
+        /// <returns>指针位于当前绘图区及指定快照的绘图区时返回 true。</returns>
+        internal bool TryGetUVByScreenPosition(Vector2 screenPosition, Camera camera, out Vector2 uv,
+            Projection? displayProjection = null)
         {
+            // 无折线或指针无法投影到图表平面时没有有效坐标。
             uv = default;
             if (!LineRender) return false;
 
@@ -381,9 +404,15 @@ namespace JH
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screenPosition, camera, out var local))
                 return false;
 
-            var point = local - rect.rect.min;
-            uv = GetUVByOsPosition(point);
-            return point.x >= left && point.x <= Width - right && point.y >= bottom && point.y <= Height - top;
+            // 悬停按实际显示的折线换算，其他调用仍使用当前矩形。
+            var currentRect = rect.rect;
+            var point = local - currentRect.min;
+            uv = displayProjection?.GetUVByOsPosition(point) ?? GetUVByOsPosition(point);
+
+            // 保持当前绘图区的命中限制，并排除显示快照尚未覆盖的位置。
+            return point.x >= left && point.x <= currentRect.width - right &&
+                point.y >= bottom && point.y <= currentRect.height - top &&
+                (!displayProjection.HasValue || displayProjection.Value.ContainsPlotPosition(point));
         }
     }
 }

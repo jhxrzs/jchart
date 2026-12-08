@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using JH;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 /// <summary>
 ///  独立验证图表目标刷新率、实时数据视图和组件生命周期。
@@ -116,6 +117,9 @@ public sealed class JChartTimingValidation : MonoBehaviour
         Check(JChartTimingProbe.Count > beforeResize && line.rectTransform.rect.width > oldWidth + 1f,
             "静止图表缩放后提交新尺寸");
 
+        // 缩放后沿尚未重绘的曲线取样，验证悬停与当前可见网格一致。
+        yield return CheckHoverDuringPendingResize(chart, line);
+
         // 将多次取消与重启压入相同的 Unity 帧。
         for (int iteration = 0; iteration < 1000; iteration++)
         {
@@ -139,6 +143,69 @@ public sealed class JChartTimingValidation : MonoBehaviour
         // 以独立进程状态汇总验证。
         Debug.Log($"JCHART TIMING DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>
+    ///  验证重绘被节流时，缩放图表不会使悬停交点偏离已显示的曲线。
+    /// </summary>
+    /// <param name="chart">使用独立工程样例预制体的图表。</param>
+    /// <param name="line">提交可见折线网格的渲染组件。</param>
+    /// <returns>分别等待旧投影提交和布局变化的协程。</returns>
+    private IEnumerator CheckHoverDuringPendingResize(Vector2LineChart chart, Vector2LineRender line)
+    {
+        // 保存原有布局和刷新配置，避免影响后续启停用例。
+        var rect = (RectTransform)chart.transform;
+        var sizeDelta = rect.sizeDelta;
+        int frameRate = chart.TargetRenderFrameRate;
+        var bounds = chart.GetComponent<BoundaryHandler>();
+        bool customYRange = bounds.customYRange;
+
+        try
+        {
+            // 低刷新频率使测试可稳定落在等待区间，斜线段能暴露横坐标取样偏差。
+            chart.TargetRenderFrameRate = 1;
+            bounds.customYRange = true;
+            chart.Clear();
+            chart.AddPoints(new[] { new Vector2(0, -0.8f), new Vector2(1, 0.85f), new Vector2(2, -0.75f), new Vector2(3, 0.6f) });
+            yield return new WaitForSecondsRealtime(0.12f);
+            var displayed = line.NoWidthVertexList;
+            bool haveMesh = displayed.Count == 4 && line.canvasRenderer.GetMesh()?.vertexCount == 8;
+            Check(haveMesh, "缩放前已经绘制用于取样的曲线");
+            if (!haveMesh) yield break;
+
+            // 记录已提交网格中的一个局部坐标，再改变真实显示矩形。
+            var sample = Vector2.Lerp(displayed[0].OSPosition, displayed[1].OSPosition, 0.62f);
+            float oldWidth = line.rectTransform.rect.width;
+            int before = JChartTimingProbe.Count;
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, rect.rect.width * 0.77f);
+            Canvas.ForceUpdateCanvases();
+            yield return null;
+
+            // 按当前 Transform 将旧网格上的采样点映射到屏幕，并发送真实悬停入口事件。
+            var screen = RectTransformUtility.WorldToScreenPoint(null, line.rectTransform.TransformPoint(sample));
+            var pointer = new PointerEventData(EventSystem.current) { position = screen };
+            var hover = chart.GetComponentInChildren<LineChartMouseHover>(true);
+            var marker = chart.GetComponentInChildren<IntersectionPoint>(true).GetComponent<RectTransform>();
+            hover.OnPointerEnter(pointer);
+            yield return null;
+            yield return new WaitForEndOfFrame();
+
+            // 确认确实处在新矩形和旧网格并存的窗口，再核对交点像素误差。
+            bool pending = line.rectTransform.rect.width < oldWidth * 0.9f && JChartTimingProbe.Count == before;
+            var markerScreen = RectTransformUtility.WorldToScreenPoint(null, marker.TransformPoint(marker.rect.center));
+            float error = Vector2.Distance(screen, markerScreen);
+            Check(pending && marker.gameObject.activeInHierarchy && error < 1f,
+                $"缩放待重绘时悬停与已显示曲线一致，误差 {error:F2}px");
+            hover.OnPointerExit(pointer);
+        }
+        finally
+        {
+            // 恢复原设置，让接下来的图表刷新使用原频率和布局。
+            chart.TargetRenderFrameRate = frameRate;
+            bounds.customYRange = customYRange;
+            rect.sizeDelta = sizeDelta;
+            chart.Refresh();
+        }
     }
 
     /// <summary>
