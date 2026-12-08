@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Linq;
+using System.Reflection;
 using JH;
 using TMPro;
 using UnityEngine;
@@ -152,8 +154,9 @@ public sealed class JChartCompositionValidation : MonoBehaviour
 
         // 同一几何可以由动态网格提交，也可以经过标准 uGUI 网格效果。
         var fill = independent.transform.Find("Plot fill").GetComponent<ChartGeometryGraphic>();
-        var direct = fill.canvasRenderer.GetMesh();
-        var positions = direct ? direct.vertices : Array.Empty<Vector3>();
+        var direct = OwnedMesh(fill);
+        var submitted = fill.canvasRenderer.GetMesh();
+        var positions = submitted ? submitted.vertices : Array.Empty<Vector3>();
         var effect = fill.gameObject.AddComponent<UnityEngine.UI.Shadow>();
         yield return new WaitForSecondsRealtime(0.14f);
         Check(MeshVertices(fill) == 12, "组合图层仍由 uGUI 处理 Shadow 扩展");
@@ -163,8 +166,10 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         yield return null;
         fill.SetVerticesDirty();
         yield return new WaitForSecondsRealtime(0.14f);
-        Check(direct && fill.canvasRenderer.GetMesh() == direct && positions.Length == 4 &&
-            direct.vertices[0] == positions[0], "恢复直接提交时复用网格和顶点值");
+        var restored = fill.canvasRenderer.GetMesh();
+        Check(direct && direct.name == "JChart geometry" && OwnedMesh(fill) == direct && restored &&
+            positions.Length == 4 && restored.vertices.SequenceEqual(positions),
+            "恢复直接提交时复用网格和顶点值");
 
         // 将断言状态作为播放器的退出状态。
         Destroy(independent.gameObject);
@@ -217,6 +222,17 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         // 未创建网格时让断言报告零，而非中断整个验证协程。
         var mesh = graphic.canvasRenderer.GetMesh();
         return mesh ? mesh.vertexCount : 0;
+    }
+
+    /// <summary>读取当前图形组件实际拥有的动态网格。</summary>
+    /// <param name="graphic">画布中的系列图形。</param>
+    /// <returns>图形实际拥有的网格 Unity 对象。</returns>
+    private static Mesh OwnedMesh(ChartGeometryGraphic graphic)
+    {
+        // CanvasRenderer 可给出本次提交内容，复用关系从持有者直接核对。
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var upload = typeof(ChartGeometryGraphic).GetField("_upload", flags).GetValue(graphic);
+        return (Mesh)upload.GetType().GetField("_mesh", flags).GetValue(upload);
     }
 
     /// <summary>记录一条组合架构断言。</summary>

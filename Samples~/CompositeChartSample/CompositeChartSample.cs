@@ -99,7 +99,7 @@ public sealed class CompositeChartSample : MonoBehaviour
     private void BindData(RectTransform toolbar)
     {
         // 类目用稳定身份与显示标签关联，左右轴具有独立单位。
-        var days = new ChartAxis("day", ChartAxisSide.Bottom);
+        var days = new ChartAxis("day", ChartAxisSide.Bottom) { TickCount = 7 };
         days.SetCategories(new[]
         {
             new ChartCategory("mon", "Mon"), new ChartCategory("tue", "Tue"),
