@@ -157,13 +157,17 @@ public sealed class BarChartSample : MonoBehaviour
         if (layoutButtons == null) return;
         for (int index = 0; index < layoutButtons.Length; index++)
         {
-            // 切换普通背景色，同时维持按钮原有的交互反馈。
+            // 按当前模式取配色，保持浅色文字在悬停和取得焦点时可读。
             var button = layoutButtons[index];
             if (!button) continue;
+            bool isCurrent = index == (int)chart.Layout;
+
+            // 用绿色标识当前模式，用深蓝标识其他模式的交互状态。
             var colors = button.colors;
-            colors.normalColor = index == (int)chart.Layout
-                ? new Color32(47, 82, 73, 255)
-                : new Color32(32, 47, 64, 255);
+            colors.normalColor = isCurrent ? new Color32(47, 82, 73, 255) : new Color32(32, 47, 64, 255);
+            colors.highlightedColor = isCurrent ? new Color32(58, 96, 85, 255) : new Color32(53, 74, 98, 255);
+            colors.pressedColor = isCurrent ? new Color32(39, 66, 60, 255) : new Color32(69, 95, 123, 255);
+            colors.selectedColor = isCurrent ? new Color32(58, 96, 85, 255) : new Color32(54, 78, 103, 255);
             button.colors = colors;
         }
     }
