@@ -51,6 +51,9 @@ namespace JH
         /// <summary>同尺寸叠放的图层使用的局部尺寸。</summary>
         internal Vector2 Size { get; }
 
+        /// <summary>本轮用于所有图层动画的统一时间。</summary>
+        public double TimeSeconds { get; }
+
         /// <summary>相对于图层左下角的有效绘图区。</summary>
         public Rect PlotRect { get; }
 
@@ -64,6 +67,7 @@ namespace JH
             Size = size;
             PlotRect = plotRect;
             _axes = axes;
+            TimeSeconds = Application.isPlaying ? Time.realtimeSinceStartupAsDouble : 0d;
         }
 
         /// <summary>根据两根已绑定的数值轴创建二维投影。</summary>

@@ -86,6 +86,58 @@ namespace JH
                 new Vector2(rect.xMax, rect.yMin), color);
         }
 
+        /// <summary>绘制实心扇区、圆环扇区或整圆。</summary>
+        /// <param name="center">扇区在图层上的中心。</param>
+        /// <param name="innerRadius">内半径，零表示实心扇区。</param>
+        /// <param name="outerRadius">外半径。</param>
+        /// <param name="start">从右向方向开始测量的起始角度。</param>
+        /// <param name="sweep">逆时针为正的扇区角度。</param>
+        /// <param name="color">扇区填充色。</param>
+        public void AddSector(Vector2 center, float innerRadius, float outerRadius, float start, float sweep, Color32 color)
+        {
+            // 畸形范围或不可见扇区不会进入 Canvas 网格。
+            if (!float.IsFinite(innerRadius) || !float.IsFinite(outerRadius) || !float.IsFinite(start) ||
+                !float.IsFinite(sweep) || innerRadius < 0f || outerRadius <= innerRadius || sweep == 0f) return;
+
+            // 曲线分段密度考虑半径和角度，并限制单个图元的最大成本。
+            sweep = Mathf.Clamp(sweep, -360f, 360f);
+            int maximum = Mathf.Clamp(Mathf.CeilToInt(outerRadius * 0.45f), 32, 144);
+            int segments = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(sweep) * maximum / 360f));
+            float step = sweep / segments;
+            if (innerRadius == 0f)
+            {
+                // 实心扇区共享中心与相邻边缘的顶点。
+                var fill = GetBatch(segments + 2);
+                int first = fill.Vertices.Count;
+                fill.AddVertex(center, color, Vector2.one * 0.5f);
+                for (int index = 0; index <= segments; index++)
+                {
+                    // 圆弧端点也能被下一条三角形共享。
+                    var direction = RadialMath.Direction(start + step * index);
+                    fill.AddVertex(center + direction * outerRadius, color, (direction + Vector2.one) * 0.5f);
+                    if (index > 0) fill.AddTriangle(first, first + index, first + index + 1);
+                }
+                return;
+            }
+
+            // 圆环扇区在同一批次中共享前后角度的内外两个顶点。
+            var band = GetBatch((segments + 1) * 2);
+            int corner = band.Vertices.Count;
+            for (int index = 0; index <= segments; index++)
+            {
+                // 当前角度同时生成内边与外边，便于与前一段连接。
+                var direction = RadialMath.Direction(start + step * index);
+                band.AddVertex(center + direction * innerRadius, color, Vector2.zero);
+                band.AddVertex(center + direction * outerRadius, color, Vector2.one);
+                if (index == 0) continue;
+
+                // 每个环形区段只使用两条新的三角形索引。
+                int last = corner + index * 2;
+                band.AddTriangle(last - 2, last - 1, last + 1);
+                band.AddTriangle(last - 2, last + 1, last);
+            }
+        }
+
         /// <summary>将一个几何批次交给对应的 uGUI Graphic。</summary>
         /// <param name="index">图层内的批次位置。</param>
         /// <param name="vertices">当前 uGUI 重建的缓冲。</param>

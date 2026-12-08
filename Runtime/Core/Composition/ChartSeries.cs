@@ -19,6 +19,9 @@ namespace JH
         /// <summary>命中位置对应的轴值或图种原始值。</summary>
         public Vector2 Value { get; }
 
+        /// <summary>记录的可选可读名称。</summary>
+        public string Label { get; }
+
         /// <summary>指针到可见图形的局部距离。</summary>
         public float Distance { get; }
 
@@ -28,12 +31,15 @@ namespace JH
         /// <param name="value">命中对应的数据值。</param>
         /// <param name="distance">指针到可见图形的距离。</param>
         /// <param name="recordId">数据提供方可选的稳定记录标识。</param>
-        public ChartHit(string seriesId, int dataIndex, Vector2 value, float distance, long? recordId = null)
+        /// <param name="label">当前命中记录供提示框使用的名称。</param>
+        public ChartHit(string seriesId, int dataIndex, Vector2 value, float distance, long? recordId = null,
+            string label = null)
         {
             // 将显示数据与具体系列记录关联。
             SeriesId = seriesId;
             DataIndex = dataIndex;
             RecordId = recordId;
+            Label = label;
             Value = value;
             Distance = distance;
         }
@@ -70,6 +76,12 @@ namespace JH
 
         /// <summary>当前持有此系列的绘图区。</summary>
         public PlotChart Chart { get; private set; }
+
+        /// <summary>系列是否需要在数据不变时持续更新一段画面。</summary>
+        protected virtual bool IsAnimating => false;
+
+        /// <summary>让图表只在有可见动画时持续申请刷新。</summary>
+        internal bool RequestsAnimation => Visible && IsAnimating;
 
         /// <summary>此系列参与的可选共用布局。</summary>
         protected virtual IChartSeriesLayout Layout => null;
@@ -108,7 +120,11 @@ namespace JH
         /// <summary>创建此系列需要的 UI 图形组件。</summary>
         /// <param name="layer">由绘图区创建并拥有的图层对象。</param>
         /// <returns>安装在指定图层上的图形组件。</returns>
-        protected abstract MaskableGraphic CreateGraphic(GameObject layer);
+        protected virtual MaskableGraphic CreateGraphic(GameObject layer)
+        {
+            // 普通二维图种共用支持分批和网格效果的 Canvas 图层。
+            return layer.AddComponent<ChartGeometryGraphic>();
+        }
 
         /// <summary>将更改过的原始数据转换成系列专用的准备结果。</summary>
         protected abstract void PrepareData();

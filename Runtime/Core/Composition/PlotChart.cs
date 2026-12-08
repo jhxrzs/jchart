@@ -265,6 +265,19 @@ namespace JH
             Refresh();
         }
 
+        /// <summary>按图表自有刷新频率更新正在播放的可见动画。</summary>
+        private void Update()
+        {
+            // 首个持续动画足以触发整张图的一次合并显示。
+            foreach (var series in _series)
+            {
+                // 不播放动画的图表在空闲时避免重复提交。
+                if (!series.RequestsAnimation) continue;
+                Refresh();
+                return;
+            }
+        }
+
         /// <summary>停止提交尚未绘制的画面。</summary>
         private void OnDisable()
         {

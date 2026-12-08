@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Radial/RingSeries.cs')) {
+            # 检查新增图种的几何、数据比例和真实拾取行为。
+            $scripts += 'JChartRadialScatterValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/BarSeriesGroup.cs')) {
             # 混合类型共享轴、缺测和网格分批均由实际 Canvas 验收。
             $scripts += 'JChartCompositionValidation.cs'
@@ -133,6 +137,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartRadialScatterValidation.cs') {
+            # 用真实显示验证径向几何和散点的交互区域。
+            $runs += @{ Mode = 'verify-jchart-radial-scatter'; Width = 1280; Height = 720; Completion = 'JCHART RADIAL SCATTER DONE failed=False' }
+        }
         if ($scripts -contains 'JChartCompositionValidation.cs') {
             # 用同一个绘图区验证双轴、混合系列和真实网格。
             $runs += @{ Mode = 'verify-jchart-composition'; Width = 1280; Height = 720; Completion = 'JCHART COMPOSITION DONE failed=False' }
@@ -162,7 +170,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
 
         # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
-        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION)' |
+        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION|RADIAL)' |
             ForEach-Object Line
         $messages | Write-Output
         if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {
