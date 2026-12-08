@@ -18,7 +18,7 @@ namespace JH
         [SerializeField, Min(1)] private int targetRenderFrameRate = DefaultFrameRate;
 
         /// <summary>图层外圈留给刻度和布局的边距。</summary>
-        [SerializeField] private RectOffset plotPadding = new(56, 56, 24, 36);
+        [SerializeField] private PlotMargins plotPadding = new(56f, 56f, 24f, 36f);
 
         /// <summary>按绘制次序保存已经注册的系列。</summary>
         private readonly List<ChartSeries> _series = new();
@@ -160,6 +160,24 @@ namespace JH
             if (!_destroying) Scheduler.Request();
         }
 
+        /// <summary>从屏幕位置查询已经显示的系列记录。</summary>
+        /// <param name="screenPoint">屏幕上的像素位置。</param>
+        /// <param name="eventCamera">用于 Canvas 事件的相机，覆盖 Canvas 可传 null。</param>
+        /// <param name="radius">图层局部单位下的命中距离。</param>
+        /// <param name="hit">当前命中记录。</param>
+        /// <returns>在实际可见图层内找到记录时返回 true。</returns>
+        public bool TryHitScreen(Vector2 screenPoint, Camera eventCamera, float radius, out ChartHit hit)
+        {
+            // 根据当前 Canvas 的图层矩形将指针还原到左下角坐标系。
+            var rect = (RectTransform)transform;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screenPoint, eventCamera, out var local))
+                return TryHit(local - rect.rect.min, radius, out hit);
+
+            // 当前指针的射线未到达图表所在平面。
+            hit = default;
+            return false;
+        }
+
         /// <summary>在已显示图形中查找离指针最近的系列记录。</summary>
         /// <param name="localPoint">相对于图层左下角的指针位置。</param>
         /// <param name="radius">允许命中的图层局部距离。</param>
@@ -293,10 +311,9 @@ namespace JH
 
                 // 每个图层使用相同绘图区尺寸，并按自己的轴绑定投影。
                 var size = ((RectTransform)transform).rect.size;
-                var padding = plotPadding ?? new RectOffset();
-                float width = Mathf.Max(0f, size.x - padding.left - padding.right);
-                float height = Mathf.Max(0f, size.y - padding.bottom - padding.top);
-                PlotRect = new Rect(padding.left, padding.bottom, width, height);
+                float width = Mathf.Max(0f, size.x - plotPadding.Left - plotPadding.Right);
+                float height = Mathf.Max(0f, size.y - plotPadding.Bottom - plotPadding.Top);
+                PlotRect = new Rect(plotPadding.Left, plotPadding.Bottom, width, height);
                 var frame = new ChartFrame(size, PlotRect, _axes);
 
                 // 坐标轴与几何组件从同一次解析读取范围和边距。
@@ -314,6 +331,37 @@ namespace JH
             {
                 // 系列自定义逻辑异常后仍允许调整配置和重新提交。
                 _submitting = false;
+            }
+        }
+
+        /// <summary>由绘图区序列化并以局部单位表达的四侧边距。</summary>
+        [Serializable]
+        private struct PlotMargins
+        {
+            /// <summary>绘图区左侧的边距。</summary>
+            [SerializeField, Min(0f)] internal float Left;
+
+            /// <summary>绘图区右侧的边距。</summary>
+            [SerializeField, Min(0f)] internal float Right;
+
+            /// <summary>绘图区上方的边距。</summary>
+            [SerializeField, Min(0f)] internal float Top;
+
+            /// <summary>绘图区下方的边距。</summary>
+            [SerializeField, Min(0f)] internal float Bottom;
+
+            /// <summary>创建绘图区默认边距。</summary>
+            /// <param name="left">左侧边距。</param>
+            /// <param name="right">右侧边距。</param>
+            /// <param name="top">上方边距。</param>
+            /// <param name="bottom">下方边距。</param>
+            internal PlotMargins(float left, float right, float top, float bottom)
+            {
+                // 用纯值类型保存数据，Unity 初始化组件时不调用任何原生对象。
+                Left = left;
+                Right = right;
+                Top = top;
+                Bottom = bottom;
             }
         }
     }
