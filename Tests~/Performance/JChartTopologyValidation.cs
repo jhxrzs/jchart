@@ -48,10 +48,10 @@ public sealed class JChartTopologyValidation : MonoBehaviour
         tree.AddPoint(new TreemapValue("cycle-b", "cycle-a", "Cycle B", 92, 9105));
         yield return new WaitForSecondsRealtime(0.17f);
         var plot = chart.PlotRect;
-        bool child = chart.TryHit(plot.center, 0f, out var hit) && hit.RecordId == 9102 && hit.Value.y == 42f;
+        bool leaf = chart.TryHit(plot.center, 0f, out var hit) && hit.RecordId == 9102 && hit.Value.y == 42f;
         var title = new Vector2(plot.center.x, plot.yMax - 23.5f);
         bool parent = chart.TryHit(title, 0f, out hit) && hit.RecordId == 9100 && hit.Value.x == 42f;
-        Check(child && parent, "树形矩的聚焦、后写权重、父子命中与聚合面积正确");
+        Check(leaf && parent, "树形矩的聚焦、后写权重、父子命中与聚合面积正确");
         tree.FocusId = "cycle-a";
         yield return new WaitForSecondsRealtime(0.15f);
         Check(chart.TryHit(plot.center, 0f, out hit) && hit.RecordId == 9102,
