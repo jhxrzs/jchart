@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Cartesian/HeatmapSeries.cs')) {
+            # 验证金融实体和对应不同强度的实际颜色网格。
+            $scripts += 'JChartFinancialHeatValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Radial/RingSeries.cs')) {
             # 检查新增图种的几何、数据比例和真实拾取行为。
             $scripts += 'JChartRadialScatterValidation.cs'
@@ -137,6 +141,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartFinancialHeatValidation.cs') {
+            # 用真实网格验证 K 线和热力图的轴、数值和拾取。
+            $runs += @{ Mode = 'verify-jchart-financial-heat'; Width = 1280; Height = 720; Completion = 'JCHART FINANCIAL HEAT DONE failed=False' }
+        }
         if ($scripts -contains 'JChartRadialScatterValidation.cs') {
             # 用真实显示验证径向几何和散点的交互区域。
             $runs += @{ Mode = 'verify-jchart-radial-scatter'; Width = 1280; Height = 720; Completion = 'JCHART RADIAL SCATTER DONE failed=False' }
@@ -170,7 +178,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
 
         # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
-        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION|RADIAL)' |
+        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION|RADIAL|FINANCIAL)' |
             ForEach-Object Line
         $messages | Write-Output
         if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {
