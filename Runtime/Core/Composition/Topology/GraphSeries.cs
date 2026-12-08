@@ -124,10 +124,12 @@ namespace JH
 
             // 自动布局从稳定的圆形位置开始，固定节点优先使用明确位置。
             Array.Clear(_degrees, 0, count);
+            bool movable = false;
             for (int index = 0; index < count; index++)
             {
                 // 单节点放在中心，多个节点沿顺时针方向层次展开。
                 _pinned[index] = _fixed.TryGetValue(Vertices[index].Value.Id, out var position);
+                movable |= !_pinned[index];
                 _positions[index] = _pinned[index] ? position : count == 1 ? Vector2.one * 0.5f :
                     Vector2.one * 0.5f + RadialMath.Direction(90f - 360f * index / count) * 0.43f;
             }
@@ -154,7 +156,7 @@ namespace JH
             }
 
             // 大规模图使用稳定圆形布局，限制成对力学求解的开销。
-            if (_layout == GraphLayout.ForceDirected && count > 1 && count <= ForceLimit) Settle(count);
+            if (movable && _layout == GraphLayout.ForceDirected && count > 1 && count <= ForceLimit) Settle(count);
         }
 
         /// <summary>在固定次数内对可移动节点应用排斥力和关系吸引力。</summary>
@@ -266,7 +268,7 @@ namespace JH
             {
                 // 自环位于该节点上方，并在两端与圆形相连。
                 float loop = Mathf.Min(inset * 0.45f, startRadius * 0.7f + Mathf.Abs(bend) * 0.12f);
-                var origin = from + Vector2.up * (startRadius + loop * 0.4f);
+                var origin = from + new Vector2(Mathf.Clamp(bend, -inset, inset) * 0.28f, startRadius + loop * 0.4f);
                 var old = origin + RadialMath.Direction(-45f) * loop;
                 for (int step = 1; step <= 15; step++)
                 {

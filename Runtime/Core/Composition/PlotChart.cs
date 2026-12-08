@@ -41,6 +41,12 @@ namespace JH
         /// <summary>根据 Unity 帧循环安排绘图。</summary>
         private ChartRefreshScheduler _scheduler;
 
+        /// <summary>布局、轴或数据有更新等待完整提交。</summary>
+        private bool _fullRefreshRequested = true;
+
+        /// <summary>最近一次完成整图提交时图层采用的区域大小。</summary>
+        private Vector2 _submittedSize;
+
         /// <summary>当前是否正在为同一画面准备轴、系列和图层。</summary>
         private bool _submitting;
 
@@ -183,8 +189,10 @@ namespace JH
         /// <summary>安排刷新当前图表中的轴和系列。</summary>
         public void Refresh()
         {
-            // 正在安装的图层随注册完成一起触发刷新。
-            if (!_destroying && !_changingStructure) Scheduler.Request();
+            // 正在安装的图层随注册完成一起触发完整刷新。
+            if (_destroying || _changingStructure) return;
+            _fullRefreshRequested = true;
+            Scheduler.Request();
         }
 
         /// <summary>从屏幕位置查询已经显示的系列记录。</summary>
@@ -268,12 +276,12 @@ namespace JH
         /// <summary>按图表自有刷新频率更新正在播放的可见动画。</summary>
         private void Update()
         {
-            // 首个持续动画足以触发整张图的一次合并显示。
+            // 动画和数据更新共享调度时钟，只有动画更新时可以复用静态图层。
             foreach (var series in _series)
             {
-                // 不播放动画的图表在空闲时避免重复提交。
+                // 首个持续动画足以为绘图区安排一次显示提交。
                 if (!series.RequestsAnimation) continue;
-                Refresh();
+                Scheduler.Request();
                 return;
             }
         }
@@ -341,38 +349,65 @@ namespace JH
             _submitting = true;
             try
             {
-                // 所有可见系列先准备数据并汇总轴范围。
-                foreach (var axis in _axes.Values) axis.BeginRange();
-                var collector = new ChartRangeCollector(_axes);
-                foreach (var series in _series) series.PrepareForChart(collector);
-
-                // 正负堆叠等跨系列布局在本轮数据就绪后贡献最终范围。
-                PrepareSharedLayouts(collector);
-                foreach (var axis in _axes.Values) axis.ResolveRange();
-
-                // 每个图层使用相同绘图区尺寸，并按自己的轴绑定投影。
+                // 尺寸变化和任何数据或配置变更都需要重新解释全部实际轴范围。
                 var size = ((RectTransform)transform).rect.size;
-                float width = Mathf.Max(0f, size.x - plotPadding.Left - plotPadding.Right);
-                float height = Mathf.Max(0f, size.y - plotPadding.Bottom - plotPadding.Top);
-                PlotRect = new Rect(plotPadding.Left, plotPadding.Bottom, width, height);
-                var frame = new ChartFrame(size, PlotRect, _axes);
-
-                // 坐标轴与几何组件从同一次解析读取范围和边距。
-                if (_axes.Count != 0)
+                if (_fullRefreshRequested || !size.Equals(_submittedSize))
                 {
-                    // 无轴的图种不需要创建轴图层。
-                    _axisLayer ??= new ChartAxisLayer(this);
+                    // 先清除标记，提交回调里产生的新数据会预约下一轮完整提交。
+                    _fullRefreshRequested = false;
+                    SubmitFull(size);
                 }
-
-                // 最后一根轴被移除时同时清空之前的轴标签和网格。
-                _axisLayer?.Submit(_axes, PlotRect);
-                foreach (var series in _series) series.Submit(frame);
+                else
+                {
+                    // 只有时钟变化时保留已确认的轴和静态网格。
+                    var frame = new ChartFrame(size, PlotRect, _axes);
+                    foreach (var series in _series)
+                        if (series.RequestsAnimation) series.Submit(frame);
+                }
+            }
+            catch
+            {
+                // 某一图层失败时，下次刷新重新建立整图一致状态。
+                _fullRefreshRequested = true;
+                throw;
             }
             finally
             {
                 // 系列自定义逻辑异常后仍允许调整配置和重新提交。
                 _submitting = false;
             }
+        }
+
+        /// <summary>重新准备数据、范围及所有系列的画面。</summary>
+        /// <param name="size">当前绘图区图层的完整大小。</param>
+        private void SubmitFull(Vector2 size)
+        {
+            // 所有可见系列先准备数据并汇总轴范围。
+            foreach (var axis in _axes.Values) axis.BeginRange();
+            var collector = new ChartRangeCollector(_axes);
+            foreach (var series in _series) series.PrepareForChart(collector);
+
+            // 正负堆叠等跨系列布局在本轮数据就绪后贡献最终范围。
+            PrepareSharedLayouts(collector);
+            foreach (var axis in _axes.Values) axis.ResolveRange();
+
+            // 每个图层使用相同绘图区尺寸，并按自己的轴绑定投影。
+            float width = Mathf.Max(0f, size.x - plotPadding.Left - plotPadding.Right);
+            float height = Mathf.Max(0f, size.y - plotPadding.Bottom - plotPadding.Top);
+            PlotRect = new Rect(plotPadding.Left, plotPadding.Bottom, width, height);
+            var frame = new ChartFrame(size, PlotRect, _axes);
+
+            // 坐标轴与几何组件从同一次解析读取范围和边距。
+            if (_axes.Count != 0)
+            {
+                // 无轴的图种不需要创建轴图层。
+                _axisLayer ??= new ChartAxisLayer(this);
+            }
+
+            // 最后一根轴被移除时同时清空之前的轴标签和网格。
+            _axisLayer?.Submit(_axes, PlotRect);
+            foreach (var series in _series) series.Submit(frame);
+            _submittedSize = size;
         }
 
         /// <summary>由绘图区序列化并以局部单位表达的四侧边距。</summary>

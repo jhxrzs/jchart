@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)] [string] $ProjectPath,
     [Parameter(Mandatory)] [string] $UnityExe,
     [string] $Revision = 'HEAD',
-    [string] $Baseline
+    [string] $Baseline,
+    [switch] $AnimationBenchmark
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +88,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
 
     # 基线只装入共享的运行代码，当前版本再装入功能用例。
     $scripts = @('JChartEndToEnd.cs', 'Editor/JChartValidationEditor.cs')
+    if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Radial/LiquidSeries.cs')) {
+        # 可选压力对照在所有支持动态液位的版本使用同一个驱动。
+        if (!$BenchmarkOnly -or $AnimationBenchmark) { $scripts += 'JChartAnimationValidation.cs' }
+    }
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
@@ -154,6 +159,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
 
     # 跑相同的端到端基准。当前版本在两种分辨率上额外验证示例。
     $runs = @(@{ Mode = 'jchart-end-to-end'; Width = 1280; Height = 720; Completion = 'JCHART E2E DONE' })
+    if ($AnimationBenchmark -and ($scripts -contains 'JChartAnimationValidation.cs')) {
+        # 以同一个 20 图运行负载对照当前与支持液位动画的基线。
+        $runs += @{ Mode = 'jchart-mixed-benchmark'; Width = 1920; Height = 1080; Completion = 'JCHART MIXED BENCHMARK DONE failed=False' }
+    }
     if (!$BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart'; Width = 1280; Height = 720; Completion = 'JCHART PASS no runtime errors' }
         $runs += @{ Mode = 'verify-jchart'; Width = 1024; Height = 768; Completion = 'JCHART PASS no runtime errors' }
@@ -161,6 +170,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartAnimationValidation.cs') {
+            # 完整套件检查仅动画提交与整图数据刷新之间的边界。
+            $runs += @{ Mode = 'verify-jchart-animation'; Width = 1280; Height = 720; Completion = 'JCHART ANIMATION DONE failed=False' }
+        }
         if ($scripts -contains 'JChartSpatialValidation.cs') {
             # 使用相同 Canvas 与图形设备核对各类空间图。
             $runs += @{ Mode = 'verify-jchart-spatial'; Width = 1280; Height = 720; Completion = 'JCHART SPATIAL DONE failed=False' }

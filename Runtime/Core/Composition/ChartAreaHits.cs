@@ -119,6 +119,10 @@ namespace JH
             {
                 // 同时支持顺时针和逆时针的顶点顺序。
                 var area = _displayed[index];
+                if (point.x < area.Minimum.x || point.x > area.Maximum.x || point.y < area.Minimum.y ||
+                    point.y > area.Maximum.y) continue;
+
+                // 边界矩形通过后再进行精确三角面积判断。
                 float a = Cross(area.B - area.A, point - area.A);
                 float b = Cross(area.C - area.B, point - area.B);
                 float c = Cross(area.A - area.C, point - area.C);
@@ -155,6 +159,12 @@ namespace JH
             /// <summary>第三个局部顶点。</summary>
             internal readonly Vector2 C;
 
+            /// <summary>三角形的局部边界最小位置。</summary>
+            internal readonly Vector2 Minimum;
+
+            /// <summary>三角形的局部边界最大位置。</summary>
+            internal readonly Vector2 Maximum;
+
             /// <summary>用于拾取的业务标识与数值。</summary>
             internal readonly ChartHit Hit;
 
@@ -170,6 +180,10 @@ namespace JH
                 B = b;
                 C = c;
                 Hit = hit;
+
+                // 保存宽阶段边界，以便快速跳过大量不相交的面片。
+                Minimum = Vector2.Min(a, Vector2.Min(b, c));
+                Maximum = Vector2.Max(a, Vector2.Max(b, c));
             }
         }
     }
