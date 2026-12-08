@@ -1,6 +1,6 @@
 # JChart
 
-**JChart 是面向 Unity 6 的 uGUI 图表包。** 实时折线图支持滚动窗口、渐变和悬停读数，二维柱状图支持分类刻度、并列、正负堆叠、百分比堆叠和横竖切换。两者都可以用来展示传感器信号、模拟数据或游戏内调试指标。
+**JChart 是面向 Unity 6 的 uGUI 图表包。** 预制体入口适合实时监测和仪表面板，`PlotChart` 可以在一个绘图区组合不同类型的业务系列。包内提供折线、柱、饼、散点、雷达、热力、K 线、层级、流量与三维图形等可运行样例。[全部图种及支持行为](Documentation~/ChartCoverage.md)
 
 ![JChart 在 Unity 6 Windows Player 中显示滚动曲线、渐变区域和悬停读数](Documentation~/Images/line-chart-sample.png)
 
@@ -17,6 +17,8 @@
 - **悬停读数**。沿实际绘制的曲线按 X 插值，统一定位参考线、交点和数值标签。
 - **按需降采样**。点数超过目标值时使用 LTTB（Largest Triangle Three Buckets）减少绘制点，保留首尾并优先保留反映形状的点。
 - **可配置的刷新率**。默认每秒最多刷新约 30 次，图表在 Unity 主线程合并多笔输入，并复用折线和填充的动态网格。
+- **类型化系列和坐标**。组合绘图区按稳定 ID 管理系列和坐标轴。系列可以直接读取业务结构，拾取会保留原始记录身份。
+- **二维和三维画廊**。从左侧切换图种，悬停检查业务记录，拖动空间图可以旋转视角。
 
 ## 安装
 
@@ -81,6 +83,10 @@ chart.Layout = BarChartLayout.Stacked;
 ```
 
 柱子从零基线起画，正负段在堆叠时分别累计。数值轴可固定范围。多个系列共享单图的网格预算，每个系列的有效容量可从 `MaxSize` 读取。
+
+### 运行组合图和图表画廊
+
+在 Package Manager 导入 `CompositeChartSample` 或 `ChartGallerySample`，打开同名场景并进入 Play Mode。组合图展示双纵轴、图例显隐、曲线缺测和业务来源。画廊提供 34 个独立页面，鼠标悬停查看当前记录，空间页用左键拖动旋转、右键切换投影。[组合样例](Samples~/CompositeChartSample) · [图表画廊](Samples~/ChartGallerySample)
 
 ### 将折线图加入自己的场景
 
@@ -259,6 +265,26 @@ Windows Development Player，Unity `6000.4.5f1`，D3D11，`1280×720`，Intel Co
 
 样例刷新使用实时钟。在应用约 120 FPS 的测试中，将目标从 30 调到 15，图表实测约为 30.2 和 15.4 次每秒。
 
+### 20 图混合压力对照
+
+Unity `6000.4.5f1` Windows D3D11 Player，1920×1080，应用目标 120 FPS。每个绘图区含一条保留 10,000 个原始点、采样为最多约 500 个显示点的折线，以及一个持续运动的水位图。前后版本各交错运行三轮，每个工况测量四秒。
+
+| 工况 | 调整前 `8f3a246` | 错峰提交 `f320283` |
+| --- | --- | --- |
+| 只有水位动画，静态系列提交次数 | 2,401–2,405 | 0 |
+| 只有水位动画，应用帧率 | 约 120 FPS | 约 120 FPS |
+| 20 条折线同时写入，帧率中位数 | 114.03 FPS | 119.79 FPS |
+| 20 条折线同时写入，各次帧时间 P95 的中位数 | 11.02 ms | 8.43 ms |
+
+持续输入工况每图每秒 30 批、每批 30 点，三轮均验证了 20 份非空曲线和水位网格。120 FPS 是该次测试的应用上限，图表仍以各自的目标刷新率提交。
+
+```powershell
+pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
+  -ProjectPath 'D:/Unity/JChartValidation' `
+  -UnityExe 'C:/Program Files/Unity/Hub/Editor/6000.4.5f1/Editor/Unity.exe' `
+  -Revision f320283 -Baseline 8f3a246 -AnimationBenchmark
+```
+
 ### 复现与回归
 
 按安装步骤在独立 Unity 工程导入 `LineChartSample` 和 TMP 资源，关闭该工程的 Unity Editor。在 Windows PowerShell 7 中用以下命令构建当前提交和基线。
@@ -308,9 +334,13 @@ Runtime/
   Core/Basic/                      图表接口、容量容器、数据处理器与渲染基类
   Core/LineChart/                  折线图、坐标轴、悬停、材质、着色器和预制体
   Core/BarChart/                   柱状图布局、系列、渲染和预制体
+  Core/Composition/                可组合绘图区、二维和三维系列、共享几何与拾取
   com.jh.chart.runtime.asmdef      运行时程序集定义
 Samples~/
-  LineChartSample/                 示例场景与信号生成脚本
+  LineChartSample/                 实时滚动折线与渐变面积
+  BarChartSample/                  并列、堆叠、百分比和横向柱状图
+  CompositeChartSample/            类型化系列、双纵轴和图例
+  ChartGallerySample/               可切换的 2D、拓扑和 3D 图种画廊
 Documentation~/
   Images/                          README 中的实跑截图
 Tests~/
