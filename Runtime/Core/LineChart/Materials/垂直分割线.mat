@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: "\u5782\u76F4\u5206\u5272\u7EBF"
-  m_Shader: {fileID: 4800000, guid: 1edcb2ba35734fe42b31980beb1f2e98, type: 3}
+  m_Shader: {fileID: 4800000, guid: 895a2d6c24a74d728c30c3e6bc92d1e8, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -33,6 +33,7 @@ Material:
     - _ColorMask: 15
     - _DotCount: 100
     - _EachLength: 0.5
+    - _MinPixelWidth: 1.5
     - _Horizontal: 0
     - _Stencil: 0
     - _StencilComp: 8

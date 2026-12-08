@@ -78,7 +78,8 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     # 基线只装入共享的运行代码，当前版本再装入功能用例。
     $scripts = @('JChartEndToEnd.cs', 'Editor/JChartValidationEditor.cs')
     if (!$BenchmarkOnly) {
-        $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs')
+        $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
+            'JChartGridWidthValidation.cs')
     }
     foreach ($script in $scripts) {
         # Editor 代码进入 Unity 专用目录。
@@ -109,13 +110,14 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-timing'; Width = 1280; Height = 720; Completion = 'JCHART TIMING DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
+        $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
     }
 
     foreach ($test in $runs) {
-        # 每项用独立 Player 进程和日志，启动参数统一使用 D3D11。
+        # 每项使用独立的批处理 Player 和日志，保留 D3D11 图形设备。
         $mode = $test.Mode
         $log = Join-Path $output "$mode-$($test.Width)x$($test.Height).log"
-        $playerArgs = @("-$mode", '-force-d3d11', '-screen-fullscreen', '0',
+        $playerArgs = @('-batchmode', "-$mode", '-force-d3d11', '-screen-fullscreen', '0',
             '-screen-width', $test.Width, '-screen-height', $test.Height, '-logFile', ('"{0}"' -f $log))
         $player = Start-Process -FilePath $env:JCHART_VALIDATION_BUILD -ArgumentList $playerArgs -WindowStyle Hidden -PassThru
 
