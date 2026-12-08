@@ -82,8 +82,9 @@ public sealed class JChartIndicatorValidation : MonoBehaviour
         chart.RemoveSeries("level");
 
         // 象形柱与普通柱共用类目和可用范围，间隔和剩余符号使用精确轮廓。
-        var category = chart.AddAxis(new ChartAxis("category", ChartAxisSide.Bottom));
+        var category = new ChartAxis("category", ChartAxisSide.Bottom);
         category.SetCategories(new[] { new ChartCategory("row", "Row") });
+        chart.AddAxis(category);
         chart.AddAxis(new ChartAxis("value", ChartAxisSide.Left) { FixedRange = new Vector2(-20, 20) });
         var pictorial = chart.AddSeries(new PictorialBarSeries<ChartValue>("glyph", "Glyph", new(new("category", "value")),
             adapter, Color.cyan, point => point.RecordId.GetValueOrDefault()));

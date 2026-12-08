@@ -201,8 +201,8 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
             throw "测试超时，日志位于 $log"
         }
 
-        # 缺少成功标记也视为失败，避免漏跑的用例误报成功。
-        $messages = Select-String -LiteralPath $log -Pattern 'JCHART (E2E|PASS|FAIL|TIMING|MESH|DATA|GRID WIDTH|GENERIC|OWNERSHIP|COMPOSITION|RADIAL|FINANCIAL|MULTIVARIATE)' |
+        # 各个模式仍需独立成功标记，日志筛选允许新增图种使用自己的名称。
+        $messages = Select-String -LiteralPath $log -Pattern '^JCHART ' |
             ForEach-Object Line
         $messages | Write-Output
         if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {

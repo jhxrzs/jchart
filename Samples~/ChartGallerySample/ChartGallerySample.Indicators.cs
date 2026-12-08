@@ -57,12 +57,13 @@ public sealed partial class ChartGallerySample
     private static void BuildPictorial(PlotChart chart)
     {
         // 象形柱接入同一套类目、轴和普通柱槽。
-        var categories = chart.AddAxis(new ChartAxis("station", ChartAxisSide.Bottom));
+        var categories = new ChartAxis("station", ChartAxisSide.Bottom);
         categories.SetCategories(new[]
         {
             new ChartCategory("east", "East"), new ChartCategory("dock", "Dock"),
             new ChartCategory("market", "Market"), new ChartCategory("hill", "Hill")
         });
+        chart.AddAxis(categories);
         chart.AddAxis(new ChartAxis("units", ChartAxisSide.Left) { FixedRange = new Vector2(0f, 84f) });
         var series = chart.AddSeries(new PictorialBarSeries<ChartValue>("deliveries", "Delivered crates",
             new BarSeriesGroup(new ChartAxisBinding("station", "units"), widthRatio: 0.53f), new VolumeAdapter(),
