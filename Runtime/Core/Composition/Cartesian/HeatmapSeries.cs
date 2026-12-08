@@ -170,13 +170,8 @@ namespace JH
         /// <returns>对应的插值颜色。</returns>
         public Color GetColor(float intensity)
         {
-            // 用双精度计算宽色阶区间的比例。
-            var range = IntensityRange;
-            float ratio = range.x == range.y || !float.IsFinite(intensity) ? 0.5f :
-                Mathf.Clamp01((float)(((double)intensity - range.x) / ((double)range.y - range.x)));
-
-            // 两段梯度共用中间颜色，连续跨过色阶中心。
-            return ratio <= 0.5f ? Color.Lerp(_low, _middle, ratio * 2f) : Color.Lerp(_middle, _high, ratio * 2f - 1f);
+            // 方格热力图和日历图使用同一色阶归一化与插值规则。
+            return ChartColorScale.Evaluate(intensity, IntensityRange, _low, _middle, _high);
         }
 
         /// <summary>建立有效单元的值域、位置与来源。</summary>

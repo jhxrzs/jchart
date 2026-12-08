@@ -69,6 +69,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         RegisterRadialAndScatterPages();
         RegisterCartesianDetailPages();
         RegisterDimensionPages();
+        RegisterCoordinatePages();
         BuildNavigation();
 
         // 首先显示一个有明确几何与交互的样例。

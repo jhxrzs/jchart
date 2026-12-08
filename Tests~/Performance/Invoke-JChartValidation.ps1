@@ -90,6 +90,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
+        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/CalendarHeatmapSeries.cs')) {
+            # 独立坐标保留原始值和可见位置。
+            $scripts += 'JChartCoordinateValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Multivariate/RadarSeries.cs')) {
             # 多维图测试包含真实轴标签、闭合面积与独立值域。
             $scripts += 'JChartMultivariateValidation.cs'
@@ -145,6 +149,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         $runs += @{ Mode = 'verify-jchart-mesh'; Width = 1280; Height = 720; Completion = 'JCHART MESH DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-data'; Width = 1280; Height = 720; Completion = 'JCHART DATA DONE failed=False' }
         $runs += @{ Mode = 'verify-jchart-grid-width'; Width = 1280; Height = 720; Completion = 'JCHART GRID WIDTH DONE failed=False' }
+        if ($scripts -contains 'JChartCoordinateValidation.cs') {
+            # 验证角度、反向数值轴和自然日格的真实命中。
+            $runs += @{ Mode = 'verify-jchart-coordinate'; Width = 1280; Height = 720; Completion = 'JCHART COORDINATE DONE failed=False' }
+        }
         if ($scripts -contains 'JChartMultivariateValidation.cs') {
             # 逐个确认已提交的多维几何和源记录匹配。
             $runs += @{ Mode = 'verify-jchart-multivariate'; Width = 1280; Height = 720; Completion = 'JCHART MULTIVARIATE DONE failed=False' }
