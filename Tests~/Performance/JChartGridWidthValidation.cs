@@ -43,7 +43,8 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
 
         // 轴线和虚线共用着色器，按虚线周期区分两类实例。
         Material material = null;
-        bool solidAxis = false;
+        bool horizontalAxis = false;
+        bool verticalAxis = false;
         foreach (var division in chart.GetComponentsInChildren<BasicDivisionLine>())
         {
             // 仅检查图表实际生成的线条 Image。
@@ -55,13 +56,19 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
             float minimumWidth = current.GetFloat("_MinPixelWidth");
             if (current.GetFloat("_DotCount") > 0f && Mathf.Approximately(minimumWidth, 1.5f))
                 material = current;
-            if (current.GetFloat("_DotCount") == 0f && Mathf.Approximately(minimumWidth, 2f))
-                solidAxis = true;
+            if (current.GetFloat("_DotCount") != 0f || !Mathf.Approximately(minimumWidth, 2f)) continue;
+
+            // 两个方向都要有启用的实线实例及正确的 Image 显示状态。
+            if (current.IsKeywordEnabled("_VERTICAL_ON"))
+                verticalAxis |= graphic.isActiveAndEnabled;
+            else
+                horizontalAxis |= graphic.isActiveAndEnabled;
         }
 
         // 对实际启用像素下限的着色器执行不同缩放比例的光栅检查。
         Check(material, "预制体默认启用 1.5 屏幕像素的网格线材质");
-        Check(solidAxis, "预制体默认启用 2 屏幕像素的实线坐标轴材质");
+        Check(horizontalAxis, "横轴默认可见，使用 2 屏幕像素的实线材质");
+        Check(verticalAxis, "纵轴默认可见，使用 2 屏幕像素的实线材质");
         if (material)
             CheckRasterCoverage(material.shader);
 
