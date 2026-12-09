@@ -73,12 +73,27 @@ $settings = $settings -replace '(?m)^  enableNativePlatformBackendsForNewInputSy
 $settings = $settings -replace '(?m)^  disableOldInputManagerSupport: \d+', '  disableOldInputManagerSupport: 1'
 [IO.File]::WriteAllText($settingsPath, $settings)
 
-# 原样导入包声明的四个样例，保持其场景、预制体和脚本 GUID。
+# 归档上轮导入的样例，防止已从包中移除的文件进入本轮编译。
 $destination = Join-Path $project 'Assets/JChartCompatibility'
-[void](New-Item -ItemType Directory -Path "$destination/Samples" -Force)
+$samplesPath = [IO.Path]::GetFullPath((Join-Path $destination 'Samples'))
+if (Test-Path -LiteralPath $samplesPath -PathType Container) {
+    # 旧样例移到本轮产物目录，Unity 只导入 Assets 中的本轮样例。
+    $previousSamples = [IO.Path]::GetFullPath((Join-Path $run 'previous-samples'))
+    $projectPrefix = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($project)) +
+        [IO.Path]::DirectorySeparatorChar
+    if (!$samplesPath.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        !$previousSamples.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw '样例归档路径必须位于当前验证工程内。'
+    }
+
+    Move-Item -LiteralPath $samplesPath -Destination $previousSamples
+}
+
+# 原样导入包声明的四个样例，保持其场景、预制体和脚本 GUID。
+[void](New-Item -ItemType Directory -Path $samplesPath)
 $metadata = Get-Content -LiteralPath "$package/package.json" -Raw | ConvertFrom-Json
 foreach ($sample in $metadata.samples) {
-    Copy-Item -LiteralPath (Join-Path $package $sample.path) -Destination "$destination/Samples" -Recurse -Force
+    Copy-Item -LiteralPath (Join-Path $package $sample.path) -Destination $samplesPath -Recurse -Force
 }
 Copy-Item -LiteralPath "$PSScriptRoot/JChartCompatibilityValidation.cs" -Destination $destination -Force
 Copy-Item -LiteralPath "$PSScriptRoot/JChartCompatibilityBuild.cs" -Destination "$destination/Editor" -Force

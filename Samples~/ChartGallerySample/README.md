@@ -7,6 +7,8 @@
 - `Treemap detail` 聚焦一棵子树。`Network map` 和 `Force graph` 使用同一组关系数据，分别展示固定站点位置与自动布局。
 - 组合数据、双轴和图例单独见 [CompositeChartSample](../CompositeChartSample)。[图种覆盖清单](../../Documentation~/ChartCoverage.md)
 
+如果工程里已经有采用分部脚本的画廊示例，先将之前导入的 `ChartGallerySample` 目录移出 `Assets`，再从 Package Manager 导入当前样例，以免同一组示例方法被加载两次。
+
 ## 示例代码
 
 [ChartGallerySample.cs](ChartGallerySample.cs) 按代码区域组织各类示例的页面注册、数据和绘制方式。
