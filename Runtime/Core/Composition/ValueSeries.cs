@@ -1,70 +1,8 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace JH
 {
-    /// <summary>一条需要名称、数值和可选元数据的业务记录。</summary>
-    public readonly struct ChartValue
-    {
-        /// <summary>数据项的可读名称。</summary>
-        public string Label { get; }
-
-        /// <summary>用于当前图种的数据值。</summary>
-        public float Value { get; }
-
-        /// <summary>业务系统提供的可选记录 ID。</summary>
-        public long? RecordId { get; }
-
-        /// <summary>业务数据指定的覆盖颜色。</summary>
-        public Color? Color { get; }
-
-        /// <summary>将业务数据表达为可绘制值。</summary>
-        /// <param name="label">当前记录名称。</param>
-        /// <param name="value">当前记录数值。</param>
-        /// <param name="recordId">用于悬停查找原始数据的可选记录 ID。</param>
-        /// <param name="color">可选的覆盖颜色。</param>
-        public ChartValue(string label, float value, long? recordId = null, Color? color = null)
-        {
-            // 数值以外的业务信息也能延续到可见画面。
-            Label = label;
-            Value = value;
-            RecordId = recordId;
-            Color = color;
-        }
-    }
-
-    /// <summary>把一个业务结构映射成有名称和数值的数据项。</summary>
-    /// <typeparam name="TPoint">系列持有的原始数据类型。</typeparam>
-    public interface IValuePointMapper<TPoint> where TPoint : struct
-    {
-        /// <summary>读取业务记录的数值和显示信息。</summary>
-        /// <param name="point">源数据。</param>
-        /// <param name="result">映射后的显示所需值。</param>
-        /// <returns>可以参与当前图表计算时返回 true。</returns>
-        bool TryMap(in TPoint point, out ChartValue result);
-    }
-
-    /// <summary>数值有效的数据项及其原始记录索引。</summary>
-    public readonly struct ChartValuePoint
-    {
-        /// <summary>在准备图形时该记录的源索引。</summary>
-        public int Index { get; }
-
-        /// <summary>数据项的名称、数值和原始记录 ID。</summary>
-        public ChartValue Data { get; }
-
-        /// <summary>保持源位置到显示数据的引用。</summary>
-        /// <param name="index">该记录的原始位置。</param>
-        /// <param name="data">进入布局的数值和名称。</param>
-        internal ChartValuePoint(int index, ChartValue data)
-        {
-            // 显示数据和原始索引共同传递到交互。
-            Index = index;
-            Data = data;
-        }
-    }
-
     /// <summary>共享单数值与名称映射流程的图种基类。</summary>
     /// <typeparam name="TPoint">系列保存的业务结构。</typeparam>
     public abstract class ValueSeries<TPoint> : PointSeries<TPoint> where TPoint : struct

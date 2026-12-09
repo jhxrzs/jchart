@@ -5,42 +5,6 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>一天的日期、色阶数值和可选记录 ID。</summary>
-    public readonly struct CalendarHeatValue
-    {
-        /// <summary>忽略时分秒的业务日期。</summary>
-        public DateTime Date { get; }
-
-        /// <summary>用于色阶的当天强度。</summary>
-        public float Intensity { get; }
-
-        /// <summary>业务记录的可选标识。</summary>
-        public long? RecordId { get; }
-
-        /// <summary>创建一条日历热力记录。</summary>
-        /// <param name="date">该条数据实际所属的日期。</param>
-        /// <param name="intensity">当天的实际强度。</param>
-        /// <param name="recordId">可选的源标识。</param>
-        public CalendarHeatValue(DateTime date, float intensity, long? recordId = null)
-        {
-            // 日历按观察日期对齐，时区转换由业务侧完成。
-            Date = date.Date;
-            Intensity = intensity;
-            RecordId = recordId;
-        }
-    }
-
-    /// <summary>取得业务记录对应的日期和强度。</summary>
-    /// <typeparam name="TPoint">源业务类型。</typeparam>
-    public interface ICalendarHeatMapper<TPoint> where TPoint : struct
-    {
-        /// <summary>将业务记录转换成单日热力信息。</summary>
-        /// <param name="point">业务原始内容。</param>
-        /// <param name="value">日期和数值。</param>
-        /// <returns>此记录描述了可视化日期时返回 true。</returns>
-        bool TryMap(in TPoint point, out CalendarHeatValue value);
-    }
-
     /// <summary>将一个日期区间排列成按周分列、按工作日分行的热力图。</summary>
     /// <typeparam name="TPoint">原始日期记录。</typeparam>
     public sealed class CalendarHeatmapSeries<TPoint> : PointSeries<TPoint> where TPoint : struct

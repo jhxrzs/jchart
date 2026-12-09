@@ -4,47 +4,6 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>极坐标图中一条方向与距离记录。</summary>
-    public readonly struct PolarValue
-    {
-        /// <summary>正上方为零、顺时针为正的角度。</summary>
-        public float Angle { get; }
-
-        /// <summary>需要显示的径向原值。</summary>
-        public float Radius { get; }
-
-        /// <summary>可选业务标识。</summary>
-        public long? RecordId { get; }
-
-        /// <summary>命中时显示的记录名称。</summary>
-        public string Label { get; }
-
-        /// <summary>创建一个具有独立方向和距离的观察记录。</summary>
-        /// <param name="angle">以图形正上方为零的方向角。</param>
-        /// <param name="radius">原始径向数值。</param>
-        /// <param name="recordId">业务记录的可选稳定身份。</param>
-        /// <param name="label">提示文字使用的记录名称。</param>
-        public PolarValue(float angle, float radius, long? recordId = null, string label = null)
-        {
-            // 方向和径向距离分别映射到可见图形。
-            Angle = angle;
-            Radius = radius;
-            RecordId = recordId;
-            Label = label;
-        }
-    }
-
-    /// <summary>把业务方向和径向指标转换为一个极坐标记录。</summary>
-    /// <typeparam name="TPoint">原始记录类型。</typeparam>
-    public interface IPolarMapper<TPoint> where TPoint : struct
-    {
-        /// <summary>读取可供极坐标图使用的方向和数据值。</summary>
-        /// <param name="point">业务侧原始记录。</param>
-        /// <param name="value">保留源身份的极坐标数据。</param>
-        /// <returns>可以映射时返回 true。</returns>
-        bool TryMap(in TPoint point, out PolarValue value);
-    }
-
     /// <summary>在同一个极坐标绘图区显示折线、散点或二者的叠加。</summary>
     /// <typeparam name="TPoint">数据来源的业务结构体。</typeparam>
     public sealed class PolarSeries<TPoint> : PointSeries<TPoint> where TPoint : struct

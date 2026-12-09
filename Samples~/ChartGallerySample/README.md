@@ -9,13 +9,15 @@
 
 ## 示例代码
 
-| 文件 | 主要内容 |
+[ChartGallerySample.cs](ChartGallerySample.cs) 按代码区域组织各类示例的页面注册、数据和绘制方式。
+
+| 代码区域 | 主要内容 |
 | --- | --- |
-| `ChartGallerySample.Basic.cs` | 基础折线、阶梯、平滑面积、正负并列柱 |
-| `ChartGallerySample.RadialScatter.cs` | 饼、空心饼、玫瑰图、圆环、散点与气泡 |
-| `ChartGallerySample.CartesianDetails.cs` | K 线、成交量叠加、热力图 |
-| `ChartGallerySample.Dimensions.cs` | 雷达、平行坐标 |
-| `ChartGallerySample.Coordinates.cs` | 极坐标、单轴、日历热力 |
-| `ChartGallerySample.Indicators.cs` | 漏斗、仪表盘、水位、象形柱、甘特 |
-| `ChartGallerySample.Topology.cs` | 树形矩、关系图、桑基图 |
-| `ChartGallerySample.Spatial.cs` | 3D 柱、3D 轨迹、3D 饼与棱锥 |
+| 基础折线和柱图 | 基础折线、阶梯、平滑面积、正负并列柱 |
+| 饼图、圆环和散点图 | 饼、空心饼、玫瑰图、圆环、散点与气泡 |
+| K 线、成交量和热力图 | K 线、成交量叠加、热力图 |
+| 雷达图和平行坐标图 | 雷达、平行坐标 |
+| 极坐标、单轴和日历热力图 | 极坐标、单轴、日历热力 |
+| 漏斗、仪表盘、水位、象形柱和甘特图 | 漏斗、仪表盘、水位、象形柱、甘特 |
+| 矩形树图、关系图和桑基图 | 矩形树图、关系图、桑基图 |
+| 三维图表 | 3D 柱、3D 轨迹、3D 饼与棱锥 |

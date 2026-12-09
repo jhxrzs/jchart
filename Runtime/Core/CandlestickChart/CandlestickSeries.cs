@@ -4,63 +4,6 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>在一个轴值位置上的开盘、最高、最低与收盘信息。</summary>
-    public readonly struct CandlestickValue
-    {
-        /// <summary>横轴上对应的周期位置。</summary>
-        public float X { get; }
-
-        /// <summary>周期的开盘值。</summary>
-        public float Open { get; }
-
-        /// <summary>周期内达到的最高值。</summary>
-        public float High { get; }
-
-        /// <summary>周期内达到的最低值。</summary>
-        public float Low { get; }
-
-        /// <summary>周期结束时的收盘值。</summary>
-        public float Close { get; }
-
-        /// <summary>周期可选的业务标识。</summary>
-        public long? RecordId { get; }
-
-        /// <summary>用于交互的周期名称。</summary>
-        public string Label { get; }
-
-        /// <summary>创建一根蜡烛的业务值。</summary>
-        /// <param name="x">周期横向位置。</param>
-        /// <param name="open">开盘值。</param>
-        /// <param name="high">最高值。</param>
-        /// <param name="low">最低值。</param>
-        /// <param name="close">收盘值。</param>
-        /// <param name="recordId">可选的原始记录标识。</param>
-        /// <param name="label">提示框中的周期名称。</param>
-        public CandlestickValue(float x, float open, float high, float low, float close, long? recordId = null,
-            string label = null)
-        {
-            // 保留四个独立字段，几何生成前验证它们的关系。
-            X = x;
-            Open = open;
-            High = high;
-            Low = low;
-            Close = close;
-            RecordId = recordId;
-            Label = label;
-        }
-    }
-
-    /// <summary>从源记录中提取当前周期的金融数值。</summary>
-    /// <typeparam name="TPoint">系列保存的业务结构。</typeparam>
-    public interface ICandlestickMapper<TPoint> where TPoint : struct
-    {
-        /// <summary>取得当前周期需要绘制的实际开高低收数据。</summary>
-        /// <param name="point">原始记录。</param>
-        /// <param name="value">显示涉及的全部字段。</param>
-        /// <returns>源记录可以映射时返回 true。</returns>
-        bool TryMap(in TPoint point, out CandlestickValue value);
-    }
-
     /// <summary>用 K 线实体与上下影线显示周期内的金融数值。</summary>
     /// <typeparam name="TPoint">金融记录的原始类型。</typeparam>
     public sealed class CandlestickSeries<TPoint> : PointSeries<TPoint> where TPoint : struct

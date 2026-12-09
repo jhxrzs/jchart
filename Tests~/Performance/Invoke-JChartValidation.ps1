@@ -109,7 +109,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
-        if ($runtimeScripts -contains 'LineSeries.Shapes.cs') {
+        if (($runtimeScripts -contains 'ChartLineInterpolation.cs') -or ($runtimeScripts -contains 'LineSeries.Shapes.cs')) {
             # 用真实线段和面积网格检查插值及裁剪语义。
             $scripts += 'JChartLineShapeValidation.cs'
         }
@@ -143,7 +143,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
         if ($runtimeScripts -contains 'BarSeriesGroup.cs') {
             # 混合类型共享轴、缺测和网格分批均由实际 Canvas 验收。
-            $scripts += 'JChartCompositionValidation.cs'
+            $scripts += @('JChartCompositionValidation.cs', 'JChartDepthEffect.cs')
         }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Basic/Chart/ChartRefreshScheduler.cs')) {
             # 只在支持运行时组件重绑的版本上安装归属回归。
@@ -151,11 +151,11 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
         if (($runtimeScripts -contains 'IChartComponent.cs') -and ($runtimeScripts -contains 'IChartProcessorLookup.cs')) {
             # 检查同时提供子组件和处理器查询接口的版本。
-            $scripts += 'JChartComponentRoleValidation.cs'
+            $scripts += @('JChartComponentRoleValidation.cs', 'JChartCustomProcessorProbe.cs')
         }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/LineChart.cs')) {
             # 自定义结构体验收只安装到具有泛型折线入口的版本。
-            $scripts += @('JChartGenericLineValidation.cs', 'JChartSensorLine.cs')
+            $scripts += @('JChartGenericLineValidation.cs', 'JChartSensorLine.cs', 'JChartSensorSample.cs')
         }
     }
     foreach ($script in $scripts) {
