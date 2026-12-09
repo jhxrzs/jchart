@@ -16,6 +16,36 @@ namespace JH
         /// <summary>按写入顺序复用的几何批次。</summary>
         private readonly List<Batch> _batches = new List<Batch>();
 
+        /// <summary>当前图层是否使用原生顶点和索引缓冲。</summary>
+        private readonly bool _useNative;
+
+        /// <summary>创建由调用方构造的托管几何。</summary>
+        public ChartGeometry() { }
+
+        /// <summary>创建由图形组件持有和释放的几何。</summary>
+        /// <param name="useNative">是否使用原生顶点和索引缓冲。</param>
+        internal ChartGeometry(bool useNative)
+        {
+            // 一个图层的所有批次使用同一存储形式。
+            _useNative = useNative;
+        }
+
+#if UNITY_2020_1_OR_NEWER
+        /// <summary>释放所有已经申请原生容量的几何批次。</summary>
+        internal void Release()
+        {
+            // 本轮未使用的批次也可能持有跨帧容量。
+            foreach (var batch in _batches)
+            {
+                batch.Vertices.Release();
+                batch.Indices.Release();
+            }
+
+            // 释放后的批次没有可供提交的有效元素。
+            BatchCount = 0;
+        }
+#endif
+
         /// <summary>本轮已写入的批次数。</summary>
         internal int BatchCount { get; private set; }
 
@@ -196,7 +226,7 @@ namespace JH
             if (current != null && current.Vertices.Count + vertices <= MaxVerticesPerBatch) return current;
 
             // 超过单 Graphic 限制时分批，同时保留之前创建的缓冲容量。
-            if (BatchCount == _batches.Count) _batches.Add(new Batch());
+            if (BatchCount == _batches.Count) _batches.Add(new Batch(_useNative));
             current = _batches[BatchCount++];
             current.Clear();
             return current;
@@ -206,10 +236,19 @@ namespace JH
         private sealed class Batch
         {
             /// <summary>按图元写入顺序排列的顶点。</summary>
-            internal readonly List<PackedVertex> Vertices = new List<PackedVertex>();
+            internal readonly ChartGeometryBuffer<PackedVertex> Vertices;
 
             /// <summary>用三角形表示的批次本地索引。</summary>
-            internal readonly List<ushort> Indices = new List<ushort>();
+            internal readonly ChartGeometryBuffer<ushort> Indices;
+
+            /// <summary>为当前批次分配对应路径的缓冲所有权。</summary>
+            /// <param name="useNative">是否使用原生顶点和索引缓冲。</param>
+            internal Batch(bool useNative)
+            {
+                // 顶点和索引共同交给同一个批次管理。
+                Vertices = new ChartGeometryBuffer<PackedVertex>(useNative);
+                Indices = new ChartGeometryBuffer<ushort>(useNative);
+            }
 
             /// <summary>延迟分配的 uGUI 兼容顶点缓冲。</summary>
             private List<UIVertex> _fallbackVertices;
@@ -253,8 +292,10 @@ namespace JH
                 if (_fallbackIndices is null) _fallbackIndices = new List<int>(Indices.Count);
                 _fallbackVertices.Clear();
                 _fallbackIndices.Clear();
-                foreach (var vertex in Vertices) _fallbackVertices.Add(vertex.ToUiVertex());
-                foreach (ushort index in Indices) _fallbackIndices.Add(index);
+                for (int index = 0; index < Vertices.Count; index++)
+                    _fallbackVertices.Add(Vertices[index].ToUiVertex());
+                for (int index = 0; index < Indices.Count; index++)
+                    _fallbackIndices.Add(Indices[index]);
 
                 // 标准 uGUI 仍可在已经转换的网格上应用遮罩和网格效果。
                 helper.AddUIVertexStream(_fallbackVertices, _fallbackIndices);

@@ -1,5 +1,8 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+#if UNITY_2020_1_OR_NEWER
+using Unity.Collections;
+#endif
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -57,6 +60,17 @@ namespace JH
         /// </summary>
         private ushort[] _indices = System.Array.Empty<ushort>();
 
+#if UNITY_2020_1_OR_NEWER
+        /// <summary>本次折线提交持有的可写网格数据。</summary>
+        private Mesh.MeshDataArray _writable;
+
+        /// <summary>仅在当前折线构建期间使用的原生顶点视图。</summary>
+        private NativeArray<Vertex> _writableVertices;
+
+        /// <summary>当前是否仍拥有未提交的可写网格数据。</summary>
+        private bool _ownsWritable;
+#endif
+
         /// <summary>
         ///  网格已经配置的点数。
         /// </summary>
@@ -90,8 +104,19 @@ namespace JH
         /// <param name="pointCount">本次绘制的数据点数。</param>
         internal void Begin(int pointCount)
         {
-            // 容量按需增长，滚动窗口稳定后不会跨帧扩容。
+            // 折线的顶点和索引数量已知，原生路径直接得到本次可写视图。
             int vertexCount = pointCount * 2;
+#if UNITY_2020_1_OR_NEWER
+            if (ChartMeshDataUpload.Enabled)
+            {
+                // 记录所有权后再取得顶点视图，异常时也能由上层释放。
+                _writable = ChartMeshDataUpload.Allocate(vertexCount, (pointCount - 1) * 6);
+                _ownsWritable = true;
+                _writableVertices = _writable[0].GetVertexData<Vertex>();
+            }
+            else
+#endif
+            // 托管路径容量按需增长，稳定的滚动窗口复用已有缓冲。
             if (_vertices.Length < vertexCount)
                 System.Array.Resize(ref _vertices, Mathf.NextPowerOfTwo(vertexCount));
 
@@ -109,11 +134,28 @@ namespace JH
         /// <param name="uv">材质使用的第一个 UV 通道。</param>
         internal void SetVertex(int index, Vector2 position, Color32 color, Vector2 uv)
         {
-            // 每次只修改参与图表绘制的通道。
-            ref var vertex = ref _vertices[index];
-            vertex.Position = position;
-            vertex.Color = color;
-            vertex.Uv0 = uv;
+#if UNITY_2020_1_OR_NEWER
+            if (_ownsWritable)
+            {
+                // 可写视图每帧刷新，写入全部已定义的顶点通道。
+                _writableVertices[index] = new Vertex
+                {
+                    Position = position,
+                    Color = color,
+                    Uv0 = uv,
+                    Normal = Vector3.back,
+                    Tangent = new Vector4(1f, 0f, 0f, -1f),
+                };
+            }
+            else
+#endif
+            {
+                // 托管路径修改本帧变化的通道，保留已缓存的法线和切线。
+                ref var vertex = ref _vertices[index];
+                vertex.Position = position;
+                vertex.Color = color;
+                vertex.Uv0 = uv;
+            }
 
             // 在写入时维护边界，避免提交时重新遍历。
             _min = Vector2.Min(_min, position);
@@ -142,21 +184,79 @@ namespace JH
                 _mesh.MarkDynamic();
             }
 
-            // 滚动窗口点数不变时，保留已经上传的索引和顶点格式。
-            if (_pointCount != pointCount)
-                Configure(pointCount, area);
+            // 两条路径使用相同的局部包围盒，并提交给同一个 Canvas。
+            var bounds = new Bounds((_min + _max) * 0.5f, _max - _min);
+#if UNITY_2020_1_OR_NEWER
+            if (_ownsWritable)
+            {
+                // 从当前原生视图直接应用拓扑与顶点，Unity 在应用后释放视图。
+                SubmitMeshData(pointCount, area, bounds);
+            }
+            else
+#endif
+            {
+                // 滚动窗口点数不变时，保留已经上传的索引和顶点格式。
+                if (_pointCount != pointCount) Configure(pointCount, area);
 
-            // 只上传本次用到的顶点并以同一份网格提交。
-            _mesh.SetVertexBufferData(_vertices, 0, 0, pointCount * 2, 0, UploadFlags);
-            _mesh.bounds = new Bounds((_min + _max) * 0.5f, _max - _min);
+                // 只上传本次使用的顶点。
+                _mesh.SetVertexBufferData(_vertices, 0, 0, pointCount * 2, 0, UploadFlags);
+            }
+
+            // 渲染器继续拥有原来的 Mesh，包围盒在两条路径中一致。
+            _mesh.bounds = bounds;
             renderer.SetMesh(_mesh);
         }
+
+#if UNITY_2020_1_OR_NEWER
+        /// <summary>将当前折线的拓扑写入 MeshData 并应用到动态网格。</summary>
+        /// <param name="pointCount">本批绘制的可见点数。</param>
+        /// <param name="area">是否使用面积填充的顶点顺序。</param>
+        /// <param name="bounds">当前折线或填充的局部边界。</param>
+        private void SubmitMeshData(int pointCount, bool area, Bounds bounds)
+        {
+            // 两条相邻边共享一对顶点，折线和面积沿用各自的绕序。
+            var indices = _writable[0].GetIndexData<ushort>();
+            for (int point = 1, index = 0; point < pointCount; point++)
+            {
+                // 每段生成两个三角形，索引直接写进原生视图。
+                ushort a = (ushort)((point - 1) * 2);
+                ushort b = (ushort)(a + 1);
+                ushort c = (ushort)(a + 2);
+                ushort d = (ushort)(a + 3);
+                indices[index++] = area ? b : a;
+                indices[index++] = area ? a : b;
+                indices[index++] = area ? c : d;
+                indices[index++] = area ? c : d;
+                indices[index++] = area ? b : c;
+                indices[index++] = area ? d : a;
+            }
+
+            // 应用成功即移交所有权，外层清理不再释放同一个视图。
+            ChartMeshDataUpload.Apply(_mesh, _writable, pointCount * 2, (pointCount - 1) * 6, bounds);
+            _ownsWritable = false;
+        }
+
+        /// <summary>结束本次写入并释放尚未应用的可写网格数据。</summary>
+        internal void End()
+        {
+            // 提交失败时回收视图，成功时只清理本地引用。
+            if (_ownsWritable) _writable.Dispose();
+            _ownsWritable = false;
+            _writable = default;
+            _writableVertices = default;
+        }
+#endif
 
         /// <summary>
         ///  释放由当前渲染器创建的 Unity 网格。
         /// </summary>
         internal void Destroy()
         {
+#if UNITY_2020_1_OR_NEWER
+            // 销毁时也结束尚未完成的原生写入。
+            End();
+#endif
+
             // 网格只由当前渲染器拥有，销毁时一并释放。
             if (!_mesh) return;
             Object.Destroy(_mesh);

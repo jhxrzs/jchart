@@ -5,7 +5,9 @@ param(
     [Parameter(Mandatory)] [string] $UnityExe,
     [string] $Revision = 'HEAD',
     [string] $Baseline,
-    [switch] $AnimationBenchmark
+    [switch] $AnimationBenchmark,
+    [switch] $MeshData,
+    [switch] $MeshComparison
 )
 
 $ErrorActionPreference = 'Stop'
@@ -248,12 +250,30 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         }
     }
 
+    if ($MeshComparison -and !$BenchmarkOnly) {
+        # 交错运行三轮，所有样本来自同一个 Player 构建。
+        $trial = 0
+        foreach ($backend in @('A', 'B', 'B', 'A', 'A', 'B')) {
+            $trial++
+            $runs += @{
+                Mode = 'jchart-mesh-benchmark'; Width = 1920; Height = 1080; MeshBackend = $backend
+                FileLabel = "trial-$trial-$backend"; Completion = 'JCHART MESH BENCHMARK DONE failed=False'
+            }
+        }
+    }
+
     foreach ($test in $runs) {
         # 每项使用独立的批处理 Player 和日志，保留 D3D11 图形设备。
         $mode = $test.Mode
-        $log = Join-Path $output "$mode-$($test.Width)x$($test.Height).log"
+        $suffix = if ($test.FileLabel) { "-$($test.FileLabel)" } else { '' }
+        $log = Join-Path $output "$mode-$($test.Width)x$($test.Height)$suffix.log"
         $playerArgs = @('-batchmode', "-$mode", '-force-d3d11', '-screen-fullscreen', '0',
             '-screen-width', $test.Width, '-screen-height', $test.Height, '-logFile', ('"{0}"' -f $log))
+        # 对照用例自行选择路径，常规回归可统一启用 MeshData。
+        if ($test.MeshBackend -eq 'B' -or ($MeshData -and !$BenchmarkOnly -and !$test.MeshBackend)) {
+            $playerArgs += '-jchart-mesh-data'
+        }
+
         $player = Start-Process -FilePath $env:JCHART_VALIDATION_BUILD -ArgumentList $playerArgs -WindowStyle Hidden -PassThru
 
         # 超时时只结束当前脚本启动的验证 Player。

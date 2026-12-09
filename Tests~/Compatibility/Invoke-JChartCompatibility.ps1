@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)] [string] $UnityExe,
     [Parameter(Mandatory)] [string] $ProjectPath,
     [Parameter(Mandatory)] [string] $UnityVersion,
-    [string] $PackagePath = (Join-Path $PSScriptRoot '../..')
+    [string] $PackagePath = (Join-Path $PSScriptRoot '../..'),
+    [switch] $MeshData
 )
 
 $ErrorActionPreference = 'Stop'
@@ -145,6 +146,8 @@ try {
     # 等待四个真实样例依次运行并检查最终结果。
     $arguments = @('-batchmode', '-force-d3d11', '-screen-fullscreen', '0', '-screen-width', '1440',
         '-screen-height', '900', '-jchart-compatibility', '-logFile', ('"{0}"' -f "$run/player.log"))
+    # 将实际样例运行在请求的网格路径下，旧 Unity 仍使用编译期保留的路径。
+    if ($MeshData) { $arguments += '-jchart-mesh-data' }
     $player = Start-Process -FilePath $env:JCHART_COMPAT_PLAYER -WindowStyle Hidden -ArgumentList $arguments -PassThru
     if (!$player.WaitForExit(75000)) {
         Stop-Process -InputObject $player

@@ -51,21 +51,33 @@ namespace JH
             }
 
             // 与折线共享同一个坐标快照，保留渐变所需的上下 UV。
-            _areaMesh.Begin(count);
-            Color32 vertexColor = color;
-            for (int index = 0; index < count; index++)
+#if UNITY_2020_1_OR_NEWER
+            try
             {
-                // 每个点生成折线位置和 Y 为零的两个填充顶点。
-                var point = vertices[index];
-                var top = point.OSPosition;
-                var bottom = new Vector2(top.x, 0f);
-                float u = point.UV.x;
-                _areaMesh.SetVertex(index * 2, top, vertexColor, new Vector2(u, 1f));
-                _areaMesh.SetVertex(index * 2 + 1, bottom, vertexColor, new Vector2(u, 0f));
-            }
+#endif
+                _areaMesh.Begin(count);
+                Color32 vertexColor = color;
+                for (int index = 0; index < count; index++)
+                {
+                    // 每个点生成折线位置和 Y 为零的两个填充顶点。
+                    var point = vertices[index];
+                    var top = point.OSPosition;
+                    var bottom = new Vector2(top.x, 0f);
+                    float u = point.UV.x;
+                    _areaMesh.SetVertex(index * 2, top, vertexColor, new Vector2(u, 1f));
+                    _areaMesh.SetVertex(index * 2 + 1, bottom, vertexColor, new Vector2(u, 0f));
+                }
 
-            // 填充顶点沿用原有三角形的绕序。
-            _areaMesh.Submit(canvasRenderer, count, true);
+                // 填充顶点沿用原有三角形的绕序。
+                _areaMesh.Submit(canvasRenderer, count, true);
+#if UNITY_2020_1_OR_NEWER
+            }
+            finally
+            {
+                // 几何生成中断时也交还当前 MeshData 视图。
+                _areaMesh.End();
+            }
+#endif
         }
 
         /// <summary>
