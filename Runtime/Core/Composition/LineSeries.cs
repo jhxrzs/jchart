@@ -9,6 +9,9 @@ namespace JH
     /// <typeparam name="TPoint">原始记录的值类型。</typeparam>
     public sealed partial class LineSeries<TPoint> : PointSeries<TPoint> where TPoint : struct
     {
+        /// <summary>内置折线默认启用的显示点数预算。</summary>
+        private const int DefaultDisplayPoints = 500;
+
         /// <summary>系列使用的横轴和纵轴。</summary>
         private readonly ChartAxisBinding _axes;
 
@@ -43,7 +46,7 @@ namespace JH
         private Vector2 _sampledRange;
 
         /// <summary>当前图层使用的目标显示点数，零表示完整绘制。</summary>
-        private int _maxDisplayPoints = 500;
+        private int _maxDisplayPoints = DefaultDisplayPoints;
 
         /// <summary>已显示画面可以命中的线段。</summary>
         private List<VisibleSegment> _displayed = new();
@@ -53,6 +56,9 @@ namespace JH
 
         /// <summary>最近一次画面使用的二维轴范围，缺少有效轴时为空。</summary>
         private ChartProjection? _displayedProjection;
+
+        /// <summary>密集命中线段横向递增为 1，递减为 -1，需要顺序查询时为 0。</summary>
+        private int _displayedDirection;
 
         /// <summary>各轴的数据范围下界。</summary>
         private Vector2 _minimum;
@@ -240,8 +246,10 @@ namespace JH
             }
 
             // Canvas 和命中测试以相同的一次提交为准。
+            int direction = FindHorizontalOrder(_pending);
             graphic.CommitFrame();
             (_displayed, _pending) = (_pending, _displayed);
+            _displayedDirection = direction;
             _displayedProjection = hasProjection ? projection : null;
         }
 
@@ -252,28 +260,98 @@ namespace JH
         /// <returns>可见的实际线段在指定位置附近时返回 true。</returns>
         protected override bool TryHit(Vector2 localPoint, float radius, out ChartHit hit)
         {
-            // 比较实际提交的线段，缩放和缺测裁剪都与显示一致。
+            // 有序密集路径仅扫描横向命中圆覆盖的候选，并保持原始遍历顺序。
             hit = default;
-            bool found = false;
             float best = radius * radius;
-            foreach (var segment in _displayed)
+            int first = 0;
+            int end = _displayed.Count;
+            if (_displayedDirection != 0)
+            {
+                // 两个端点都按相同方向排序，进入和离开候选区间时各做一次二分。
+                first = FindCandidateBoundary(localPoint.x, best, first, end, true);
+                end = FindCandidateBoundary(localPoint.x, best, first, end, false);
+            }
+
+            // 在候选中沿用真实二维距离，重叠时保留最后提交的线段。
+            bool found = false;
+            PreparedPoint source = default;
+            for (int index = first; index < end; index++)
             {
                 // 在线段范围内求指针投影，再计算实际局部距离。
+                var segment = _displayed[index];
                 var direction = segment.End - segment.Start;
                 float fraction = Mathf.Clamp01(Vector2.Dot(localPoint - segment.Start, direction) / direction.sqrMagnitude);
                 float distance = (segment.Start + direction * fraction - localPoint).sqrMagnitude;
                 if (distance > best) continue;
 
-                // 按未裁剪曲线的相对位置选择来源，避免边缘命中跳到离开视口的数据。
+                // 按未裁剪曲线的相对位置选择来源，避免边缘命中跳到视口外的数据。
                 float original = Mathf.LerpUnclamped(segment.From, segment.To, fraction);
-                var source = original < 0.5f ? segment.First : segment.Second;
-                hit = new ChartHit(Id, source.Index, source.Value, Mathf.Sqrt(distance), source.Id);
+                source = original < 0.5f ? segment.First : segment.Second;
                 best = distance;
                 found = true;
             }
 
-            // 返回是否命中任何可见段。
+            // 只对最终选中的记录开方和构建结果。
+            if (found) hit = new ChartHit(Id, source.Index, source.Value, Mathf.Sqrt(best), source.Id);
             return found;
+        }
+
+        /// <summary>确认可见段的横向范围能否用于二分命中查询。</summary>
+        /// <param name="segments">本轮实际画面中的线段。</param>
+        /// <returns>递增为 1，递减为 -1，无需建立查询范围时为 0。</returns>
+        private static int FindHorizontalOrder(List<VisibleSegment> segments)
+        {
+            // 默认预算以内的路径直接扫描，省去提交时的顺序检测。
+            if (segments.Count <= DefaultDisplayPoints) return 0;
+            bool ascending = true;
+            bool descending = true;
+            float previousMin = segments[0].MinX;
+            float previousMax = segments[0].MaxX;
+            for (int index = 1; index < segments.Count; index++)
+            {
+                // 最小值和最大值分别有序才允许跳过任何候选。
+                var segment = segments[index];
+                float min = segment.MinX;
+                float max = segment.MaxX;
+                ascending &= min >= previousMin && max >= previousMax;
+                descending &= min <= previousMin && max <= previousMax;
+                if (!ascending && !descending) return 0;
+
+                // 按可见提交顺序推进，无论是否存在缺测断点。
+                previousMin = min;
+                previousMax = max;
+            }
+
+            // 全等时任一方向都能覆盖同一组记录。
+            return ascending ? 1 : -1;
+        }
+
+        /// <summary>按显示方向二分查找命中候选的起点或结束点。</summary>
+        /// <param name="x">指针在绘图区的横向位置。</param>
+        /// <param name="radiusSquared">查找命中时使用的局部距离平方。</param>
+        /// <param name="first">查找区间起点。</param>
+        /// <param name="end">查找区间结束位置，不含该位置。</param>
+        /// <param name="entering">查找首个可能进入范围的段时为 true。</param>
+        /// <returns>对应的候选区间端点。</returns>
+        private int FindCandidateBoundary(float x, float radiusSquared, int first, int end, bool entering)
+        {
+            // 通过符号把横轴反向的路径转换到同样的搜索顺序。
+            bool useMaximum = (_displayedDirection > 0) == entering;
+            while (first < end)
+            {
+                // 横向距离在二维距离之前完成比较，边缘等距也保留。
+                int middle = first + (end - first) / 2;
+                var segment = _displayed[middle];
+                float edge = useMaximum ? segment.MaxX : segment.MinX;
+                float gap = (x - edge) * _displayedDirection;
+                bool past = entering ? gap > 0f && gap * gap > radiusSquared
+                    : !(gap < 0f && gap * gap > radiusSquared);
+                if (past) first = middle + 1;
+                else end = middle;
+            }
+
+            // 结束端点可以落在最后一条线段之后。
+            return first;
         }
 
         /// <summary>按实际横轴视窗和连续片段分配点数预算。</summary>
@@ -466,6 +544,12 @@ namespace JH
 
             /// <summary>裁剪后的显示终点。</summary>
             internal readonly Vector2 End;
+
+            /// <summary>覆盖命中计算的横向下界。</summary>
+            internal float MinX => Mathf.Min(Mathf.Min(Start.x, End.x), Start.x + (End.x - Start.x));
+
+            /// <summary>覆盖命中计算的横向上界，包括浮点插值的舍入结果。</summary>
+            internal float MaxX => Mathf.Max(Mathf.Max(Start.x, End.x), Start.x + (End.x - Start.x));
 
             /// <summary>当前可见起点在原始数据段中的位置。</summary>
             internal readonly float From;

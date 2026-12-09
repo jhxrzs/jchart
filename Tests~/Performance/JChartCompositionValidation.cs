@@ -144,6 +144,16 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         Check(batches.Length == 2 && MeshVertices(batches[0]) == 60000 && MeshVertices(batches[1]) == 8,
             "超过单块限制的折线由两块实际 Canvas 网格提交");
 
+        // 密集路径在两种横轴方向上都能查回同一条原始记录。
+        float hitX = 5000.25f / (data.Length - 1);
+        Check(largeChart.TryHit(Point(largeChart.PlotRect, hitX, 0.25f), 1f, out var denseHit) &&
+            denseHit.DataIndex == 5000, "有序密集折线拾取保留源记录");
+        largeChart.GetAxis("x").FixedRange = new Vector2(data.Length - 1, 0);
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(largeChart.TryHit(Point(largeChart.PlotRect, 1f - hitX, 0.25f), 1f, out denseHit) &&
+            denseHit.DataIndex == 5000, "反向密集折线拾取保留源记录");
+        largeChart.GetAxis("x").FixedRange = null;
+
         // 缩减显示点只改变图形预算，保留完整原始数据和范围。
         large.MaxDisplayPoints = 500;
         yield return new WaitForSecondsRealtime(0.14f);
