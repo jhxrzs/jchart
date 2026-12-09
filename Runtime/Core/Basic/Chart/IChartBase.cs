@@ -36,12 +36,12 @@ namespace JH
         /// <summary>
         ///  从图表组件所在的对象开始向父级查找所属图表。
         /// </summary>
-        /// <param name="chartComponent">一张图表或它的子组件。</param>
+        /// <param name="chartOrChild">一张图表或它的子组件。</param>
         /// <returns>遇到的第一张图表，未找到时返回 null。</returns>
-        internal static IChartRoot FindOwningChart(this IChartBase chartComponent)
+        internal static IChartRoot FindOwningChart(this IChartBase chartOrChild)
         {
             // 只有仍存在的 Unity 组件才能沿对象层级查找图表。
-            return chartComponent is Component component && component
+            return chartOrChild is Component component && component
                 ? component.FindNearestChart()
                 : null;
         }
@@ -50,14 +50,14 @@ namespace JH
         ///  在所属图表中查找一个渲染或布局组件。
         /// </summary>
         /// <typeparam name="TFind">要查找的组件类型。</typeparam>
-        /// <param name="chartComponent">用于确定所属图表的组件。</param>
+        /// <param name="chartOrChild">用于确定所属图表的组件。</param>
         /// <param name="includeInactive">是否查找未激活的子对象。</param>
         /// <returns>找到的组件，尚未绑定时返回默认值。</returns>
-        internal static TFind FindChartComponent<TFind>(this IChartBase chartComponent, bool includeInactive = false)
+        internal static TFind FindChartComponent<TFind>(this IChartBase chartOrChild, bool includeInactive = false)
             where TFind : IChartBase
         {
             // 只返回所属图表中的第一个匹配组件。
-            var components = chartComponent.FindOwningChart().FindOwnedChartComponents<TFind>(includeInactive);
+            var components = chartOrChild.FindOwningChart().FindOwnedChartComponents<TFind>(includeInactive);
             return components.Length > 0 ? components[0] : default;
         }
 
@@ -83,13 +83,13 @@ namespace JH
 #endif
         }
 
-        /// <summary>复用仍属于该图表的组件，组件移走后重新查找。</summary>
+        /// <summary>复用仍属于该图表的子组件，组件移走后重新查找。</summary>
         /// <typeparam name="TFind">要查找的组件类型。</typeparam>
         /// <param name="chart">组件应当归属的图表。</param>
         /// <param name="previousComponent">已绑定的组件，可以来自缓存或预制体。</param>
         /// <returns>该图表中的组件，未找到时返回 null。</returns>
-        internal static TFind ResolveOwnedComponent<TFind>(this IChartRoot chart, TFind previousComponent)
-            where TFind : Component, IChartBase
+        internal static TFind ResolveChildComponent<TFind>(this IChartRoot chart, TFind previousComponent)
+            where TFind : Component, IChartChildComponent
         {
             // 同一图表内保留原来的绑定，包括尚未激活的组件。
             if (chart == null) return null;

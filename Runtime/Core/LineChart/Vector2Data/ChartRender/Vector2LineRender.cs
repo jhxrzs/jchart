@@ -165,7 +165,7 @@ namespace JH
             var owner = this.FindOwningChart();
             if (!ReferenceEquals(_sortingChart, owner)) _legacySortByX = null;
             _sortingChart = owner;
-            boundaryHandler = owner.ResolveOwnedComponent(boundaryHandler);
+            boundaryHandler = owner.ResolveChildComponent(boundaryHandler);
 
             // 使用同一张图表的轴范围和折线数据生成顶点。
             _displayProjection = BoundaryHandler ? BoundaryHandler.CaptureProjection() : default;
@@ -407,7 +407,7 @@ namespace JH
         protected override void OnValidate()
         {
             // 重新查找当前绘图区，清除旧图表解析出的兼容处理器。
-            boundaryHandler = this.FindOwningChart().ResolveOwnedComponent(boundaryHandler);
+            boundaryHandler = this.FindOwningChart().ResolveChildComponent(boundaryHandler);
             _legacySortByX = null;
 
             // 以当前宽度和布局更新编辑器预览。

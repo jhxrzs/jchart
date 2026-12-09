@@ -149,6 +149,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
             # 只在支持运行时组件重绑的版本上安装归属回归。
             $scripts += @('JChartOwnershipValidation.cs', 'JChartOwnershipProbe.cs')
         }
+        if (($runtimeScripts -contains 'IChartChildComponent.cs') -and ($runtimeScripts -contains 'IChartProcessorLookup.cs')) {
+            # 检查同时提供子组件和处理器查询接口的版本。
+            $scripts += 'JChartComponentRoleValidation.cs'
+        }
         if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/LineChart/Vector2Data/ChartData/LineChart.cs')) {
             # 自定义结构体验收只安装到具有泛型折线入口的版本。
             $scripts += @('JChartGenericLineValidation.cs', 'JChartSensorLine.cs')
@@ -232,6 +236,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         if ($scripts -contains 'JChartOwnershipValidation.cs') {
             # 在嵌套和动态组件场景运行同一刷新入口。
             $runs += @{ Mode = 'verify-jchart-ownership'; Width = 1280; Height = 720; Completion = 'JCHART OWNERSHIP DONE failed=False' }
+        }
+        if ($scripts -contains 'JChartComponentRoleValidation.cs') {
+            # 在嵌套图表上验证新旧接口和自定义处理器。
+            $runs += @{ Mode = 'verify-jchart-component-roles'; Width = 1280; Height = 720; Completion = 'JCHART COMPONENT ROLES DONE failed=False' }
         }
         if ($scripts -contains 'JChartGenericLineValidation.cs') {
             # 在真实 Canvas、坐标轴和悬停组件上验收泛型入口。

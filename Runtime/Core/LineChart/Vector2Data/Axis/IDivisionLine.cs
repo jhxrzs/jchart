@@ -1,9 +1,9 @@
 ﻿namespace JH
 {
     /// <summary>
-    ///  分割线接口
+    ///  显示一条刻度分割线和其标签的子组件。
     /// </summary>
-    public interface IDivisionLine 
+    public interface IDivisionLine : IChartChildComponent
     {
         /// <summary>
         ///  是否展示分割线

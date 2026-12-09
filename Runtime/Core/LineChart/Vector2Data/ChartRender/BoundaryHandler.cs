@@ -20,9 +20,9 @@ namespace JH
     }
 
     /// <summary>
-    ///  将轴范围和绘图区布局转换成可复用的坐标映射。
+    ///  所属图表的绘图区和坐标映射组件。
     /// </summary>
-    public class BoundaryHandler : BasicMono<Vector2>
+    public class BoundaryHandler : BasicMono<Vector2>, IChartChildComponent
     {
         #region 数据范围
 

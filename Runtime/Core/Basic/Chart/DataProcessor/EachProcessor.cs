@@ -9,7 +9,7 @@ namespace JH
     ///  挂在图表上的数据处理组件。
     /// </summary>
     /// <typeparam name="TPoint">处理器所用的原始数据点类型。</typeparam>
-    public abstract class EachProcessor<TPoint> : BasicMono<TPoint>, IProcessor<TPoint>
+    public abstract class EachProcessor<TPoint> : BasicMono<TPoint>, IProcessor<TPoint>, IChartChildComponent
         where TPoint : struct
     {
         /// <summary>
@@ -18,7 +18,7 @@ namespace JH
         public IChart<TPoint> Data => this.FindOwningChart() as IChart<TPoint>;
 
         /// <summary>
-        ///  处理器优先级
+        ///  处理顺序，数值越小越先执行。
         /// </summary>
         [field: SerializeField]
 #if ODIN_INSPECTOR
@@ -27,7 +27,7 @@ namespace JH
         public int Priority { get; set; }
 
         /// <summary>
-        ///  加工图表数据
+        ///  处理所属图表当前的数据。
         /// </summary>
         public abstract void Process();
     }

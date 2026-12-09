@@ -12,7 +12,7 @@ namespace JH
     ///  使用同一种数据点类型的图表。
     /// </summary>
     /// <typeparam name="TPoint">图表保存的原始数据点类型。</typeparam>
-    public interface IChart<TPoint> : IDataProcessor<TPoint>, IChart
+    public interface IChart<TPoint> : IChartProcessorLookup<TPoint>, IChart
         where TPoint : struct
     {
         /// <summary>

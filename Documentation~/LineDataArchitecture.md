@@ -33,6 +33,18 @@ classDiagram
     class IChart {
         <<interface>>
     }
+    class IChartBase {
+        <<interface>>
+    }
+    class IChartChildComponent {
+        <<interface>>
+    }
+    class IChartRender {
+        <<interface>>
+    }
+    class IChartProcessorLookup~TPoint~ {
+        <<interface>>
+    }
     class IChart~TPoint~ {
         <<interface>>
         AddPoint(TPoint)
@@ -65,8 +77,14 @@ classDiagram
     class LinePlot
     class Vector2LineRender
     class BoundaryHandler
+    IChartBase <|-- IChartRoot
+    IChartBase <|-- IChartChildComponent
+    IChartChildComponent <|-- IChartRender
+    IChartChildComponent <|.. BoundaryHandler
+    IChartRender <|.. Vector2LineRender
     IChartRoot <|-- IChart
     IChart <|-- IChart~TPoint~
+    IChartProcessorLookup~TPoint~ <|-- IChart~TPoint~
     IChart~TPoint~ <|.. CartesianChart~TPoint~
     CartesianChart~TPoint~ <|-- Vector2CartesianChart
     CartesianChart~TPoint~ <|-- LineChart~TPoint~
@@ -88,6 +106,10 @@ classDiagram
 图中的 `CartesianChart<TPoint>` 经由 `FixedBasicChart<TPoint>` 和 `BasicChart<TPoint>` 实现输入和存储。每个子组件沿父级归属最近的一张图表。折线和坐标轴通过 `ILinePlotSource` 读取同一批折线坐标和范围。
 
 `IChart` 表示一张图表，`IChart<TPoint>` 还提供指定点类型的数据操作。组件查找继续识别实现 `IChartRoot` 的旧图表。
+
+`IChartChildComponent` 表示归属于一张图表的功能组件。它可以挂在图表所在的对象上，也可以挂在下级对象上。渲染、坐标范围、刻度、悬停和内置排序器都属于这一支。
+
+`IChartProcessorLookup<TPoint>` 由图表提供，用来列出处理器或按类型查找处理器。实际处理数据的组件实现 `IProcessor<TPoint>`。原来的 `IDataProcessor<TPoint>` 查询接口仍可使用。
 
 ## 各层的职责
 

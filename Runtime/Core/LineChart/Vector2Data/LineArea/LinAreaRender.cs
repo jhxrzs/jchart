@@ -22,7 +22,7 @@ namespace JH
         ///  获取线渲染器
         /// </summary>
         private Vector2LineRender LineRender =>
-            _lineRender = this.FindOwningChart().ResolveOwnedComponent(_lineRender);
+            _lineRender = this.FindOwningChart().ResolveChildComponent(_lineRender);
 
         /// <summary>
         ///  在 uGUI 重建阶段提交折线的填充区域。

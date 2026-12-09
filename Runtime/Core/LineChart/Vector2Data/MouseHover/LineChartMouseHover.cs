@@ -105,8 +105,8 @@ namespace JH
 
             // 支持在运行时安装到采用任意原始记录类型的折线图上。
             var owner = this.FindOwningChart();
-            lineRender = owner.ResolveOwnedComponent(lineRender);
-            boundaryHandler = owner.ResolveOwnedComponent(boundaryHandler);
+            lineRender = owner.ResolveChildComponent(lineRender);
+            boundaryHandler = owner.ResolveChildComponent(boundaryHandler);
             var samples = GetHoverListeners(owner);
 
             // 图表重绘可能仍在等待，指针和可见曲线必须使用同一份投影。
@@ -255,8 +255,8 @@ namespace JH
             Priority = 1;
             _samples = null;
             var owner = this.FindOwningChart();
-            lineRender = owner.ResolveOwnedComponent(lineRender);
-            boundaryHandler = owner.ResolveOwnedComponent(boundaryHandler);
+            lineRender = owner.ResolveChildComponent(lineRender);
+            boundaryHandler = owner.ResolveChildComponent(boundaryHandler);
             base.OnValidate();
         }
 #endif
