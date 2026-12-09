@@ -19,14 +19,24 @@ $lock = Join-Path $project 'Packages/packages-lock.json'
 $savedManifest = [IO.File]::ReadAllBytes($manifest)
 $savedLock = if (Test-Path -LiteralPath $lock) { ,([IO.File]::ReadAllBytes($lock)) }
 $savedBuildPath = $env:JCHART_VALIDATION_BUILD
+$savedScenePath = $env:JCHART_VALIDATION_SCENE
 
 # 使用专用目录安装测试脚本，避免覆盖工程中已经存在的文件。
 $fixture = Join-Path $project 'Assets/JChartValidationHarness'
 if ((Test-Path -LiteralPath $fixture) -or (Test-Path -LiteralPath "$fixture.meta")) {
     throw "验证目录已存在，请使用新的独立工程或移除上轮留下的验证目录。$fixture"
 }
-$scene = Join-Path $project 'Assets/Samples/JH_Chart/1.0.0/LineChartSample/LineChartSample.unity'
-if (!(Test-Path -LiteralPath $scene)) {
+# 优先用当前包的导入目录，也支持只导入了上一个版本样例的历史基准工程。
+$samples = Join-Path $project 'Assets/Samples/JH_Chart'
+$version = (Get-Content -LiteralPath (Join-Path $repository 'package.json') -Raw | ConvertFrom-Json).version
+$scene = Join-Path $samples "$version/LineChartSample/LineChartSample.unity"
+if (!(Test-Path -LiteralPath $scene) -and (Test-Path -LiteralPath $samples)) {
+    $scene = Get-ChildItem -LiteralPath $samples -Directory |
+        Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName 'LineChartSample/LineChartSample.unity' } |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
+if (!$scene -or !(Test-Path -LiteralPath $scene)) {
     throw '请先在独立工程中导入 LineChartSample 和 TMP Essential Resources。'
 }
 
@@ -62,7 +72,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     Expand-Archive -LiteralPath $zip -DestinationPath $package
 
     # 仅在运行时刷新处注入等量计时代码。
-    $submitHook = '(?m)^ {12}base\.RefreshRenderers\(\);'
+    $submitHook = '(?m)^(?<indent> {12,16})base\.RefreshRenderers\(\);'
     $chartPaths = @(
         'Runtime/Core/Basic/Chart/CartesianChart.cs'
         'Runtime/Core/Basic/Chart/Vector2CartesianChart.cs'
@@ -77,10 +87,10 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
 
     # 如果图表有准备步骤，将数据准备也计入本轮 CPU 时间。
     $source = [IO.File]::ReadAllText($chart)
-    $prepareHook = '(?m)^ {12}PreparePlot\(\);'
+    $prepareHook = '(?m)^(?<indent> {12})PreparePlot\(\);'
     $startHook = if ([regex]::Matches($source, $prepareHook).Count -eq 1) { $prepareHook } else { $submitHook }
-    $begin = '            var started = System.Diagnostics.Stopwatch.GetTimestamp();'
-    $end = '            JChartTimingProbe.Complete(started);'
+    $begin = '${indent}var started = System.Diagnostics.Stopwatch.GetTimestamp();'
+    $end = '${indent}JChartTimingProbe.Complete(started);'
     $source = [regex]::Replace($source, $startHook, ($begin + [Environment]::NewLine + '$0'))
     $source = [regex]::Replace($source, $submitHook, ('$0' + [Environment]::NewLine + $end))
     [IO.File]::WriteAllText($chart, $source)
@@ -156,6 +166,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     # 按同一个 Windows Development Build 配置构建当前包。
     $buildLog = Join-Path $output 'build.log'
     $env:JCHART_VALIDATION_BUILD = Join-Path $output 'JChartValidation.exe'
+    $env:JCHART_VALIDATION_SCENE = [IO.Path]::GetRelativePath($project, $scene).Replace('\', '/')
     $unityArgs = @('-batchmode', '-nographics', '-quit', '-projectPath', ('"{0}"' -f $project),
         '-executeMethod', 'JChartValidationEditor.Build', '-logFile', ('"{0}"' -f $buildLog))
     $editor = Start-Process -FilePath $unity -ArgumentList $unityArgs -WindowStyle Hidden -Wait -PassThru
@@ -262,6 +273,7 @@ finally {
     elseif (Test-Path -LiteralPath $lock) { Remove-Item -LiteralPath $lock }
 
     $env:JCHART_VALIDATION_BUILD = $savedBuildPath
+    $env:JCHART_VALIDATION_SCENE = $savedScenePath
     foreach ($file in $installed) {
         Remove-Item -LiteralPath $file, "$file.meta" -ErrorAction SilentlyContinue
     }

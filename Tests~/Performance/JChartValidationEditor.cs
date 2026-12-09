@@ -10,7 +10,7 @@ using UnityEditor.SceneManagement;
 public static class JChartValidationEditor
 {
     /// <summary>Package Manager 导入示例后的场景路径。</summary>
-    private const string ScenePath = "Assets/Samples/JH_Chart/1.0.0/LineChartSample/LineChartSample.unity";
+    private static string ScenePath => Environment.GetEnvironmentVariable("JCHART_VALIDATION_SCENE");
 
     /// <summary>打开示例并检查场景的脚本引用。</summary>
     public static void Open()

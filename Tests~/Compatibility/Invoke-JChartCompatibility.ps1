@@ -1,0 +1,152 @@
+#Requires -Version 7.0
+
+param(
+    [Parameter(Mandatory)] [string] $UnityExe,
+    [Parameter(Mandatory)] [string] $ProjectPath,
+    [Parameter(Mandatory)] [string] $UnityVersion,
+    [string] $PackagePath = (Join-Path $PSScriptRoot '../..')
+)
+
+$ErrorActionPreference = 'Stop'
+$unity = (Resolve-Path -LiteralPath $UnityExe).Path
+$package = (Resolve-Path -LiteralPath $PackagePath).Path
+
+# 只在专用工程里导入样例和验证脚本。
+$project = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ProjectPath)
+$marker = Join-Path $project '.jchart-compatibility-project'
+if (!(Test-Path -LiteralPath $marker) -and (Test-Path -LiteralPath "$project/Assets") -and
+    (Get-ChildItem -LiteralPath "$project/Assets" -Force | Select-Object -First 1)) {
+    throw '请选择新的独立 Unity 工程路径。'
+}
+foreach ($folder in @('Assets/JChartCompatibility/Editor', 'Packages', 'ProjectSettings', 'JChartCompatibility')) {
+    [void](New-Item -ItemType Directory -Path "$project/$folder" -Force)
+}
+[IO.File]::WriteAllText($marker, 'JChart compatibility fixture')
+
+# 通过真实的项目清单解析 Git 版 UniTask 和当前版本的 JChart。
+$manifest = @{ dependencies = @{
+    'com.jh.jchart' = 'file:' + $package.Replace('\', '/')
+    'com.cysharp.unitask' = 'https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.10'
+} }
+$manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$project/Packages/manifest.json" -Encoding utf8NoBOM
+if (!(Test-Path -LiteralPath "$project/ProjectSettings/ProjectVersion.txt")) {
+    "m_EditorVersion: $UnityVersion" | Set-Content -LiteralPath "$project/ProjectSettings/ProjectVersion.txt" -Encoding utf8NoBOM
+}
+$run = Join-Path "$project/JChartCompatibility" ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' +
+    [Guid]::NewGuid().ToString('N').Substring(0, 6))
+[void](New-Item -ItemType Directory -Path $run)
+
+<#
+.SYNOPSIS
+用指定编辑器打开当前隔离工程，并等待编辑器报告结束。
+.PARAMETER Gate
+日志及构建状态采用的步骤标识。
+.PARAMETER EditorMethod
+需要运行的编辑器方法，空值仅触发项目初始化。
+#>
+function Invoke-CompatibilityEditor([string] $Gate, [string] $EditorMethod) {
+    # 引号保证工程路径中的空格正确传给 Unity。
+    $log = "$run/$Gate.log"
+    $arguments = @('-batchmode', '-quit', '-projectPath', ('"{0}"' -f $project), '-logFile', ('"{0}"' -f $log))
+    if ($Gate -eq 'build') { $arguments += '-force-d3d11' }
+    else { $arguments += '-nographics' }
+    if ($EditorMethod) { $arguments += @('-executeMethod', $EditorMethod) }
+    $editor = Start-Process -FilePath $unity -WindowStyle Hidden -ArgumentList $arguments -PassThru
+    if (!$editor.WaitForExit(300000)) {
+        Stop-Process -InputObject $editor
+        throw "Unity 编辑器步骤超时，日志 $log"
+    }
+    if ($editor.ExitCode -ne 0) {
+        Get-Content -LiteralPath $log -Tail 65
+        throw "Unity 编辑器步骤失败，日志 $log"
+    }
+}
+
+# 每个版本先生成自己的默认项目设置，避免用其他版本的 YAML 覆盖。
+$settingsPath = "$project/ProjectSettings/ProjectSettings.asset"
+if (!(Test-Path -LiteralPath $settingsPath)) { Invoke-CompatibilityEditor 'setup' '' }
+
+# 让新输入系统在各版本实际驱动样例的 EventSystem。
+$settings = [IO.File]::ReadAllText($settingsPath)
+$settings = $settings -replace '(?m)^  activeInputHandler: \d+', '  activeInputHandler: 1'
+$settings = $settings -replace '(?m)^  enableNativePlatformBackendsForNewInputSystem: \d+', '  enableNativePlatformBackendsForNewInputSystem: 1'
+$settings = $settings -replace '(?m)^  disableOldInputManagerSupport: \d+', '  disableOldInputManagerSupport: 1'
+[IO.File]::WriteAllText($settingsPath, $settings)
+
+# 原样导入包声明的四个样例，保持其场景、预制体和脚本 GUID。
+$destination = Join-Path $project 'Assets/JChartCompatibility'
+[void](New-Item -ItemType Directory -Path "$destination/Samples" -Force)
+$metadata = Get-Content -LiteralPath "$package/package.json" -Raw | ConvertFrom-Json
+foreach ($sample in $metadata.samples) {
+    Copy-Item -LiteralPath (Join-Path $package $sample.path) -Destination "$destination/Samples" -Recurse -Force
+}
+Copy-Item -LiteralPath "$PSScriptRoot/JChartCompatibilityValidation.cs" -Destination $destination -Force
+Copy-Item -LiteralPath "$PSScriptRoot/JChartCompatibilityBuild.cs" -Destination "$destination/Editor" -Force
+
+# 以当前编辑器的实际解析结果定位并解包 TMP 资源，避免交互式导入在批处理退出时仍未结束。
+Invoke-CompatibilityEditor 'packages' 'JChartCompatibilityBuild.LocateEssentials'
+$tmpPrefix = 'JCHART TMP ESSENTIALS '
+$tmpLine = Select-String -LiteralPath "$run/packages.log" -Pattern "^$tmpPrefix" | Select-Object -Last 1
+if (!$tmpLine) { throw "找不到 TMP Essential Resources，日志 $run/packages.log" }
+$archive = $tmpLine.Line.Substring($tmpPrefix.Length).Trim()
+$staging = Join-Path $run 'tmp-essentials'
+[void](New-Item -ItemType Directory -Path $staging)
+tar -xf $archive -C $staging
+if ($LASTEXITCODE -ne 0) { throw '无法解包 TMP Essential Resources。' }
+
+# 按 Unity 包记录的原始路径复制资源与元数据，只允许写入验证工程的 TMP 资源目录。
+$allowed = [IO.Path]::GetFullPath("$project/Assets/TextMesh Pro")
+foreach ($entry in Get-ChildItem -LiteralPath $staging -Directory) {
+    $pathname = Join-Path $entry.FullName 'pathname'
+    if (!(Test-Path -LiteralPath $pathname)) { continue }
+    $target = [IO.Path]::GetFullPath([IO.File]::ReadAllText($pathname).Trim(), $project)
+    if ($target -ne $allowed -and !$target.StartsWith($allowed + [IO.Path]::DirectorySeparatorChar,
+        [StringComparison]::OrdinalIgnoreCase)) { continue }
+
+    # 压缩包用空资源项表示文件夹，用 asset.meta 保存每个原始 GUID。
+    $asset = Join-Path $entry.FullName 'asset'
+    if (Test-Path -LiteralPath $asset -PathType Leaf) {
+        [void](New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($target)) -Force)
+        Copy-Item -LiteralPath $asset -Destination $target -Force
+    }
+    else {
+        [void](New-Item -ItemType Directory -Path $target -Force)
+    }
+    $meta = Join-Path $entry.FullName 'asset.meta'
+    if (Test-Path -LiteralPath $meta) { Copy-Item -LiteralPath $meta -Destination "$target.meta" -Force }
+}
+
+# 构建和运行实际 D3D11 Player，保留每个版本的原始诊断。
+$saved = $env:JCHART_COMPAT_PLAYER
+try {
+    $env:JCHART_COMPAT_PLAYER = "$run/JChartCompatibility.exe"
+    Invoke-CompatibilityEditor 'build' 'JChartCompatibilityBuild.Run'
+    $compilation = Select-String -LiteralPath @("$run/packages.log", "$run/build.log") -Pattern '\b(?:error|warning) CS[0-9]+\b','Shader error in','does not have a valid GUID'
+    $summary = Select-String -LiteralPath "$run/build.log" -Pattern '^JCHART BUILD PASS .* warnings=0$'
+    $buildWarnings = Select-String -LiteralPath "$run/build.log" -Pattern '^JCHART BUILD WARNING '
+    $compilation | ForEach-Object Line
+    $buildWarnings | ForEach-Object Line
+
+    # 等待四个真实样例依次运行并检查最终结果。
+    $arguments = @('-batchmode', '-force-d3d11', '-screen-fullscreen', '0', '-screen-width', '1440',
+        '-screen-height', '900', '-jchart-compatibility', '-logFile', ('"{0}"' -f "$run/player.log"))
+    $player = Start-Process -FilePath $env:JCHART_COMPAT_PLAYER -WindowStyle Hidden -ArgumentList $arguments -PassThru
+    if (!$player.WaitForExit(75000)) {
+        Stop-Process -InputObject $player
+        throw "Unity Player 步骤超时，日志 $run/player.log"
+    }
+    $results = Select-String -LiteralPath "$run/player.log" -Pattern '^JCHART ' | ForEach-Object Line
+    $results | Write-Output
+    if ($player.ExitCode -ne 0 -or !($results -match '^JCHART COMPATIBILITY DONE .*failed=False$') -or
+        ($results -match '^JCHART (DIAGNOSTIC|FAIL) ')) {
+        throw "真实场景验证失败，日志 $run/player.log"
+    }
+    if ($compilation -or !$summary) {
+        throw "编辑器构建包含编译诊断或构建警告，日志 $run/build.log"
+    }
+    Write-Output "JCHART COMPATIBILITY LOGS $run"
+}
+finally {
+    # 只恢复当前脚本借用的输出变量。
+    $env:JCHART_COMPAT_PLAYER = $saved
+}

@@ -83,7 +83,7 @@ classDiagram
 - 固定轴范围参与实际几何裁剪。柱形不会把完全超出范围的矩形夹到边界，折线在裁剪后用可见线段做命中。
 - `ChartHit.DataIndex` 对应提交画面时的源位置。输入会持续移动或覆盖时，为记录提供稳定 `RecordId`。
 - 动态添加、移除系列或轴后，同一帧重新收集所有可见贡献。图例通过系列身份控制显隐。
-- 定时提交、Canvas 对象以及系列配置均由 Unity 主线程管理。组合图的错峰调度在同一帧内读取一致且独立于 `timeScale` 的时间。[Unity 帧时钟](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Time-unscaledTimeAsDouble.html)
+- 定时提交、Canvas 对象以及系列配置均由 Unity 主线程管理。组合图的错峰调度在同一帧内读取一致且独立于 `timeScale` 的时间。Unity 2020.2 及更高版本使用双精度时钟，Unity 2019.4 使用该版本提供的单精度时钟。[Unity 2019.4 帧时钟](https://docs.unity3d.com/2019.4/Documentation/ScriptReference/Time-unscaledTime.html) · [Unity 2020.2 双精度时钟](https://docs.unity3d.com/2020.2/Documentation/ScriptReference/Time-unscaledTimeAsDouble.html)
 - 关系系列的 `Clear()` 清空节点输入。关系数据有独立生命周期，可以通过 `SetLinks(Array.Empty<TLink>())` 一起清理。
 
 ## 回归验证

@@ -20,7 +20,11 @@ namespace JH
         [SerializeField] private List<BarChartSeries> additionalSeries = new List<BarChartSeries>();
 
         /// <summary>对应整数类别位置的可选显示文本。</summary>
-        [SerializeField] private string[] categoryLabels = Array.Empty<string>();
+        /// <remarks>旧版 Unity 通过 SetCategoryLabels 配置，以避开播放器原生反序列化问题。</remarks>
+#if UNITY_2020_3_OR_NEWER
+        [SerializeField]
+#endif
+        private string[] categoryLabels = Array.Empty<string>();
 
         /// <summary>决定同类别数据的并列或堆叠方式。</summary>
         [SerializeField] private BarChartLayout layout;

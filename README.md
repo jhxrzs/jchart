@@ -1,6 +1,6 @@
 # JChart
 
-**JChart 是面向 Unity 6 的 uGUI 图表包。** 预制体入口适合实时监测和仪表面板，`PlotChart` 可以在一个绘图区组合不同类型的业务系列。包内提供折线、柱、饼、散点、雷达、热力、K 线、层级、流量与三维图形等可运行样例。[全部图种及支持行为](Documentation~/ChartCoverage.md)
+**JChart 是支持 Unity 2019.4 及更高版本的 uGUI 图表包。** 预制体入口适合实时监测和仪表面板，`PlotChart` 可以在一个绘图区组合不同类型的业务系列。包内提供折线、柱、饼、散点、雷达、热力、K 线、层级、流量与三维图形等可运行样例。[全部图种及支持行为](Documentation~/ChartCoverage.md)
 
 ![JChart 在 Unity 6 Windows Player 中显示滚动曲线、渐变区域和悬停读数](Documentation~/Images/line-chart-sample.png)
 
@@ -26,34 +26,33 @@
 
 | 项目 | 版本或要求 |
 | --- | --- |
-| Unity | 包声明从 `6000.0` 起。实际验证使用 Unity `6000.4.5f1` |
+| Unity | 最低支持 `2019.4`，运行时和四个随包示例使用 C# 7.3 兼容写法 |
 | UPM 包名 | `com.jh.jchart` |
 | Package Manager 显示名 | `JH_Chart` |
 | UniTask | `2.5.10` |
-| uGUI / TextMesh Pro | `com.unity.ugui 2.0.0`。TextMesh Pro 随该包提供 |
-| Input System | 包声明 `1.14.0`。复现工程直接指定 `1.19.0`，示例通过它驱动 uGUI 指针事件 |
-| 验证平台 | Windows Player，`1280×720` 与 `1024×768` |
+| uGUI / TextMesh Pro | 包声明 `com.unity.ugui 1.0.0` 与 `com.unity.textmeshpro 2.1.6`。Unity 2019.4 使用独立 TMP 包，Unity 6 由新版 uGUI 提供 TMP |
+| Input System | 包声明 `1.7.0`，由 Package Manager 根据编辑器及项目已有依赖解析。示例通过它驱动 uGUI 指针事件 |
+| 验证范围 | 独立工程中的 Windows x64 Mono/D3D11 Player。见 [跨版本复现](#跨版本复现) |
 
 包清单见 [package.json](package.json)。
 
 ### 将包加入 Unity 工程
 
-1. 准备一个 Unity 6 工程，并确认从 Unity 的启动环境可以找到 `git`。
+1. 准备一个 Unity 2019.4 或更新版本的工程，并确认从 Unity 的启动环境可以找到 `git`。
 2. 编辑项目的 `Packages/manifest.json`，将以下依赖合并至现有的 `dependencies` 对象。
 
    ```json
    {
      "dependencies": {
        "com.jh.jchart": "file:C:/Unity/Packages/jchart",
-       "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.10",
-       "com.unity.inputsystem": "1.19.0"
+       "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.10"
      }
    }
    ```
 
-   将 JChart 的 `file:` 路径替换成包含当前版本 `package.json` 的目录。通过 Git 安装时，可使用仓库 URL 加上已发布的提交 SHA 或标签。请在 Package Manager 中核对该版本提供的 Samples。
+   将 JChart 的 `file:` 路径替换成包含当前版本 `package.json` 的目录。通过 Git 安装时，可填写 `https://github.com/jhxrzs/jchart.git#master`。需要可复现的安装时，把 `master` 换成已发布的提交 SHA 或标签。
 
-   UniTask 的 Git URL 位于项目的 `manifest.json`。JChart 的 `package.json` 使用包版本声明依赖。已统一管理 Input System 的项目可以使用项目解析出的兼容版本。[Unity Git 依赖](https://docs.unity.com/en-us/engine/6000.0/manual/packages-list/upm-git) · [Cysharp UniTask](https://github.com/Cysharp/UniTask)
+   UniTask 的 Git URL 位于项目的 `manifest.json`。其余依赖由包清单解析。已有 Input System、uGUI 或 TMP 版本要求的工程，保留与当前编辑器兼容的项目版本即可。[Unity 2019.4 Git 依赖](https://docs.unity3d.com/2019.4/Documentation/Manual/upm-git.html) · [Cysharp UniTask](https://github.com/Cysharp/UniTask)
 
 3. 在 **Project Settings → Player → Other Settings** 中将 **Active Input Handling** 设为 **Input System Package (New)** 或 **Both**。Unity 提示重启时，完成重启。
 4. 选择 **Window → TextMeshPro → Import TMP Essential Resources**，导入默认字体与 TMP 设置。[TextMesh Pro 安装说明](https://docs.unity.cn/Packages/com.unity.ugui@2.0/manual/TextMeshPro/index.html)
@@ -64,7 +63,7 @@
 
 1. 打开 **Window → Package Manager**，在 **In Project** 中选择 **JH_Chart**。
 2. 打开 **Samples**，导入 **LineChartSample**。
-3. 打开 `Assets/Samples/JH_Chart/1.0.0/LineChartSample/LineChartSample.unity`，进入 Play Mode。
+3. 打开 `Assets/Samples/JH_Chart/<包版本>/LineChartSample/LineChartSample.unity`，进入 Play Mode。
 4. 移动鼠标查看交点和读数。示例控制器 `TestChart` 会持续写点。验证手动加点或清空行为时，可以先禁用该控制器。
 
 示例源文件位于 [Samples~/LineChartSample](Samples~/LineChartSample)。
@@ -81,6 +80,8 @@ chart.AddPoints(new[] { new Vector2(0, 12), new Vector2(1, -8) });
 chart.SetSeries(1, "电池", Color.yellow, new[] { new Vector2(0, 5), new Vector2(1, -3) });
 chart.Layout = BarChartLayout.Stacked;
 ```
+
+所有支持的版本均可用 `SetCategoryLabels` 配置类别标签，柱图样例使用这个入口。Inspector 中直接序列化类别标签的字段从 Unity 2020.3 开启。
 
 柱子从零基线起画，正负段在堆叠时分别累计。数值轴可固定范围。多个系列共享单图的网格预算，每个系列的有效容量可从 `MaxSize` 读取。
 
@@ -285,9 +286,24 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
   -Revision f320283 -Baseline 8f3a246 -AnimationBenchmark
 ```
 
-### 复现与回归
+### 跨版本复现
 
-按安装步骤在独立 Unity 工程导入 `LineChartSample` 和 TMP 资源，关闭该工程的 Unity Editor。在 Windows PowerShell 7 中用以下命令构建当前提交和基线。
+[兼容性验证脚本](Tests~/Compatibility/Invoke-JChartCompatibility.ps1) 在指定的独立工程中解析包依赖和对应版本的 TMP 资源，导入四个场景，构建并运行 Windows x64 Mono/D3D11 Player。覆盖首屏、折线清空重画和悬停、柱图布局切换、复合图网格以及画廊的全部图种。
+
+```powershell
+pwsh -File './Tests~/Compatibility/Invoke-JChartCompatibility.ps1' `
+  -UnityExe 'C:/Program Files/Unity/Hub/Editor/2019.4.41f2/Editor/Unity.exe' `
+  -UnityVersion '2019.4.41f2' `
+  -ProjectPath 'D:/Unity/JChart-2019-Compatibility'
+```
+
+已验证的编辑器包括 `2019.4.23f1c1`、`2019.4.41f2`、`2020.3.49f1`、`2021.3.15f1c1`、`2022.3.17f1c1`、`2022.3.62f3` 和 `6000.4.5f1`。
+
+验证脚本使用 Windows 上的 PowerShell 7、Git 和 `tar`。日志保存在独立工程的 `JChartCompatibility` 目录。使用其他编辑器时，同时替换可执行文件、版本号和工程路径。
+
+### 性能与完整回归
+
+性能工具使用 Unity 6。按安装步骤在独立 Unity 工程导入 `LineChartSample` 和 TMP 资源，关闭该工程的 Unity Editor。在 Windows PowerShell 7 中用以下命令构建当前提交和基线。
 
 ```powershell
 pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
