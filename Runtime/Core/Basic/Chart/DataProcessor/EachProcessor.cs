@@ -9,7 +9,7 @@ namespace JH
     ///  挂在图表上的数据处理组件。
     /// </summary>
     /// <typeparam name="TPoint">处理器所用的原始数据点类型。</typeparam>
-    public abstract class EachProcessor<TPoint> : BasicMono<TPoint>, IProcessor<TPoint>, IChartChildComponent
+    public abstract class EachProcessor<TPoint> : BasicMono<TPoint>, IProcessor<TPoint>, IChartComponent
         where TPoint : struct
     {
         /// <summary>

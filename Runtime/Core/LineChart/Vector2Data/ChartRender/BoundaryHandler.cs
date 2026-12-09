@@ -22,7 +22,7 @@ namespace JH
     /// <summary>
     ///  所属图表的绘图区和坐标映射组件。
     /// </summary>
-    public class BoundaryHandler : BasicMono<Vector2>, IChartChildComponent
+    public class BoundaryHandler : BasicMono<Vector2>, IChartComponent
     {
         #region 数据范围
 

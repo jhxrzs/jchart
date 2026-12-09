@@ -3,7 +3,7 @@
     /// <summary>
     /// 绘制图表局部内容的子组件。
     /// </summary>
-    public interface IChartRender : IChartChildComponent
+    public interface IChartRender : IChartComponent
     {
         /// <summary>
         ///  绘制顺序，数值越小越先收到绘制请求。

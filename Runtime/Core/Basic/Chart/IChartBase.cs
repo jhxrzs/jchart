@@ -11,7 +11,7 @@ namespace JH
     }
 
     /// <summary>提供子组件查找失效通知的图表。</summary>
-    internal interface IChartChildComponentChanges
+    internal interface IChartComponentChanges
     {
         /// <summary>图表清除子组件查找结果后触发。</summary>
         event Action ChildComponentsInvalidated;
@@ -78,7 +78,7 @@ namespace JH
         /// <param name="previousComponent">已绑定的组件，可以来自缓存或预制体。</param>
         /// <returns>该图表中的组件，未找到时返回 null。</returns>
         internal static TFind ResolveChildComponent<TFind>(this IChart chart, TFind previousComponent)
-            where TFind : Component, IChartChildComponent
+            where TFind : Component, IChartComponent
         {
             // 同一图表内保留原来的绑定，包括尚未激活的组件。
             if (chart == null) return null;

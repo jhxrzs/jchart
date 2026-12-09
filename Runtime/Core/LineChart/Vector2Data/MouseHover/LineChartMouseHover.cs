@@ -81,12 +81,12 @@ namespace JH
         private void BindSampleChart(IChart chart)
         {
             // 离开图表时取消订阅，避免图表继续持有这个悬停组件。
-            if (_sampleChart is IChartChildComponentChanges previousChart)
+            if (_sampleChart is IChartComponentChanges previousChart)
                 previousChart.ChildComponentsInvalidated -= InvalidateHoverListeners;
 
             // 保存新归属并订阅它的子组件变动。
             _sampleChart = chart;
-            if (chart is IChartChildComponentChanges currentChart)
+            if (chart is IChartComponentChanges currentChart)
                 currentChart.ChildComponentsInvalidated += InvalidateHoverListeners;
         }
 

@@ -3,7 +3,7 @@
     /// <summary>
     ///  显示一条刻度分割线和其标签的子组件。
     /// </summary>
-    public interface IDivisionLine : IChartChildComponent
+    public interface IDivisionLine : IChartComponent
     {
         /// <summary>
         ///  是否展示分割线

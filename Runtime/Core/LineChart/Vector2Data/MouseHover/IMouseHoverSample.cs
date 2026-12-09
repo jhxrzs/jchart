@@ -3,7 +3,7 @@
     /// <summary>
     ///  接收折线悬停取样结果的子组件。
     /// </summary>
-    public interface IMouseHoverSample : IChartChildComponent
+    public interface IMouseHoverSample : IChartComponent
     {
         /// <summary>
         ///  通知组件是否应显示悬停内容。

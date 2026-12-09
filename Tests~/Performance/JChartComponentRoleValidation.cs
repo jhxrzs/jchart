@@ -33,17 +33,17 @@ public sealed class JChartComponentRoleValidation : MonoBehaviour
 
         // 查找起点可以是图表本身，也可以是同一个 Unity 对象上的子组件。
         IChart chart = inner;
-        IChartChildComponent childComponent = sorter;
+        IChartComponent childComponent = sorter;
         Check(ReferenceEquals(chart.GetChart<Vector2>(), inner) &&
             ReferenceEquals(childComponent.GetChart<Vector2>(), inner) &&
-            !(chart is IChartChildComponent) && !(childComponent is IChart),
+            !(chart is IChartComponent) && !(childComponent is IChart),
             "图表和子组件分别使用各自的接口，并找到同一张所属图表");
 
         // 渲染、布局和悬停组件也属于子组件这一支。
-        Check(typeof(IChartChildComponent).IsAssignableFrom(typeof(Vector2LineRender)) &&
-            typeof(IChartChildComponent).IsAssignableFrom(typeof(BoundaryHandler)) &&
-            typeof(IChartChildComponent).IsAssignableFrom(typeof(EachVerticalDividingLine)) &&
-            typeof(IChartChildComponent).IsAssignableFrom(typeof(PointInfoText)),
+        Check(typeof(IChartComponent).IsAssignableFrom(typeof(Vector2LineRender)) &&
+            typeof(IChartComponent).IsAssignableFrom(typeof(BoundaryHandler)) &&
+            typeof(IChartComponent).IsAssignableFrom(typeof(EachVerticalDividingLine)) &&
+            typeof(IChartComponent).IsAssignableFrom(typeof(PointInfoText)),
             "绘制、坐标范围、刻度和悬停都属于图表子组件");
 
         // 两张图表分别提供自己的处理器列表和类型查询。

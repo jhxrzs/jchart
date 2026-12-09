@@ -149,7 +149,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
             # 只在支持运行时组件重绑的版本上安装归属回归。
             $scripts += @('JChartOwnershipValidation.cs', 'JChartOwnershipProbe.cs')
         }
-        if (($runtimeScripts -contains 'IChartChildComponent.cs') -and ($runtimeScripts -contains 'IChartProcessorLookup.cs')) {
+        if (($runtimeScripts -contains 'IChartComponent.cs') -and ($runtimeScripts -contains 'IChartProcessorLookup.cs')) {
             # 检查同时提供子组件和处理器查询接口的版本。
             $scripts += 'JChartComponentRoleValidation.cs'
         }

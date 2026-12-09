@@ -13,7 +13,7 @@ namespace JH
     ///  图表的基本实现类
     /// </summary>
     /// <typeparam name="TPoint">数据点类型</typeparam>
-    public abstract class BasicChart<TPoint> : BasicMono<TPoint>, IChart<TPoint>, IChartChildComponentChanges
+    public abstract class BasicChart<TPoint> : BasicMono<TPoint>, IChart<TPoint>, IChartComponentChanges
         where TPoint : struct
     {
         /// <summary>
@@ -34,7 +34,7 @@ namespace JH
         private event Action _childComponentsInvalidated;
 
         /// <summary>图表清除子组件查找结果后触发。</summary>
-        event Action IChartChildComponentChanges.ChildComponentsInvalidated
+        event Action IChartComponentChanges.ChildComponentsInvalidated
         {
             // 维护当前订阅子组件查找通知的回调。
             add => _childComponentsInvalidated += value;

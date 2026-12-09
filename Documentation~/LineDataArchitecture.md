@@ -33,7 +33,7 @@ classDiagram
     class IChartBase {
         <<interface>>
     }
-    class IChartChildComponent {
+    class IChartComponent {
         <<interface>>
     }
     class IChartRender {
@@ -75,9 +75,9 @@ classDiagram
     class Vector2LineRender
     class BoundaryHandler
     IChartBase <|-- IChart
-    IChartBase <|-- IChartChildComponent
-    IChartChildComponent <|-- IChartRender
-    IChartChildComponent <|.. BoundaryHandler
+    IChartBase <|-- IChartComponent
+    IChartComponent <|-- IChartRender
+    IChartComponent <|.. BoundaryHandler
     IChartRender <|.. Vector2LineRender
     IChart <|-- IChart~TPoint~
     IChartProcessorLookup~TPoint~ <|-- IChart~TPoint~
@@ -103,7 +103,7 @@ classDiagram
 
 `IChart` 表示一张图表，`IChart<TPoint>` 还提供指定点类型的数据操作。图表和子组件分别继承 `IChartBase`。
 
-`IChartChildComponent` 表示归属于一张图表的功能组件。它可以挂在图表所在的对象上，也可以挂在下级对象上。渲染、坐标范围、刻度、悬停和内置排序器都属于这一支。图表清除子组件查找结果后，悬停组件会在下次使用时重新查找接收者。
+`IChartComponent` 表示归属于一张图表的功能组件。它可以挂在图表所在的对象上，也可以挂在下级对象上。渲染、坐标范围、刻度、悬停和内置排序器都属于这一支。图表清除子组件查找结果后，悬停组件会在下次使用时重新查找接收者。
 
 `IChartProcessorLookup<TPoint>` 由图表提供，用来列出处理器或按类型查找处理器。处理器实现 `IProcessor<TPoint>`，通过 `Process()` 处理数据。
 
