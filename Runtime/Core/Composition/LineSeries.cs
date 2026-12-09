@@ -51,6 +51,9 @@ namespace JH
         /// <summary>下一轮图形可命中的线段。</summary>
         private List<VisibleSegment> _pending = new();
 
+        /// <summary>最近一次画面使用的二维轴范围，缺少有效轴时为空。</summary>
+        private ChartProjection? _displayedProjection;
+
         /// <summary>各轴的数据范围下界。</summary>
         private Vector2 _minimum;
 
@@ -206,6 +209,20 @@ namespace JH
             collector.Include(_axes.Vertical, vertical);
         }
 
+        /// <summary>核对折线画面依赖的两个已解析轴范围。</summary>
+        /// <param name="frame">本轮保持原尺寸和边距的绘图区。</param>
+        /// <returns>两个轴都保持原范围，或仍缺少投影时返回 true。</returns>
+        internal override bool CanReusePresentation(ChartFrame frame)
+        {
+            // 只比较自己的轴，共用绘图区内另一根独立轴可以自由更新。
+            if (!frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
+                return !_displayedProjection.HasValue;
+
+            // 轴端点反向或从缺失恢复时重新建立显示和命中数据。
+            return _displayedProjection.HasValue && projection.XRange.Equals(_displayedProjection.Value.XRange)
+                && projection.YRange.Equals(_displayedProjection.Value.YRange);
+        }
+
         /// <summary>按本轮坐标范围裁剪、绘制并记录可命中的折线。</summary>
         /// <param name="frame">本轮绘图区的投影参数。</param>
         protected override void Present(ChartFrame frame)
@@ -214,7 +231,8 @@ namespace JH
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
             _pending.Clear();
-            if ((_width > 0f || _fill.a != 0) && frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
+            bool hasProjection = frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection);
+            if (hasProjection && (_width > 0f || _fill.a != 0))
             {
                 // 无论采用何种绘制形式，图形只使用实际预算中的显示点。
                 var points = GetDisplayPoints(projection.XRange);
@@ -224,6 +242,7 @@ namespace JH
             // Canvas 和命中测试以相同的一次提交为准。
             graphic.CommitFrame();
             (_displayed, _pending) = (_pending, _displayed);
+            _displayedProjection = hasProjection ? projection : null;
         }
 
         /// <summary>返回可见线段附近的一条业务记录。</summary>

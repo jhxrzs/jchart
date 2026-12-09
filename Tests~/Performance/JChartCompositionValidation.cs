@@ -103,6 +103,24 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         Check(removed && chart.GetSeries("secondary") == null && axisY.Range == new Vector2(-2f, 8f),
             "运行时移除堆叠系列后回收图层并重新合并范围");
 
+        // 持续更新右轴数据时，左轴折线保留已提交的网格与命中数据。
+        var leftGraphic = chart.transform.Find("Air").GetComponent<ChartGeometryGraphic>();
+        int leftChanges = 0;
+        leftGraphic.RegisterDirtyVerticesCallback(() => leftChanges++);
+        right.SetPoints(new[] { Vector2.zero, new Vector2(4, 1600) });
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(leftChanges == 0 && axisR.Range == new Vector2(0, 1600) && Vertices(chart, "Air") == 8,
+            "独立纵轴的数据变化不重建静态折线网格");
+
+        // 共用横轴范围、系列样式和公开的显式刷新都需要重绘对应画面。
+        axisX.FixedRange = new Vector2(0, 4);
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(leftChanges > 0, "共用轴变化重新投影静态折线");
+        leftChanges = 0;
+        chart.Refresh();
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(leftChanges > 0, "显式刷新重新绘制可复用折线");
+
         // 在独立数值图中强制超过一块 uGUI 网格的顶点数量。
         Destroy(chart.gameObject);
         var largeChart = CreateChart(canvas.transform);

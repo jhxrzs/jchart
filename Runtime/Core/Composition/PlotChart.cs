@@ -50,6 +50,9 @@ namespace JH
         /// <summary>布局、轴或数据有更新等待完整提交。</summary>
         private bool _fullRefreshRequested = true;
 
+        /// <summary>是否需要重绘包括可复用系列在内的全部图层。</summary>
+        private bool _forceSeriesPresentation = true;
+
         /// <summary>最近一次完成整图提交时图层采用的区域大小。</summary>
         private Vector2 _submittedSize;
 
@@ -207,6 +210,7 @@ namespace JH
         {
             // 显式刷新允许调用方变更原有格式化委托读取的状态。
             foreach (var axis in _axes.Values) axis.RefreshFormatter();
+            _forceSeriesPresentation = true;
             RequestPlotRefresh();
         }
 
@@ -314,6 +318,7 @@ namespace JH
         {
             // 当前数据即使在禁用期间更新，也会在重新启用后绘制。
             if (Application.isPlaying) Scheduler.Enable();
+            _forceSeriesPresentation = true;
             RequestPlotRefresh();
         }
 
@@ -413,6 +418,7 @@ namespace JH
             {
                 // 某一图层失败时，下次刷新重新建立整图一致状态。
                 _fullRefreshRequested = true;
+                _forceSeriesPresentation = true;
                 throw;
             }
             finally
@@ -426,6 +432,10 @@ namespace JH
         /// <param name="size">当前绘图区图层的完整大小。</param>
         private void SubmitFull(Vector2 size)
         {
+            // 消耗本轮重绘请求，保留回调期间新产生的强制刷新。
+            bool force = _forceSeriesPresentation;
+            _forceSeriesPresentation = false;
+
             // 所有可见系列先准备数据并汇总轴范围。
             foreach (var axis in _axes.Values) axis.BeginRange();
             var collector = new ChartRangeCollector(_axes);
@@ -438,7 +448,9 @@ namespace JH
             // 每个图层使用相同绘图区尺寸，并按自己的轴绑定投影。
             float width = Mathf.Max(0f, size.x - plotPadding.Left - plotPadding.Right);
             float height = Mathf.Max(0f, size.y - plotPadding.Bottom - plotPadding.Top);
-            PlotRect = new Rect(plotPadding.Left, plotPadding.Bottom, width, height);
+            var plot = new Rect(plotPadding.Left, plotPadding.Bottom, width, height);
+            bool allowReuse = !force && size.Equals(_submittedSize) && plot.Equals(PlotRect);
+            PlotRect = plot;
             var frame = new ChartFrame(size, PlotRect, _axes);
 
             // 坐标轴与几何组件从同一次解析读取范围和边距。
@@ -450,7 +462,7 @@ namespace JH
 
             // 最后一根轴被移除时同时清空之前的轴标签和网格。
             _axisLayer?.Submit(_axes, PlotRect);
-            foreach (var series in _series) series.Submit(frame);
+            foreach (var series in _series) series.Submit(frame, allowReuse);
             _submittedSize = size;
         }
 

@@ -106,6 +106,9 @@ namespace JH
         /// <summary>下次准备时是否需要重新计算原始数据。</summary>
         private bool _dataDirty = true;
 
+        /// <summary>下次完整提交是否需要绘制新的系列画面。</summary>
+        private bool _presentationDirty = true;
+
         /// <summary>系列是否参与绘制和自动范围。</summary>
         private bool _visible = true;
 
@@ -181,6 +184,15 @@ namespace JH
         /// <param name="frame">当前绘图区的提交阶段参数。</param>
         protected abstract void Present(ChartFrame frame);
 
+        /// <summary>判断在数据和系列设置没变时能否复用当前画面。</summary>
+        /// <param name="frame">当前解析轴范围后的图表画面。</param>
+        /// <returns>该类型的全部绘制依赖保持相同时返回 true。</returns>
+        internal virtual bool CanReusePresentation(ChartFrame frame)
+        {
+            // 默认保留自定义系列与共享布局的完整提交行为。
+            return false;
+        }
+
         /// <summary>在系列当前可见画面中寻找命中。</summary>
         /// <param name="localPoint">相对于图层左下角的指针位置。</param>
         /// <param name="radius">使用的图层局部命中半径。</param>
@@ -204,7 +216,8 @@ namespace JH
         /// <summary>请求使用现有数据重新布局或绘制。</summary>
         protected void RequestRefresh()
         {
-            // 独立构建的数据可在系列注册后首次提交。
+            // 未注册时保留标记，挂载后按自己的数据和设置建立首帧。
+            _presentationDirty = true;
             if (Chart) Chart.RequestPlotRefresh();
         }
 
@@ -239,6 +252,7 @@ namespace JH
         {
             // 先清除引用和可见性，再销毁 Unity 图层。
             Chart = null;
+            _presentationDirty = true;
             Graphic = null;
             _layerLabels = null;
             if (!_layer) return;
@@ -278,10 +292,15 @@ namespace JH
 
         /// <summary>向本系列的图形组件提交新画面。</summary>
         /// <param name="frame">本轮绘图的尺寸和范围。</param>
-        internal void Submit(ChartFrame frame)
+        /// <param name="allowReuse">当前尺寸和布局允许复用上次画面。</param>
+        internal void Submit(ChartFrame frame, bool allowReuse = false)
         {
-            // 当前显示状态与参与轴范围的状态同步。
+            // 新挂载和可见性变更都需要同步图层。
             if (!Graphic) return;
+            if (allowReuse && !_presentationDirty && !RequestsAnimation && CanReusePresentation(frame)) return;
+
+            // 先消耗本轮标记，以便保留提交回调中新产生的变更。
+            _presentationDirty = false;
             _layer.SetActive(Visible);
             if (Visible) Present(frame);
         }
