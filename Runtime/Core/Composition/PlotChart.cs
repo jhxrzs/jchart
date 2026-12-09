@@ -80,7 +80,7 @@ namespace JH
             {
                 // 调度器会在下一次提交使用当前设置。
                 targetRenderFrameRate = Mathf.Max(1, value);
-                Refresh();
+                RequestPlotRefresh();
             }
         }
 
@@ -107,9 +107,9 @@ namespace JH
             if (_axes.ContainsKey(axis.Id)) throw new ArgumentException("坐标轴标识已经存在。", nameof(axis));
 
             // 轴独占属于当前绘图区，更新配置时安排统一提交。
-            axis.Attach(Refresh);
+            axis.Attach(RequestPlotRefresh);
             _axes.Add(axis.Id, axis);
-            Refresh();
+            RequestPlotRefresh();
         }
 
         /// <summary>移除一根轴，并让依赖该轴的系列更新显示。</summary>
@@ -121,7 +121,7 @@ namespace JH
             EnsureStructureWritable();
             if (id == null || !_axes.Remove(id, out var axis)) return false;
             axis.Detach();
-            Refresh();
+            RequestPlotRefresh();
             return true;
         }
 
@@ -161,7 +161,7 @@ namespace JH
             }
 
             // 只有已安装的系列参加刷新。
-            Refresh();
+            RequestPlotRefresh();
             return series;
         }
 
@@ -189,7 +189,7 @@ namespace JH
             }
 
             // 重新计算其他可见系列的范围。
-            Refresh();
+            RequestPlotRefresh();
             return true;
         }
 
@@ -202,8 +202,16 @@ namespace JH
             return id != null && _seriesById.TryGetValue(id, out var series) ? series : null;
         }
 
-        /// <summary>安排刷新当前图表中的轴和系列。</summary>
+        /// <summary>刷新绘图区、系列和依赖外部数据的刻度格式。</summary>
         public void Refresh()
+        {
+            // 显式刷新允许调用方变更原有格式化委托读取的状态。
+            foreach (var axis in _axes.Values) axis.RefreshFormatter();
+            RequestPlotRefresh();
+        }
+
+        /// <summary>合并数据、轴设置或布局产生的绘制请求。</summary>
+        internal void RequestPlotRefresh()
         {
             // 正在安装的图层随注册完成一起触发完整刷新。
             if (_destroying || _changingStructure) return;
@@ -222,7 +230,7 @@ namespace JH
             // 根据当前 Canvas 的图层矩形将指针还原到左下角坐标系。
             var rect = (RectTransform)transform;
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screenPoint, eventCamera, out var local))
-                return TryHit(local - rect.rect.min, radius, out hit);
+                return TryHit(local - rect.rect.min, radius, out hit, screenPoint, eventCamera);
 
             // 当前指针的射线未到达图表所在平面。
             hit = default;
@@ -236,9 +244,25 @@ namespace JH
         /// <returns>找到可见记录时返回 true。</returns>
         public bool TryHit(Vector2 localPoint, float radius, out ChartHit hit)
         {
-            // 跳过绘图区以外和无效的拾取请求。
+            // 局部查询直接使用几何；屏幕查询还需要遵循 uGUI 遮罩。
+            return TryHit(localPoint, radius, out hit, null, null);
+        }
+
+        /// <summary>查询已经提交的系列，并按需要核查屏幕遮罩。</summary>
+        /// <param name="localPoint">相对于图层左下角的指针。</param>
+        /// <param name="radius">允许的本地命中距离。</param>
+        /// <param name="hit">找到的可见记录。</param>
+        /// <param name="screenPoint">屏幕拾取位置，空值表示局部查询。</param>
+        /// <param name="eventCamera">对当前 Canvas 负责的事件相机。</param>
+        /// <returns>有图形满足查询时返回 true。</returns>
+        private bool TryHit(Vector2 localPoint, float radius, out ChartHit hit, Vector2? screenPoint, Camera eventCamera)
+        {
+            // 图形能到达四条边的实际端点，右边和上边也参与命中。
             hit = default;
-            if (!PlotRect.Contains(localPoint) || radius < 0f || !float.IsFinite(radius)) return false;
+            if (PlotRect.width <= 0f || PlotRect.height <= 0f || radius < 0f || !float.IsFinite(radius) ||
+                !float.IsFinite(localPoint.x) || !float.IsFinite(localPoint.y) ||
+                localPoint.x < PlotRect.xMin || localPoint.x > PlotRect.xMax ||
+                localPoint.y < PlotRect.yMin || localPoint.y > PlotRect.yMax) return false;
 
             // 从最前面的图层开始查找，重叠且等距时保留上层记录。
             bool found = false;
@@ -248,6 +272,10 @@ namespace JH
                 float limit = found ? hit.Distance : radius;
                 if (!_series[index].QueryHit(localPoint, limit, out var current)) continue;
                 if (found && current.Distance >= hit.Distance) continue;
+
+                // 只有已经命中的几何需要逐级调用 Canvas 射线过滤器。
+                if (screenPoint.HasValue && !_series[index].PassesScreenFilters(screenPoint.Value, eventCamera))
+                    continue;
                 hit = current;
                 found = true;
             }
@@ -286,7 +314,7 @@ namespace JH
         {
             // 当前数据即使在禁用期间更新，也会在重新启用后绘制。
             if (Application.isPlaying) Scheduler.Enable();
-            Refresh();
+            RequestPlotRefresh();
         }
 
         /// <summary>按图表自有刷新频率更新正在播放的可见动画。</summary>
@@ -329,7 +357,7 @@ namespace JH
         private void OnRectTransformDimensionsChange()
         {
             // 禁用期间等待下一次启用后提交新布局。
-            if (isActiveAndEnabled) Refresh();
+            if (isActiveAndEnabled) RequestPlotRefresh();
         }
 
         /// <summary>检查本轮是否可以修改图表组件的集合。</summary>

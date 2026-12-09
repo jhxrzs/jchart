@@ -209,6 +209,13 @@ namespace JH
             return value.ToString("0.##", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>使依赖外部状态的自定义刻度缓存失效。</summary>
+        internal void RefreshFormatter()
+        {
+            // 默认数字和类目由当前轴范围与配置决定，无需重新格式化。
+            if (_formatter != null) LabelVersion++;
+        }
+
         /// <summary>将轴绑定到绘图区管理的刷新操作。</summary>
         /// <param name="changed">刷新操作。</param>
         internal void Attach(Action changed)

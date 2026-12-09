@@ -7,6 +7,7 @@ namespace JH
     /// <summary>
     ///  将图种提供的二维几何分批提交给 Unity Canvas。
     /// </summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class ChartGeometryGraphic : MaskableGraphic
     {
         /// <summary>运行时用于重复提交当前批次的网格。</summary>
@@ -191,6 +192,7 @@ namespace JH
             child.SetActive(false);
             var rect = (RectTransform)child.transform;
             rect.SetParent(transform, false);
+            rect.SetSiblingIndex(batch - 1);
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
             rect.pivot = Vector2.zero;

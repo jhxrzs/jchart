@@ -64,7 +64,7 @@ public sealed partial class ChartGallerySample
             _spatial.View = new ChartView3D(view.Yaw - delta.x * 0.31f,
                 Mathf.Clamp(view.Pitch + delta.y * 0.25f, -85f, 85f), view.Perspective);
         }
-        if (_lastSeries != null) ResetDetails();
+        if (_lastHit.HasValue) ResetDetails();
         return true;
     }
 

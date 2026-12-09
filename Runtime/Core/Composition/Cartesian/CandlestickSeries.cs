@@ -201,7 +201,7 @@ namespace JH
             {
                 // 每个周期使用与相邻周期相匹配的实体宽度。
                 for (int index = 0; index < _prepared.Count; index++)
-                    DrawCandle(geometry, projection, _prepared[index], (float)(GetSlotWidth(index) * _widthRatio * 0.5d));
+                    DrawCandle(geometry, projection, _prepared[index], GetSlotWidth(index) * _widthRatio * 0.5d);
             }
 
             // 保留实际绘制的实体和源记录。
@@ -214,26 +214,37 @@ namespace JH
         /// <param name="projection">当前选中的轴投影。</param>
         /// <param name="sample">要显示的业务记录。</param>
         /// <param name="halfWidth">实体的数值半宽。</param>
-        private void DrawCandle(ChartGeometry geometry, ChartProjection projection, Sample sample, float halfWidth)
+        private void DrawCandle(ChartGeometry geometry, ChartProjection projection, Sample sample, double halfWidth)
         {
             // 颜色由当前周期的开收关系决定。
             var value = sample.Value;
             Color32 color = value.Close > value.Open ? _rise : value.Close < value.Open ? _fall : _flat;
             bool wick = projection.TryProjectSegment(new Vector2(value.X, value.Low),
-                new Vector2(value.X, value.High), out var bottom, out var top);
+                new Vector2(value.X, value.High), out var bottom, out var top) &&
+                (top - bottom).sqrMagnitude >= 0.000001f;
             if (wick) geometry.AddLine(bottom, top, 1.5f, color);
 
-            // 受视窗剪裁的实体可以是面，也可以是开收相同的线段。
-            var start = new Vector2(SafeAxis((double)value.X - halfWidth), value.Open);
-            var end = new Vector2(SafeAxis((double)value.X + halfWidth), value.Close);
-            bool hasBody = projection.TryProjectRect(start, end, out var body);
-            if (hasBody) geometry.AddRect(body, color);
-            if (value.Open == value.Close && projection.TryProjectSegment(start, end, out var left, out var right))
+            // 实体 X 边界在投影前保留双精度，避免窄蜡烛在时间戳上缩成一个值。
+            Rect body = default;
+            bool hasBody = false;
+            if (projection.TryProjectHorizontalInterval(value.X - halfWidth, value.X + halfWidth, out var x) &&
+                projection.TryProjectVerticalInterval(value.Open, value.Close, out var y))
             {
-                // 对十字星保留实际可见的横向实体。
-                geometry.AddLine(left, right, 2f, color);
-                body = Rect.MinMaxRect(Mathf.Min(left.x, right.x), left.y - 1f, Mathf.Max(left.x, right.x), left.y + 1f);
-                hasBody = true;
+                // 以实际显示的面积或横向实体确定可命中范围。
+                if (y.x < y.y)
+                {
+                    // 普通蜡烛的可见实体由两轴裁剪交集组成。
+                    body = Rect.MinMaxRect(x.x, y.x, x.y, y.y);
+                    geometry.AddRect(body, color);
+                    hasBody = true;
+                }
+                else if (value.Open == value.Close && x.y - x.x >= 0.001f)
+                {
+                    // 十字星保留实际提交的横向描边。
+                    geometry.AddLine(new Vector2(x.x, y.x), new Vector2(x.y, y.x), 2f, color);
+                    body = Rect.MinMaxRect(x.x, y.x - 1f, x.y, y.x + 1f);
+                    hasBody = true;
+                }
             }
 
             // 即使实体被截去，仍可命中可见的上下影线。
@@ -279,8 +290,15 @@ namespace JH
             double next = index == _prepared.Count - 1 ? 0d : (double)_prepared[index + 1].Value.X - _prepared[index].Value.X;
             if (previous > 0d && next > 0d) return Math.Min(previous, next);
 
-            // 单点或重复周期仍保留一格可绘制宽度。
-            return previous > 0d ? previous : next > 0d ? next : 1d;
+            // 已知相邻周期时沿用其间距。
+            if (previous > 0d || next > 0d) return previous > 0d ? previous : next;
+
+            // 孤立值至少给两侧各留一个可表示的 float 间隔。
+            float magnitude = Mathf.Abs(_prepared[index].Value.X);
+            int bits = BitConverter.SingleToInt32Bits(magnitude);
+            int neighbor = bits == 0x7f7fffff ? bits - 1 : bits + 1;
+            double spacing = Math.Abs((double)BitConverter.Int32BitsToSingle(neighbor) - magnitude);
+            return Math.Max(1d, spacing * 2d);
         }
 
         /// <summary>计算位置到实际矩形的最短距离。</summary>

@@ -218,7 +218,9 @@ namespace JH
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
             _pending.Clear();
-            if (frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
+            // 折叠绘图区时也提交空网格，避免残留无法拾取的标记。
+            if (frame.PlotRect.width > 0f && frame.PlotRect.height > 0f &&
+                frame.TryGetProjection(_axes.Horizontal, _axes.Vertical, out var projection))
             {
                 // 已经投影到视窗外的点不挤压在最外侧轴线上。
                 foreach (var point in _samples)

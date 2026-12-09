@@ -1,4 +1,4 @@
-﻿#if ODIN_INSPECTOR
+#if ODIN_INSPECTOR
 using Sirenix.OdinInspector;
 #endif
 using System;
@@ -475,6 +475,17 @@ namespace JH
             {
                 // 用同一份尺寸和范围完成两步换算。
                 return GetOsPositionByUV(GetUVByOriginPoint(point));
+            }
+
+            /// <summary>直接投影可处于两个 float 轴值之间的横坐标。</summary>
+            /// <param name="value">已经位于可见范围内的双精度横坐标。</param>
+            /// <returns>图层中的局部横坐标。</returns>
+            internal float ProjectPlotX(double value)
+            {
+                // 时间戳等量级上，先归一化再转回实际 UI 精度。
+                double fraction = _xRange.x == _xRange.y
+                    ? 0.5d : (value - _xRange.x) / ((double)_xRange.y - _xRange.x);
+                return _offset.x + (float)fraction * _plotSize.x;
             }
 
             /// <summary>

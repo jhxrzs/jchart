@@ -44,14 +44,14 @@
    ```json
    {
      "dependencies": {
-       "com.jh.jchart": "https://github.com/jhxrzs/jchart.git#master",
+       "com.jh.jchart": "file:C:/Unity/Packages/jchart",
        "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.10",
        "com.unity.inputsystem": "1.19.0"
      }
    }
    ```
 
-   要锁定 JChart 版本，可将 `#master` 替换为完整提交 SHA。本地开发时可将 JChart 对应值改成 `file:C:/Unity/Packages/jchart`，并指向包含 `package.json` 的目录。
+   将 JChart 的 `file:` 路径替换成包含当前版本 `package.json` 的目录。通过 Git 安装时，可使用仓库 URL 加上已发布的提交 SHA 或标签。请在 Package Manager 中核对该版本提供的 Samples。
 
    UniTask 的 Git URL 位于项目的 `manifest.json`。JChart 的 `package.json` 使用包版本声明依赖。已统一管理 Input System 的项目可以使用项目解析出的兼容版本。[Unity Git 依赖](https://docs.unity.com/en-us/engine/6000.0/manual/packages-list/upm-git) · [Cysharp UniTask](https://github.com/Cysharp/UniTask)
 

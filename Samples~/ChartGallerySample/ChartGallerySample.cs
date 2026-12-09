@@ -47,14 +47,8 @@ public sealed partial class ChartGallerySample : MonoBehaviour
     /// <summary>当前页面在列表中的位置。</summary>
     private int _current = -1;
 
-    /// <summary>上一次实际命中的系列。</summary>
-    private string _lastSeries;
-
-    /// <summary>上一次命中的源记录位置。</summary>
-    private int _lastIndex = -1;
-
-    /// <summary>上次拾取的原始输入集合。</summary>
-    private ChartHitSource _lastSource;
+    /// <summary>上一次填入详情行的命中记录。</summary>
+    private ChartHit? _lastHit;
 
     /// <summary>当前已显示页面的固定身份。</summary>
     public string ActivePage => _current < 0 ? null : _pages[_current].Id;
@@ -153,11 +147,11 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         if (HandleSpatialInput(Mouse.current)) return;
         if (_plot.TryHitScreen(Mouse.current.position.ReadValue(), null, 11f, out var hit))
         {
-            // 当前展示点不变时复用字符串和已有文字网格。
-            if (hit.SeriesId == _lastSeries && hit.DataIndex == _lastIndex && hit.Source == _lastSource) return;
-            _lastSeries = hit.SeriesId;
-            _lastIndex = hit.DataIndex;
-            _lastSource = hit.Source;
+            // 同一原始记录也可能命中不同维度或拥有更新后的显示值。
+            if (_lastHit is { } previous && hit.SeriesId == previous.SeriesId && hit.Label == previous.Label &&
+                hit.RecordId == previous.RecordId && hit.DepthValue.Equals(previous.DepthValue) &&
+                hit.Value.Equals(previous.Value)) return;
+            _lastHit = hit;
             string source = hit.Label ?? _plot.GetSeries(hit.SeriesId)?.Name ?? hit.SeriesId;
             string record = hit.RecordId.HasValue ? $"   ·   record {hit.RecordId}" : string.Empty;
             string depth = hit.DepthValue.HasValue ? $" / {hit.DepthValue.Value:0.##}" : string.Empty;
@@ -166,15 +160,14 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         }
 
         // 指针离开可视图形时恢复当前页的操作说明。
-        if (_lastSeries != null) ResetDetails();
+        if (_lastHit.HasValue) ResetDetails();
     }
 
     /// <summary>清理上一次选择点的详情。</summary>
     private void ResetDetails()
     {
         // 等待下一次实际命中。
-        _lastSeries = null;
-        _lastIndex = -1;
+        _lastHit = null;
         _details.text = "Hover over the plot to inspect its source record.";
     }
 

@@ -205,7 +205,7 @@ namespace JH
         protected void RequestRefresh()
         {
             // 独立构建的数据可在系列注册后首次提交。
-            if (Chart) Chart.Refresh();
+            if (Chart) Chart.RequestPlotRefresh();
         }
 
         /// <summary>在指定绘图区创建该系列的图层。</summary>
@@ -284,6 +284,16 @@ namespace JH
             if (!Graphic) return;
             _layer.SetActive(Visible);
             if (Visible) Present(frame);
+        }
+
+        /// <summary>判断屏幕坐标是否通过该系列的 uGUI 遮罩和射线过滤。</summary>
+        /// <param name="point">当前鼠标在屏幕上的位置。</param>
+        /// <param name="camera">Canvas 的事件相机。</param>
+        /// <returns>图层可见且允许此位置进入时返回 true。</returns>
+        internal bool PassesScreenFilters(Vector2 point, Camera camera)
+        {
+            // 使用 Graphic 的实际祖先链，支持矩形遮罩和 CanvasGroup。
+            return Graphic && Graphic.Raycast(point, camera);
         }
 
         /// <summary>向已提交的可见系列查询指针位置。</summary>

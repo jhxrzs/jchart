@@ -146,6 +146,43 @@ namespace JH
             return rect.width > 0f && rect.height > 0f;
         }
 
+        /// <summary>投影两个精度高于业务轴坐标的 X 轴端点。</summary>
+        /// <param name="left">待显示柱形的较小端点。</param>
+        /// <param name="right">待显示柱形的较大端点。</param>
+        /// <param name="span">排序后的屏幕局部横向边界。</param>
+        /// <returns>柱槽有实际宽度时返回 true。</returns>
+        internal bool TryProjectHorizontalInterval(double left, double right, out Vector2 span)
+        {
+            // 在转回 float 之前完成范围裁剪和比例换算。
+            var axis = XRange;
+            left = System.Math.Max(left, Mathf.Min(axis.x, axis.y));
+            right = System.Math.Min(right, Mathf.Max(axis.x, axis.y));
+            span = default;
+            if (left >= right) return false;
+
+            // 排序屏幕端点，支持反向轴和极窄柱槽。
+            float a = Value.ProjectPlotX(left);
+            float b = Value.ProjectPlotX(right);
+            span = new Vector2(Mathf.Min(a, b), Mathf.Max(a, b));
+            return span.x < span.y;
+        }
+
+        /// <summary>将一个垂直区间裁切并投影到实际绘图区。</summary>
+        /// <param name="first">柱形起始轴值。</param>
+        /// <param name="second">柱形结束轴值。</param>
+        /// <param name="span">排序后的屏幕局部纵向边界。</param>
+        /// <returns>区间与当前视窗相交时返回 true。</returns>
+        internal bool TryProjectVerticalInterval(float first, float second, out Vector2 span)
+        {
+            // 单值交集仍能用于绘制持平蜡烛，因此允许两个端点相等。
+            span = default;
+            if (!ClipInterval(first, second, YRange, out var y)) return false;
+            float a = Project(new Vector2(XRange.x, y.x)).y;
+            float b = Project(new Vector2(XRange.x, y.y)).y;
+            span = new Vector2(Mathf.Min(a, b), Mathf.Max(a, b));
+            return true;
+        }
+
         /// <summary>取一个待绘制区间在轴范围中的可见部分。</summary>
         /// <param name="first">待绘制的第一个端点。</param>
         /// <param name="second">待绘制的第二个端点。</param>
@@ -225,9 +262,9 @@ namespace JH
         /// <returns>可在本轴显示时返回 true。</returns>
         private static bool ContainsValue(float value, Vector2 range)
         {
-            // 退化轴沿用中心显示语义。
-            return float.IsFinite(value) && (range.x == range.y ||
-                value >= Mathf.Min(range.x, range.y) && value <= Mathf.Max(range.x, range.y));
+            // 单值范围仅显示该值，合法数据仍由投影放到中间。
+            return float.IsFinite(value) &&
+                value >= Mathf.Min(range.x, range.y) && value <= Mathf.Max(range.x, range.y);
         }
 
         /// <summary>求当前轴覆盖的线段比例区间。</summary>
@@ -239,9 +276,8 @@ namespace JH
         /// <returns>两轴限制仍有交集时返回 true。</returns>
         private static bool ClipAxis(float a, float b, Vector2 range, ref double from, ref double to)
         {
-            // 退化轴和与边缘平行的线段使用独立的可见性判断。
+            // 与边缘平行的线段必须本来就在该轴的可见范围内。
             if (!float.IsFinite(a) || !float.IsFinite(b)) return false;
-            if (range.x == range.y) return true;
             if (a == b) return ContainsValue(a, range);
 
             // 两个边缘分别提供一个比例，以交集限制可见区间。
