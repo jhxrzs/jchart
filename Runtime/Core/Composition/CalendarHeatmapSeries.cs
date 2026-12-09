@@ -78,9 +78,6 @@ namespace JH
         /// <summary>当前日历的实际颜色范围。</summary>
         private Vector2 _range;
 
-        /// <summary>重复使用的月份和工作日标签。</summary>
-        private ChartLabels _labels;
-
         /// <summary>创建用于观察日常变化的连续日历。</summary>
         /// <param name="id">当前绘图区内的系列身份。</param>
         /// <param name="name">图例名称。</param>
@@ -138,13 +135,12 @@ namespace JH
             // 绘图与文字共用同一个大小和左下角原点。
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
-            _labels ??= new ChartLabels(graphic.transform);
-            _labels.Begin();
+            LayerLabels.Begin();
             _pending.Clear();
             DrawCalendar(geometry, frame.PlotRect);
 
             // 发布已经绘制的日期区域，空白日不进入拾取。
-            _labels.Commit();
+            LayerLabels.Commit();
             graphic.CommitFrame();
             (_visible, _pending) = (_pending, _visible);
         }
@@ -167,7 +163,7 @@ namespace JH
             {
                 // 工作日标签与对应行的中心对齐。
                 if (row % 2 == 0)
-                    _labels.Add(Weekdays[row], new Vector2(origin.x - 23f, origin.y - (row + 0.5f) * cell),
+                    LayerLabels.Add(Weekdays[row], new Vector2(origin.x - 23f, origin.y - (row + 0.5f) * cell),
                         12f, Labels, 48f);
             }
 
@@ -201,7 +197,7 @@ namespace JH
                 // 首个月只剩几天时把标签位置留给同周出现的新月。
                 int leftInMonth = DateTime.DaysInMonth(date.Year, date.Month) - date.Day + 1;
                 if (date.Day == 1 || day == 0 && (leftInMonth >= _days || leftInMonth + offset >= 7))
-                    _labels.Add(date.ToString("MMM", CultureInfo.InvariantCulture),
+                    LayerLabels.Add(date.ToString("MMM", CultureInfo.InvariantCulture),
                         new Vector2(rect.center.x, origin.y + 14f), 12f, Labels, 48f);
             }
         }

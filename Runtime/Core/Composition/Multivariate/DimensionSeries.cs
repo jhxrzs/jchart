@@ -104,9 +104,6 @@ namespace JH
         /// <summary>正在构建的顶点与原始值。</summary>
         private List<MetricPoint> _pendingPoints = new();
 
-        /// <summary>按图层重用的维度标签。</summary>
-        private ChartLabels _labels;
-
         /// <summary>普通记录使用的颜色。</summary>
         private Color _lineColor = new Color32(101, 210, 204, 240);
 
@@ -220,8 +217,7 @@ namespace JH
             // 当前布局内的所有记录共用相同的图层及文字池。
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
-            _labels ??= new ChartLabels(graphic.transform);
-            _labels.Begin();
+            LayerLabels.Begin();
             _pending.Clear();
             _pendingPoints.Clear();
             var plot = frame.PlotRect;
@@ -229,12 +225,12 @@ namespace JH
             if (plot.width > 0f && plot.height > 0f)
             {
                 // 各图种独立提供参考轴的摆放规则。
-                DrawAxes(geometry, _labels, plot);
+                DrawAxes(geometry, LayerLabels, plot);
                 foreach (var record in _records) DrawRecord(geometry, plot, record, fill);
             }
 
             // 标签、图形及用于交互的数据使用同一个布局提交。
-            _labels.Commit();
+            LayerLabels.Commit();
             graphic.CommitFrame();
             _visibleFill = fill;
             (_visible, _pending) = (_pending, _visible);

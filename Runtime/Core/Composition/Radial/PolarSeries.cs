@@ -61,9 +61,6 @@ namespace JH
         /// <summary>本轮正在构建的呈现位置。</summary>
         private List<Marker> _pending = new();
 
-        /// <summary>可重复使用的极坐标标签。</summary>
-        private ChartLabels _labels;
-
         /// <summary>原始有效记录的最大径向值。</summary>
         private float _maximum;
 
@@ -160,8 +157,7 @@ namespace JH
             // 极坐标布局根据共享绘图区直接计算中心和半径。
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
-            _labels ??= new ChartLabels(graphic.transform);
-            _labels.Begin();
+            LayerLabels.Begin();
             _pending.Clear();
             var center = frame.PlotRect.center;
             float radius = Mathf.Min(frame.PlotRect.width, frame.PlotRect.height) * 0.37f;
@@ -176,7 +172,7 @@ namespace JH
             }
 
             // 标签、图形和拾取段同时更新。
-            _labels.Commit();
+            LayerLabels.Commit();
             graphic.CommitFrame();
             (_shown, _pending) = (_pending, _shown);
         }
@@ -194,7 +190,7 @@ namespace JH
                 // 每圈的真实数值与几何半径一一对应。
                 float outer = radius * ring / 3f;
                 geometry.AddSector(center, Mathf.Max(0f, outer - 1f), outer, 0f, 360f, GridColor);
-                _labels.Add($"{maximum / 3f * ring:0.#}", center + Vector2.right * outer + Vector2.up * 10f,
+                LayerLabels.Add($"{maximum / 3f * ring:0.#}", center + Vector2.right * outer + Vector2.up * 10f,
                     11f, GridColor, 52f);
             }
 
@@ -205,7 +201,7 @@ namespace JH
                 int angle = direction * 45;
                 var vector = RadialMath.Direction(90f - angle);
                 geometry.AddLine(center, center + vector * radius, 1f, GridColor);
-                _labels.Add($"{angle}°", center + vector * (radius + 21f), 12f, GridColor, 54f);
+                LayerLabels.Add($"{angle}°", center + vector * (radius + 21f), 12f, GridColor, 54f);
             }
         }
 

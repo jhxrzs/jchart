@@ -97,6 +97,12 @@ namespace JH
         /// <summary>用于保存运行时绘图组件的图层对象。</summary>
         private GameObject _layer;
 
+        /// <summary>当前图层持有的可选标签池。</summary>
+        private ChartLabels _layerLabels;
+
+        /// <summary>使用每次挂载专属的标签图层。</summary>
+        private protected ChartLabels LayerLabels => _layerLabels ??= new ChartLabels(Graphic.transform);
+
         /// <summary>下次准备时是否需要重新计算原始数据。</summary>
         private bool _dataDirty = true;
 
@@ -234,6 +240,7 @@ namespace JH
             // 先清除引用和可见性，再销毁 Unity 图层。
             Chart = null;
             Graphic = null;
+            _layerLabels = null;
             if (!_layer) return;
             _layer.SetActive(false);
             PlotChart.ReleaseLayer(_layer);

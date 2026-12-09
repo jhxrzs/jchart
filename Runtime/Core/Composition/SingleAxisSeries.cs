@@ -21,9 +21,6 @@ namespace JH
         /// <summary>可选的固定数值范围。</summary>
         private Vector2? _fixedRange;
 
-        /// <summary>图种所创建的文字池。</summary>
-        private ChartLabels _labels;
-
         /// <summary>实际显示的事件位置及来源。</summary>
         private List<Marker> _visible = new();
 
@@ -65,8 +62,7 @@ namespace JH
             // 轴线、数值刻度和事件来源使用同一个布局快照。
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
-            _labels ??= new ChartLabels(graphic.transform);
-            _labels.Begin();
+            LayerLabels.Begin();
             _pending.Clear();
             var plot = frame.PlotRect;
             if (plot.width > 0f && plot.height > 0f)
@@ -80,7 +76,7 @@ namespace JH
             }
 
             // 更新所有可见标签和实际事件位置。
-            _labels.Commit();
+            LayerLabels.Commit();
             graphic.CommitFrame();
             (_visible, _pending) = (_pending, _visible);
         }
@@ -103,7 +99,7 @@ namespace JH
                 var position = start + span * step;
                 geometry.AddLine(position, position + outward * 6f, 1f, AxisColor);
                 double tick = range.x + ((double)range.y - range.x) * step;
-                _labels.Add(tick.ToString("0.##", CultureInfo.InvariantCulture), position + outward * 22f, 13f, TextColor, 64f);
+                LayerLabels.Add(tick.ToString("0.##", CultureInfo.InvariantCulture), position + outward * 22f, 13f, TextColor, 64f);
             }
 
             // 每个事件根据原始值定位并保有自己的源记录身份。
@@ -119,7 +115,7 @@ namespace JH
                 _pending.Add(new Marker(point, position));
 
                 // 仅在没有竞争过多标签时显示业务名称。
-                if (Values.Count <= 8) _labels.Add(point.Data.Label, position - outward * 22f, 12f, TextColor, 84f);
+                if (Values.Count <= 8) LayerLabels.Add(point.Data.Label, position - outward * 22f, 12f, TextColor, 84f);
             }
         }
 
