@@ -135,23 +135,23 @@ public sealed class BarChartSample : MonoBehaviour
 
         // 主系列调用标准数据入口，附加系列按索引批量替换。
         chart.AddPoints(_grid);
-        chart.SetSeries(1, "Battery", BatteryColor, _battery);
+        chart.SetSeries(1, "电池", BatteryColor, _battery);
 
         // 报告实际功率，百分比模式也保留这一原始数值。
         if (latestValue)
-            latestValue.text = _grid[3].y.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " kW";
+            latestValue.text = _grid[3].y.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " 千瓦";
     }
 
     /// <summary>让示例的按钮和数值轴说明与实际状态一致。</summary>
     private void UpdateControls()
     {
         // 状态文字描述下一次动作，数值轴单位反映实际计算方式。
-        if (pauseLabel) pauseLabel.text = _paused ? "Resume" : "Pause";
+        if (pauseLabel) pauseLabel.text = _paused ? "继续" : "暂停";
         if (!chart) return;
         if (orientationLabel)
-            orientationLabel.text = chart.Orientation == BarChartOrientation.Vertical ? "Horizontal" : "Vertical";
+            orientationLabel.text = chart.Orientation == BarChartOrientation.Vertical ? "横向" : "纵向";
         if (unitLabel)
-            unitLabel.text = chart.Layout == BarChartLayout.PercentStacked ? "Share of positive / negative total (%)" : "Power (kW)";
+            unitLabel.text = chart.Layout == BarChartLayout.PercentStacked ? "同向功率占比（%）" : "功率（千瓦）";
 
         // 当前模式保持可见的选中状态，避免额外增加状态标签。
         if (layoutButtons == null) return;

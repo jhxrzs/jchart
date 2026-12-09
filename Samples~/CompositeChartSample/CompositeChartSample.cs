@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using JH;
 using TMPro;
 using UnityEngine;
@@ -26,6 +27,12 @@ public sealed class CompositeChartSample : MonoBehaviour
 
     /// <summary>当天设定量柱形的颜色。</summary>
     private static readonly Color32 Plan = new Color32(99, 123, 232, 255);
+
+    /// <summary>标题、图例和运行时刻度使用的示例中文字体。</summary>
+    [SerializeField] private TMP_FontAsset sampleFont;
+
+    /// <summary>用于设置绘图区标签字体的复用列表。</summary>
+    private readonly List<TMP_Text> _plotLabels = new List<TMP_Text>();
 
     /// <summary>样例管理的复合绘图区。</summary>
     private PlotChart _chart;
@@ -82,10 +89,10 @@ public sealed class CompositeChartSample : MonoBehaviour
         Fill(card, Card);
         var title = Box("Title", card, new Vector2(0f, 1f), new Vector2(1f, 1f),
             new Vector2(32f, -62f), new Vector2(-32f, -18f));
-        Label(title, "Station activity", 30f, Text);
+        Label(title, "站点客流", 30f, Text);
         var subtitle = Box("Subtitle", card, new Vector2(0f, 1f), new Vector2(1f, 1f),
             new Vector2(34f, -88f), new Vector2(-34f, -57f));
-        Label(subtitle, "Temperature, arrivals and planned capacity", 15f, Muted);
+        Label(subtitle, "气温、到站人数与计划运力", 15f, Muted);
 
         // 每个图例按钮只控制自己对应的系列。
         var tool = Box("Legend", card, new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -95,8 +102,34 @@ public sealed class CompositeChartSample : MonoBehaviour
         _chart = plotHost.gameObject.AddComponent<PlotChart>();
         var detail = Box("Details", card, Vector2.zero, Vector2.right, new Vector2(34f, 10f),
             new Vector2(-34f, 47f));
-        _details = Label(detail, "Hover over a line or a bar to inspect an observation.", 15f, Muted);
+        _details = Label(detail, "将鼠标移到曲线或柱形上查看记录。", 15f, Muted);
         BindData(tool);
+    }
+
+    /// <summary>注册绘图区的中文标签显示处理。</summary>
+    private void OnEnable()
+    {
+        // 在 Canvas 构建前处理本帧创建的坐标轴刻度。
+        Canvas.preWillRenderCanvases += ApplyPlotLabels;
+    }
+
+    /// <summary>停止处理组合图的中文标签。</summary>
+    private void OnDisable()
+    {
+        // 解除注册，避免离开示例后继续访问旧绘图区。
+        Canvas.preWillRenderCanvases -= ApplyPlotLabels;
+    }
+
+    /// <summary>为图表生成的坐标轴标签设置中文字体。</summary>
+    private void ApplyPlotLabels()
+    {
+        // 将字体限定在当前绘图区，复用列表收集各个轴的标签。
+        if (!_chart || !sampleFont) return;
+        _chart.GetComponentsInChildren(false, _plotLabels);
+
+        // 首次创建的标签由图表提供，这里补上示例字体。
+        foreach (var label in _plotLabels)
+            if (label.font != sampleFont) label.font = sampleFont;
     }
 
     /// <summary>准备三种业务来源，并绑定到同一个绘图区。</summary>
@@ -107,22 +140,22 @@ public sealed class CompositeChartSample : MonoBehaviour
         var days = new ChartAxis("day", ChartAxisSide.Bottom) { TickCount = 7 };
         days.SetCategories(new[]
         {
-            new ChartCategory("mon", "Mon"), new ChartCategory("tue", "Tue"),
-            new ChartCategory("wed", "Wed"), new ChartCategory("thu", "Thu"),
-            new ChartCategory("fri", "Fri"), new ChartCategory("sat", "Sat"),
-            new ChartCategory("sun", "Sun")
+            new ChartCategory("mon", "周一"), new ChartCategory("tue", "周二"),
+            new ChartCategory("wed", "周三"), new ChartCategory("thu", "周四"),
+            new ChartCategory("fri", "周五"), new ChartCategory("sat", "周六"),
+            new ChartCategory("sun", "周日")
         });
         _chart.AddAxis(days);
-        _chart.AddAxis(new ChartAxis("temp", ChartAxisSide.Left) { Formatter = value => $"{value:0.#} °C" });
-        _chart.AddAxis(new ChartAxis("count", ChartAxisSide.Right) { Formatter = value => $"{value:0} pax" });
+        _chart.AddAxis(new ChartAxis("temp", ChartAxisSide.Left) { Formatter = value => $"{value:0.#}℃" });
+        _chart.AddAxis(new ChartAxis("count", ChartAxisSide.Right) { Formatter = value => $"{value:0} 人" });
 
         // 创建三个独立系列，柱形先加入使折线可以清楚覆盖柱形。
         var capacityGroup = new BarSeriesGroup(new ChartAxisBinding("day", "count"), widthRatio: 0.52f);
-        var capacity = _chart.AddSeries(new BarSeries<Capacity>("capacity", "Planned capacity", capacityGroup,
+        var capacity = _chart.AddSeries(new BarSeries<Capacity>("capacity", "计划运力", capacityGroup,
             new CapacityMapper(), Plan, point => point.Id));
-        var temperature = _chart.AddSeries(new LineSeries<Reading>("temperature", "Temperature", new ChartAxisBinding("day", "temp"),
+        var temperature = _chart.AddSeries(new LineSeries<Reading>("temperature", "气温", new ChartAxisBinding("day", "temp"),
             new TemperatureMapper(), Temperature, identify: point => point.Id));
-        var arrivals = _chart.AddSeries(new LineSeries<Vector2>("arrivals", "Arrivals", new ChartAxisBinding("day", "count"),
+        var arrivals = _chart.AddSeries(new LineSeries<Vector2>("arrivals", "到站人数", new ChartAxisBinding("day", "count"),
             new VectorMapper(), Traffic));
         temperature.Width = arrivals.Width = 3f;
 
@@ -163,7 +196,7 @@ public sealed class CompositeChartSample : MonoBehaviour
             _lastSeries = hit.SeriesId;
             _lastIndex = hit.DataIndex;
             var series = _chart.GetSeries(hit.SeriesId);
-            string identity = hit.RecordId.HasValue ? $"   ·   record {hit.RecordId.Value}" : string.Empty;
+            string identity = hit.RecordId.HasValue ? $"   ·   记录 {hit.RecordId.Value}" : string.Empty;
             _details.text = $"{series.Name}   ·   {hit.Value.y:0.##}{identity}";
             return;
         }
@@ -172,7 +205,7 @@ public sealed class CompositeChartSample : MonoBehaviour
         if (_lastSeries == null) return;
         _lastSeries = null;
         _lastIndex = -1;
-        _details.text = "Hover over a line or a bar to inspect an observation.";
+        _details.text = "将鼠标移到曲线或柱形上查看记录。";
     }
 
     /// <summary>在工具区创建控制一个系列的图例按钮。</summary>
@@ -180,7 +213,7 @@ public sealed class CompositeChartSample : MonoBehaviour
     /// <param name="series">由按钮直接控制的系列。</param>
     /// <param name="color">当前系列的原始颜色。</param>
     /// <param name="left">按钮距离工具区左边缘的距离。</param>
-    private static void AddToggle(RectTransform parent, ChartSeries series, Color32 color, float left)
+    private void AddToggle(RectTransform parent, ChartSeries series, Color32 color, float left)
     {
         // 使用固定尺寸的左对齐按钮，保证焦点与浅色文字的对比。
         var rect = Box(series.Name, parent, Vector2.zero, Vector2.up, new Vector2(left, 0f),
@@ -252,10 +285,11 @@ public sealed class CompositeChartSample : MonoBehaviour
     /// <param name="size">字体尺寸。</param>
     /// <param name="color">文字颜色。</param>
     /// <returns>可随交互更新的 TMP 标签。</returns>
-    private static TextMeshProUGUI Label(RectTransform rect, string content, float size, Color32 color)
+    private TextMeshProUGUI Label(RectTransform rect, string content, float size, Color32 color)
     {
         // 样例沿用 Unity Package Manager 验证工程中的 TMP Essential 资源。
         var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
+        if (sampleFont) label.font = sampleFont;
         label.text = content;
         label.fontSize = size;
         label.color = color;

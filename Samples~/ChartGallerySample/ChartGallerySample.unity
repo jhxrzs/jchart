@@ -148,6 +148,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 10222a99ab944353a3354b3af9bcb877, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::ChartGallerySample
+  sampleFont: {fileID: 11400000, guid: 619d85f5c34166f468a7cef9a13109cb, type: 2}
 --- !u!4 &214479090
 Transform:
   m_ObjectHideFlags: 0

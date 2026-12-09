@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using JH;
 using TMPro;
 using UnityEngine;
@@ -22,6 +23,21 @@ public sealed class ChartGallerySample : MonoBehaviour
 
     /// <summary>帮助和详情文字。</summary>
     private static readonly Color32 Muted = new Color32(159, 182, 205, 255);
+
+    /// <summary>从不变日期格式读取的英文月份缩写。</summary>
+    private static readonly string[] MonthAbbreviations = CultureInfo.InvariantCulture.DateTimeFormat.AbbreviatedMonthNames;
+
+    /// <summary>从不变日期格式读取的英文星期缩写。</summary>
+    private static readonly string[] WeekdayAbbreviations = CultureInfo.InvariantCulture.DateTimeFormat.AbbreviatedDayNames;
+
+    /// <summary>与不变日期格式的星期顺序对应的中文标签。</summary>
+    private static readonly string[] WeekdayLabels = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
+
+    /// <summary>画廊和运行时图层使用的示例中文字体。</summary>
+    [SerializeField] private TMP_FontAsset sampleFont;
+
+    /// <summary>用于设置当前绘图区标签字体的复用列表。</summary>
+    private readonly List<TMP_Text> _plotLabels = new List<TMP_Text>();
 
     /// <summary>图种页及其显示顺序。</summary>
     private readonly List<GalleryPage> _pages = new List<GalleryPage>();
@@ -75,6 +91,69 @@ public sealed class ChartGallerySample : MonoBehaviour
 
         // 首先显示一个有明确几何与交互的样例。
         if (_pages.Count != 0) Select(_pages[0].Id);
+    }
+
+    /// <summary>注册绘图区的中文标签显示处理。</summary>
+    private void OnEnable()
+    {
+        // 在 Canvas 构建前处理本帧创建的图表标签。
+        Canvas.preWillRenderCanvases += ApplyPlotLabels;
+    }
+
+    /// <summary>停止处理画廊的中文标签。</summary>
+    private void OnDisable()
+    {
+        // 解除注册，避免关闭画廊后继续访问图表。
+        Canvas.preWillRenderCanvases -= ApplyPlotLabels;
+    }
+
+    /// <summary>为当前图表的刻度和数据标签使用示例字体。</summary>
+    private void ApplyPlotLabels()
+    {
+        // 标签可能随切页或刷新产生，范围始终限定在当前绘图区。
+        if (!_plot || !sampleFont) return;
+        _plot.GetComponentsInChildren(false, _plotLabels);
+        string page = ActivePage;
+        bool hasDateTicks = page == "calendar" || page == "gantt";
+
+        // 复用当前字体，按需翻译日期图种生成的星期和月份文字。
+        foreach (var label in _plotLabels)
+        {
+            // 让图表动态生成的标签直接使用示例字体。
+            if (label.font != sampleFont) label.font = sampleFont;
+
+            // 历史标签可能已经处理过，只替换需要转换的日期文本。
+            if (!hasDateTicks) continue;
+            string text = LocalizeDateTick(label.text);
+            if (label.text != text) label.text = text;
+        }
+    }
+
+    /// <summary>将日历和甘特图的英文日期标签转换成中文。</summary>
+    /// <param name="text">图表生成的标签文本。</param>
+    /// <returns>中文星期、月份或原有文本。</returns>
+    private static string LocalizeDateTick(string text)
+    {
+        // 只处理英文星期、月份和带数字日期的标签。
+        if (string.IsNullOrEmpty(text) || text.Length < 3 || text[0] < 'A' || text[0] > 'Z') return text;
+        // 日历纵轴使用不带日期的星期缩写。
+        int weekday = Array.IndexOf(WeekdayAbbreviations, text);
+        if (weekday >= 0) return WeekdayLabels[weekday];
+
+        // 甘特图需要保留英文月份后面的日数。
+        bool hasDay = text.Length > 4 && text[3] == ' ';
+        if (text.Length != 3 && !hasDay) return text;
+
+        // 以月份的固定顺序解释缩写，保留甘特图已有的日数。
+        for (int month = 0; month < 12; month++)
+        {
+            // 命中完整的月份缩写后才对文本进行转换。
+            if (string.CompareOrdinal(text, 0, MonthAbbreviations[month], 0, 3) != 0) continue;
+            return hasDay ? $"{month + 1}月{text.Substring(4)}日" : $"{month + 1}月";
+        }
+
+        // 其他说明或数据标签继续使用其原始文本。
+        return text;
     }
 
     /// <summary>按稳定标识打开一个图种示例。</summary>
@@ -152,8 +231,8 @@ public sealed class ChartGallerySample : MonoBehaviour
                 hit.RecordId == previous.RecordId && hit.DepthValue.Equals(previous.DepthValue) &&
                 hit.Value.Equals(previous.Value)) return;
             _lastHit = hit;
-            string source = hit.Label ?? _plot.GetSeries(hit.SeriesId)?.Name ?? hit.SeriesId;
-            string record = hit.RecordId.HasValue ? $"   ·   record {hit.RecordId}" : string.Empty;
+            string source = hit.Label ?? _plot.GetSeries(hit.SeriesId)?.Name ?? "当前系列";
+            string record = hit.RecordId.HasValue ? $"   ·   记录 {hit.RecordId}" : string.Empty;
             string depth = hit.DepthValue.HasValue ? $" / {hit.DepthValue.Value:0.##}" : string.Empty;
             _details.text = $"{source}   ·   {hit.Value.x:0.##} / {hit.Value.y:0.##}{depth}{record}";
             return;
@@ -168,7 +247,7 @@ public sealed class ChartGallerySample : MonoBehaviour
     {
         // 等待下一次实际命中。
         _lastHit = null;
-        _details.text = "Hover over the plot to inspect its source record.";
+        _details.text = "将鼠标移到图上查看原始记录。";
     }
 
     /// <summary>建立独立样例场景所需的画面与布局。</summary>
@@ -227,7 +306,7 @@ public sealed class ChartGallerySample : MonoBehaviour
         var nav = Box("Chart navigation", surface, Vector2.zero, Vector2.up, new Vector2(42, 42), new Vector2(262, -42));
         Fill(nav, Panel);
         Label(Box("Navigation title", nav, Vector2.up, Vector2.one, new Vector2(17, -63), new Vector2(-16, -16)),
-            "JChart gallery", 22, Foreground);
+            "JChart 图表画廊", 22, Foreground);
         var view = Box("Page list viewport", nav, Vector2.zero, Vector2.one, new Vector2(12, 12), new Vector2(-12, -74));
         view.gameObject.AddComponent<RectMask2D>();
         var scroll = nav.gameObject.AddComponent<ScrollRect>();
@@ -303,10 +382,11 @@ public sealed class ChartGallerySample : MonoBehaviour
     /// <param name="size">字体大小。</param>
     /// <param name="color">文字颜色。</param>
     /// <returns>可在图种切换或命中查询时更新的文字。</returns>
-    private static TextMeshProUGUI Label(RectTransform rect, string content, float size, Color32 color)
+    private TextMeshProUGUI Label(RectTransform rect, string content, float size, Color32 color)
     {
         // 文字依赖项目导入的 TMP Essential 资源。
         var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
+        if (sampleFont) label.font = sampleFont;
         label.text = content;
         label.fontSize = size;
         label.color = color;
@@ -351,14 +431,14 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterBasicPages()
     {
         // 同一条业务信号可以采用不同插值和面积方式。
-        Register("line-basic", "Line", "Source readings with an explicit break", chart => BuildLinePage(chart, ChartLineInterpolation.Straight));
-        Register("line-step", "Stepped line", "Holds each sensor value until its next reading",
+        Register("line-basic", "折线图", "传感器读数中的缺测位置显示为断点", chart => BuildLinePage(chart, ChartLineInterpolation.Straight));
+        Register("line-step", "阶梯折线图", "每次读数保持到下一次采样",
             chart => BuildLinePage(chart, ChartLineInterpolation.StepAfter));
-        Register("line-area", "Smooth area", "Monotonic interpolation with a zero reference area",
+        Register("line-area", "平滑面积图", "用单调插值连接读数，面积填充至零线",
             chart => BuildLinePage(chart, ChartLineInterpolation.Smooth));
 
         // 与原独立柱图样例使用相同的共享轴和柱槽概念。
-        Register("bar-basic", "Signed columns", "Two units compared by category with a shared zero baseline", BuildBarPage);
+        Register("bar-basic", "正负柱状图", "按类目对比两组数据，共用同一条零线", BuildBarPage);
     }
 
     /// <summary>用指定连接方式解释同一段信号记录。</summary>
@@ -369,7 +449,7 @@ public sealed class ChartGallerySample : MonoBehaviour
         // 固定范围使不同的连接方式可以直接比较。
         chart.AddAxis(new ChartAxis("time", ChartAxisSide.Bottom) { FixedRange = new Vector2(0, 22), TickCount = 6 });
         chart.AddAxis(new ChartAxis("height", ChartAxisSide.Left) { FixedRange = new Vector2(-4, 8), TickCount = 7 });
-        var series = chart.AddSeries(new LineSeries<Vector2>("signal", "Sensor output", new ChartAxisBinding("time", "height"),
+        var series = chart.AddSeries(new LineSeries<Vector2>("signal", "传感器读数", new ChartAxisBinding("time", "height"),
             new CanvasLineAdapter(), new Color32(113, 231, 214, 255), identify: sample => 2900 + (long)sample.x)
         {
             Width = 3.5f,
@@ -392,15 +472,15 @@ public sealed class ChartGallerySample : MonoBehaviour
     {
         // 类目标识按照实际展示顺序配置，并由两条系列共享。
         var categories = new ChartAxis("port", ChartAxisSide.Bottom);
-        categories.SetCategories(new[] { new ChartCategory("east", "East"), new ChartCategory("west", "West"),
-            new ChartCategory("north", "North"), new ChartCategory("dock", "Dock") });
+        categories.SetCategories(new[] { new ChartCategory("east", "东区"), new ChartCategory("west", "西区"),
+            new ChartCategory("north", "北区"), new ChartCategory("dock", "码头") });
         chart.AddAxis(categories);
         chart.AddAxis(new ChartAxis("count", ChartAxisSide.Left) { FixedRange = new Vector2(-16, 32), TickCount = 7 });
         var group = new BarSeriesGroup(new ChartAxisBinding("port", "count"));
         var adapter = new VolumeAdapter();
-        var actual = chart.AddSeries(new BarSeries<ChartValue>("logged", "Logged", group, adapter,
+        var actual = chart.AddSeries(new BarSeries<ChartValue>("logged", "实际", group, adapter,
             new Color32(105, 210, 205, 245), point => point.RecordId.GetValueOrDefault()));
-        var forecast = chart.AddSeries(new BarSeries<ChartValue>("planned", "Planned", group, adapter,
+        var forecast = chart.AddSeries(new BarSeries<ChartValue>("planned", "计划", group, adapter,
             new Color32(144, 168, 245, 245), point => point.RecordId.GetValueOrDefault()));
 
         // 数值正负保留各自方向，每一根柱仍能查到原业务记录。
@@ -433,15 +513,15 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterRadialAndScatterPages()
     {
         // 同一数据可以通过不同的比例或半径规则表达。
-        Register("pie", "Pie", "Shipping mix by delivery method", chart => BuildPie(chart, PieLayout.Proportional, 0f));
-        Register("donut", "Donut", "Delivery shares with a hollow centre", chart => BuildPie(chart, PieLayout.Proportional, 0.58f));
-        Register("rose", "Rose", "Equal angles with area scaled to order counts", chart => BuildPie(chart, PieLayout.RoseArea, 0.17f));
-        Register("rings", "Progress rings", "Independent completion rates against a common target", BuildRings);
+        Register("pie", "饼图", "按配送方式查看占比", chart => BuildPie(chart, PieLayout.Proportional, 0f));
+        Register("donut", "环形图", "在中心留空的环形图中查看配送占比", chart => BuildPie(chart, PieLayout.Proportional, 0.58f));
+        Register("rose", "玫瑰图", "各扇区角度相等，面积随订单量变化", chart => BuildPie(chart, PieLayout.RoseArea, 0.17f));
+        Register("rings", "进度环", "对比各项工作相对于共同目标的完成率", BuildRings);
 
         // 显示固定标记、数据控制的大小与可选光环。
-        Register("scatter", "Scatter", "Response time in ms against a workload index", chart => BuildScatter(chart, false, false));
-        Register("bubble", "Bubble", "Larger markers represent higher event volumes", chart => BuildScatter(chart, true, false));
-        Register("pulse", "Pulsing scatter", "Animated emphasis preserves the same record hit area", chart => BuildScatter(chart, true, true));
+        Register("scatter", "散点图", "观察响应耗时（毫秒）随负载指标的变化", chart => BuildScatter(chart, false, false));
+        Register("bubble", "气泡图", "气泡越大，事件量越高", chart => BuildScatter(chart, true, false));
+        Register("pulse", "涟漪散点图", "涟漪动画突出数据点，拾取范围保持固定", chart => BuildScatter(chart, true, true));
     }
 
     /// <summary>绘制实心、空心或玫瑰扇区。</summary>
@@ -451,7 +531,7 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildPie(PlotChart chart, PieLayout layout, float hole)
     {
         // 扇区使用同源记录，切换只改变几何映射方式。
-        var series = chart.AddSeries(new PieSeries<ChartValue>("shipping", "Delivery method", new ChartValueAdapter())
+        var series = chart.AddSeries(new PieSeries<ChartValue>("shipping", "配送方式", new ChartValueAdapter())
         {
             Mode = layout,
             InnerRadiusRatio = hole,
@@ -459,11 +539,11 @@ public sealed class ChartGallerySample : MonoBehaviour
         });
         series.AddPoints(new[]
         {
-            new ChartValue("Bicycle", 34, 101),
-            new ChartValue("Rail", 28, 102),
-            new ChartValue("Electric van", 19, 103),
-            new ChartValue("Collection point", 11, 104),
-            new ChartValue("Waterway", 8, 105)
+            new ChartValue("自行车", 34, 101),
+            new ChartValue("铁路", 28, 102),
+            new ChartValue("电动货车", 19, 103),
+            new ChartValue("自提点", 11, 104),
+            new ChartValue("水路", 8, 105)
         });
     }
 
@@ -472,16 +552,16 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildRings(PlotChart chart)
     {
         // 各条圆环画出自己的进度，背景保留尚未完成的量。
-        var series = chart.AddSeries(new RingSeries<ChartValue>("targets", "Targets", new ChartValueAdapter())
+        var series = chart.AddSeries(new RingSeries<ChartValue>("targets", "完成进度", new ChartValueAdapter())
         {
             Maximum = 100f,
             HoleRatio = 0.34f
         });
         series.AddPoints(new[]
         {
-            new ChartValue("Builds completed", 82, 201),
-            new ChartValue("Checks passed", 65, 202),
-            new ChartValue("Assets published", 43, 203)
+            new ChartValue("构建完成", 82, 201),
+            new ChartValue("检查通过", 65, 202),
+            new ChartValue("资源发布", 43, 203)
         });
     }
 
@@ -496,9 +576,9 @@ public sealed class ChartGallerySample : MonoBehaviour
         chart.AddAxis(new ChartAxis("response", ChartAxisSide.Left)
         {
             FixedRange = new Vector2(0, 60),
-            Formatter = value => $"{value:0} ms"
+            Formatter = value => $"{value:0} 毫秒"
         });
-        var series = chart.AddSeries(new ScatterSeries<ScatterValue>("nodes", "Sample cluster", new ChartAxisBinding("load", "response"),
+        var series = chart.AddSeries(new ScatterSeries<ScatterValue>("nodes", "样本点群", new ChartAxisBinding("load", "response"),
             new ScatterValueAdapter(), new Color32(100, 214, 206, 230))
         {
             Marker = bubble ? ScatterMarker.Circle : ScatterMarker.Diamond,
@@ -514,7 +594,7 @@ public sealed class ChartGallerySample : MonoBehaviour
             float y = 10f + x * 0.38f + Mathf.Sin(index * 1.2f) * 7f;
             float radius = bubble ? 5f + 5f * (index % 4) : 0f;
             Color32 color = index % 3 == 0 ? new Color32(249, 174, 99, 224) : new Color32(87, 213, 208, 217);
-            series.AddPoint(new ScatterValue(new Vector2(x, y), radius, $"Node {index + 1:00}", 500 + index, color));
+            series.AddPoint(new ScatterValue(new Vector2(x, y), radius, $"节点 {index + 1:00}", 500 + index, color));
         }
     }
 
@@ -556,11 +636,11 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterCartesianDetailPages()
     {
         // 同一种金融数据可单独展示，也可与成交量共用横轴。
-        Register("candlestick", "Candlestick", "Open, high, low and close for each trading session",
+        Register("candlestick", "K 线图", "查看各交易日的开盘、最高、最低和收盘价",
             chart => BuildCandlestick(chart, false));
-        Register("candlestick-volume", "Price and volume", "Shared session axis with independent price and volume scales",
+        Register("candlestick-volume", "量价组合图", "共用交易日横轴，价格与成交量各用一条纵轴",
             chart => BuildCandlestick(chart, true));
-        Register("heatmap", "Heatmap", "Response latency in ms by station and weekday", BuildHeatmap);
+        Register("heatmap", "热力图", "按站点和星期查看响应延迟（毫秒）", BuildHeatmap);
     }
 
     /// <summary>生成一段确定性的日线行情及可选成交量叠加。</summary>
@@ -577,7 +657,7 @@ public sealed class ChartGallerySample : MonoBehaviour
         for (int index = 0; index < count; index++)
         {
             // 周期名称与 OHLC 的正负变化使用确定性数据。
-            string day = $"D{index + 1:00}";
+            string day = $"第 {index + 1:00} 日";
             categories[index] = new ChartCategory(day, day);
             float next = previous + Mathf.Sin(index * 1.18f + 0.3f) * 4.3f + 0.7f;
             float high = Mathf.Max(previous, next) + 0.8f + index % 3;
@@ -595,15 +675,15 @@ public sealed class ChartGallerySample : MonoBehaviour
         if (showVolume)
         {
             // 成交量为底层半透明矩形，仍有独立的实际图形与拾取。
-            chart.AddAxis(new ChartAxis("volume", ChartAxisSide.Right) { Formatter = value => $"{value:0} lots" });
+            chart.AddAxis(new ChartAxis("volume", ChartAxisSide.Right) { Formatter = value => $"{value:0} 手" });
             var group = new BarSeriesGroup(new ChartAxisBinding("session", "volume"), widthRatio: 0.62f);
-            var series = chart.AddSeries(new BarSeries<ChartValue>("volume", "Traded volume", group, new VolumeAdapter(),
+            var series = chart.AddSeries(new BarSeries<ChartValue>("volume", "成交量", group, new VolumeAdapter(),
                 new Color32(93, 129, 222, 97), point => point.RecordId ?? 0));
             series.AddPoints(volume);
         }
 
         // OHLC 图层在柱形之上保持明显的涨跌色。
-        var prices = chart.AddSeries(new CandlestickSeries<CandlestickValue>("price", "Trading sessions",
+        var prices = chart.AddSeries(new CandlestickSeries<CandlestickValue>("price", "交易行情",
             new ChartAxisBinding("session", "price"), new CandleAdapter()));
         prices.AddPoints(samples);
     }
@@ -616,19 +696,19 @@ public sealed class ChartGallerySample : MonoBehaviour
         var horizontal = new ChartAxis("weekday", ChartAxisSide.Bottom) { TickCount = 7 };
         horizontal.SetCategories(new[]
         {
-            new ChartCategory("mon", "Mon"), new ChartCategory("tue", "Tue"), new ChartCategory("wed", "Wed"),
-            new ChartCategory("thu", "Thu"), new ChartCategory("fri", "Fri"), new ChartCategory("sat", "Sat"),
-            new ChartCategory("sun", "Sun")
+            new ChartCategory("mon", "周一"), new ChartCategory("tue", "周二"), new ChartCategory("wed", "周三"),
+            new ChartCategory("thu", "周四"), new ChartCategory("fri", "周五"), new ChartCategory("sat", "周六"),
+            new ChartCategory("sun", "周日")
         });
         var vertical = new ChartAxis("station", ChartAxisSide.Left);
         vertical.SetCategories(new[]
         {
-            new ChartCategory("n", "North"), new ChartCategory("c", "Central"),
-            new ChartCategory("e", "East"), new ChartCategory("w", "West"), new ChartCategory("s", "South")
+            new ChartCategory("n", "北区"), new ChartCategory("c", "中心"),
+            new ChartCategory("e", "东区"), new ChartCategory("w", "西区"), new ChartCategory("s", "南区")
         });
         chart.AddAxis(horizontal);
         chart.AddAxis(vertical);
-        var series = chart.AddSeries(new HeatmapSeries<HeatmapValue>("latency", "Response latency", new ChartAxisBinding("weekday", "station"),
+        var series = chart.AddSeries(new HeatmapSeries<HeatmapValue>("latency", "响应延迟", new ChartAxisBinding("weekday", "station"),
             new HeatAdapter()));
         series.FixedIntensityRange = new Vector2(20, 140);
 
@@ -701,8 +781,8 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterDimensionPages()
     {
         // 同组业务记录既能比较总体轮廓，也能逐指标查看数值。
-        Register("radar", "Radar", "Compare profiles across five service indicators", BuildRadar);
-        Register("parallel", "Parallel axes", "Different ranges for cost, latency, throughput, and reliability", BuildParallel);
+        Register("radar", "雷达图", "对比五项服务指标", BuildRadar);
+        Register("parallel", "平行坐标图", "在各自的轴范围内对比成本、延迟、吞吐量和可靠性", BuildParallel);
     }
 
     /// <summary>在雷达轴上显示多个对象的同组指标。</summary>
@@ -712,18 +792,18 @@ public sealed class ChartGallerySample : MonoBehaviour
         // 指标共享相同满分，但每个方向都有独立的业务名称。
         var dimensions = new[]
         {
-            new ChartDimension("Availability", new Vector2(0f, 100f)),
-            new ChartDimension("Efficiency", new Vector2(0f, 100f)),
-            new ChartDimension("Coverage", new Vector2(0f, 100f)),
-            new ChartDimension("Response", new Vector2(0f, 100f)),
-            new ChartDimension("Reliability", new Vector2(0f, 100f))
+            new ChartDimension("可用性", new Vector2(0f, 100f)),
+            new ChartDimension("效率", new Vector2(0f, 100f)),
+            new ChartDimension("覆盖率", new Vector2(0f, 100f)),
+            new ChartDimension("响应能力", new Vector2(0f, 100f)),
+            new ChartDimension("可靠性", new Vector2(0f, 100f))
         };
-        var radar = chart.AddSeries(new RadarSeries<ChartDimensionValue>("profiles", "Service profiles", dimensions,
+        var radar = chart.AddSeries(new RadarSeries<ChartDimensionValue>("profiles", "服务表现", dimensions,
             new DimensionAdapter()));
         radar.AddPoints(new[]
         {
-            new ChartDimensionValue(new[] { 91f, 66f, 74f, 86f, 77f }, "North profile", 1001, new Color32(95, 218, 204, 255)),
-            new ChartDimensionValue(new[] { 75f, 87f, 81f, 61f, 93f }, "South profile", 1002, new Color32(248, 171, 99, 255))
+            new ChartDimensionValue(new[] { 91f, 66f, 74f, 86f, 77f }, "北区方案", 1001, new Color32(95, 218, 204, 255)),
+            new ChartDimensionValue(new[] { 75f, 87f, 81f, 61f, 93f }, "南区方案", 1002, new Color32(248, 171, 99, 255))
         });
     }
 
@@ -734,18 +814,18 @@ public sealed class ChartGallerySample : MonoBehaviour
         // 不同单位各自归一化，路径详情保留完整原始数值。
         var dimensions = new[]
         {
-            new ChartDimension("Cost / day", new Vector2(0, 2400)),
-            new ChartDimension("Latency ms", new Vector2(170, 0)),
-            new ChartDimension("Throughput", new Vector2(0, 900)),
-            new ChartDimension("Reliability", new Vector2(80, 100))
+            new ChartDimension("日成本", new Vector2(0, 2400)),
+            new ChartDimension("延迟（毫秒）", new Vector2(170, 0)),
+            new ChartDimension("吞吐量", new Vector2(0, 900)),
+            new ChartDimension("可靠性", new Vector2(80, 100))
         };
-        var parallel = chart.AddSeries(new ParallelSeries<ChartDimensionValue>("routes", "Routes", dimensions,
+        var parallel = chart.AddSeries(new ParallelSeries<ChartDimensionValue>("routes", "线路方案", dimensions,
             new DimensionAdapter()));
         parallel.AddPoints(new[]
         {
-            new ChartDimensionValue(new[] { 1150f, 54f, 810f, 96f }, "Primary", 1101, new Color32(95, 218, 204, 255)),
-            new ChartDimensionValue(new[] { 1490f, 88f, 630f, 99f }, "Secondary", 1102, new Color32(250, 176, 101, 255)),
-            new ChartDimensionValue(new[] { 810f, 36f, 470f, 88f }, "Express", 1103, new Color32(123, 146, 237, 255))
+            new ChartDimensionValue(new[] { 1150f, 54f, 810f, 96f }, "主线路", 1101, new Color32(95, 218, 204, 255)),
+            new ChartDimensionValue(new[] { 1490f, 88f, 630f, 99f }, "备用线路", 1102, new Color32(250, 176, 101, 255)),
+            new ChartDimensionValue(new[] { 810f, 36f, 470f, 88f }, "快速", 1103, new Color32(123, 146, 237, 255))
         });
     }
 
@@ -772,12 +852,12 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterCoordinatePages()
     {
         // 极坐标使用方向和径向值，另外两种使用各自的独立布局。
-        Register("polar", "Polar trajectory", "Angle is a compass bearing and radius is signal strength",
+        Register("polar", "极坐标轨迹", "角度表示方位，半径表示信号强度",
             chart => BuildPolar(chart, true));
-        Register("polar-scatter", "Polar scatter", "Independent radar observations in bearing and distance",
+        Register("polar-scatter", "极坐标散点图", "按方位和距离展示独立的雷达观测",
             chart => BuildPolar(chart, false));
-        Register("single-axis", "Single axis", "Events positioned by elapsed minutes", BuildSingleAxis);
-        Register("calendar", "Calendar heatmap", "Daily station activity arranged by week", BuildCalendar);
+        Register("single-axis", "单轴图", "按经过的分钟数排列事件", BuildSingleAxis);
+        Register("calendar", "日历热力图", "按周排列站点的每日活动量", BuildCalendar);
     }
 
     /// <summary>构建有方向的观测点或轨迹。</summary>
@@ -786,7 +866,7 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildPolar(PlotChart chart, bool connect)
     {
         // 参考网与实际图点使用相同的强度上限和角度定义。
-        var series = chart.AddSeries(new PolarSeries<PolarValue>("signal", "Direction sample", new PolarAdapter()));
+        var series = chart.AddSeries(new PolarSeries<PolarValue>("signal", "方位观测", new PolarAdapter()));
         series.FixedMaximum = 100;
         series.SetStyle(connect ? new Color32(106, 220, 199, 255) : new Color32(252, 184, 103, 255), connect, true);
 
@@ -796,7 +876,7 @@ public sealed class ChartGallerySample : MonoBehaviour
             // 使用确定性组合让极坐标形状随方向产生自然起伏。
             float angle = index * 18f;
             float strength = 61f + Mathf.Sin(index * 0.9f) * 16f + Mathf.Cos(index * 1.9f) * 7f;
-            series.AddPoint(new PolarValue(angle, strength, 1200 + index, $"Bearing {angle:0}°"));
+            series.AddPoint(new PolarValue(angle, strength, 1200 + index, $"方位 {angle:0}°"));
         }
     }
 
@@ -805,13 +885,13 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildSingleAxis(PlotChart chart)
     {
         // 事件轴没有第二个数值变量，原始名称由该系列提供。
-        var series = chart.AddSeries(new SingleAxisSeries<ChartValue>("events", "Incident log", new ChartValueAdapter()));
+        var series = chart.AddSeries(new SingleAxisSeries<ChartValue>("events", "事件记录", new ChartValueAdapter()));
         series.FixedRange = new Vector2(0f, 120f);
         series.AddPoints(new[]
         {
-            new ChartValue("Dispatch", 8f, 1301), new ChartValue("Arrival", 29f, 1302),
-            new ChartValue("Scan", 52f, 1303), new ChartValue("Transfer", 77f, 1304),
-            new ChartValue("Closure", 106f, 1305)
+            new ChartValue("发运", 8f, 1301), new ChartValue("到达", 29f, 1302),
+            new ChartValue("扫描", 52f, 1303), new ChartValue("转运", 77f, 1304),
+            new ChartValue("结束", 106f, 1305)
         });
     }
 
@@ -822,7 +902,7 @@ public sealed class ChartGallerySample : MonoBehaviour
         // 使用固定显示期，间歇缺测仍显示其对应日期格。
         var first = new DateTime(2026, 2, 2);
         const int days = 140;
-        var series = chart.AddSeries(new CalendarHeatmapSeries<CalendarHeatValue>("usage", "Daily activity",
+        var series = chart.AddSeries(new CalendarHeatmapSeries<CalendarHeatValue>("usage", "每日活动量",
             first, days, new CalendarAdapter()));
         for (int index = 0; index < days; index++)
         {
@@ -871,11 +951,11 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterIndicatorPages()
     {
         // 各页面保留独立的布局和实际业务单位。
-        Register("funnel", "Funnel", "Transit permits retained through four review stages", BuildFunnel);
-        Register("gauge", "Gauge", "Pressure reading with three operating bands in kPa", BuildGauge);
-        Register("liquid", "Liquid level", "Tank level by height with an animated liquid surface", BuildLiquid);
-        Register("pictorial", "Pictorial bars", "Repeated cells represent ten delivered units, with partial cells for the remainder", BuildPictorial);
-        Register("gantt", "Gantt", "Harbour commissioning plan with tasks and a release milestone", BuildGantt);
+        Register("funnel", "漏斗图", "查看运输许可在四个审核阶段的剩余数量", BuildFunnel);
+        Register("gauge", "仪表盘", "以千帕显示压力，区分三段工作范围", BuildGauge);
+        Register("liquid", "水位图", "用动态液面显示水箱的液位高度", BuildLiquid);
+        Register("pictorial", "象形柱状图", "每个完整图标表示十箱，剩余数量用部分图标表示", BuildPictorial);
+        Register("gantt", "甘特图", "查看港口投运计划中的任务和里程碑", BuildGantt);
     }
 
     /// <summary>显示按原顺序通过审查流程的数量。</summary>
@@ -883,12 +963,12 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildFunnel(PlotChart chart)
     {
         // 每个阶段拥有实际独立的数据身份。
-        var funnel = chart.AddSeries(new FunnelSeries<ChartValue>("permits", "Permit count", new ChartValueAdapter()));
+        var funnel = chart.AddSeries(new FunnelSeries<ChartValue>("permits", "许可数量", new ChartValueAdapter()));
         funnel.SetShape(0.58f, 6f);
         funnel.AddPoints(new[]
         {
-            new ChartValue("Filed", 124, 1501), new ChartValue("Reviewed", 91, 1502),
-            new ChartValue("Approved", 64, 1503), new ChartValue("Issued", 47, 1504)
+            new ChartValue("已提交", 124, 1501), new ChartValue("已审核", 91, 1502),
+            new ChartValue("已批准", 64, 1503), new ChartValue("已签发", 47, 1504)
         });
     }
 
@@ -897,11 +977,11 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildGauge(PlotChart chart)
     {
         // 使用同一压力单位定义阈值带和仪表指示。
-        var gauge = chart.AddSeries(new GaugeSeries<ChartValue>("pressure", "Reservoir pressure", new ChartValueAdapter()));
+        var gauge = chart.AddSeries(new GaugeSeries<ChartValue>("pressure", "储罐压力", new ChartValueAdapter()));
         gauge.Range = new Vector2(20, 120);
         gauge.SetBands(new GaugeBand(0.58f, new Color32(85, 192, 176, 255)),
             new GaugeBand(0.83f, new Color32(225, 176, 101, 255)), new GaugeBand(1f, new Color32(221, 113, 129, 255)));
-        gauge.AddPoint(new ChartValue("Manifold A", 84, 1601, new Color32(240, 246, 254, 255)));
+        gauge.AddPoint(new ChartValue("分流管 A", 84, 1601, new Color32(240, 246, 254, 255)));
     }
 
     /// <summary>展示封闭容器中的实时液面示意。</summary>
@@ -909,9 +989,9 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildLiquid(PlotChart chart)
     {
         // 同一记录的高度、实际读数和波动都可独立查看。
-        var liquid = chart.AddSeries(new LiquidSeries<ChartValue>("level", "Water level", new ChartValueAdapter()));
+        var liquid = chart.AddSeries(new LiquidSeries<ChartValue>("level", "液位", new ChartValueAdapter()));
         liquid.SetWave(0.1f, 3.4f);
-        liquid.AddPoint(new ChartValue("Tank A • %", 63.5f, 1701, new Color32(55, 151, 199, 255)));
+        liquid.AddPoint(new ChartValue("水箱 A（%）", 63.5f, 1701, new Color32(55, 151, 199, 255)));
     }
 
     /// <summary>使用不同截断程度的六边符号表达配送量。</summary>
@@ -922,12 +1002,12 @@ public sealed class ChartGallerySample : MonoBehaviour
         var categories = new ChartAxis("station", ChartAxisSide.Bottom);
         categories.SetCategories(new[]
         {
-            new ChartCategory("east", "East"), new ChartCategory("dock", "Dock"),
-            new ChartCategory("market", "Market"), new ChartCategory("hill", "Hill")
+            new ChartCategory("east", "东区"), new ChartCategory("dock", "码头"),
+            new ChartCategory("market", "市场"), new ChartCategory("hill", "山站")
         });
         chart.AddAxis(categories);
         chart.AddAxis(new ChartAxis("units", ChartAxisSide.Left) { FixedRange = new Vector2(0f, 84f) });
-        var series = chart.AddSeries(new PictorialBarSeries<ChartValue>("deliveries", "Delivered crates",
+        var series = chart.AddSeries(new PictorialBarSeries<ChartValue>("deliveries", "交付箱数",
             new BarSeriesGroup(new ChartAxisBinding("station", "units"), widthRatio: 0.53f), new VolumeAdapter(),
             new Color32(109, 205, 238, 247), point => point.RecordId.GetValueOrDefault()));
         series.SetSymbol(PictorialSymbol.Hexagon, 10f, 0.16f);
@@ -944,16 +1024,16 @@ public sealed class ChartGallerySample : MonoBehaviour
     {
         // 固定显示期独立于原始任务起止时间。
         var start = new DateTime(2026, 7, 6);
-        var series = chart.AddSeries(new GanttSeries<GanttInterval>("launch", "Harbour commissioning",
-            new[] { new ChartCategory("works", "Quayside"), new ChartCategory("systems", "Systems"),
-                new ChartCategory("operations", "Operations"), new ChartCategory("release", "Release") }, new TaskAdapter()));
+        var series = chart.AddSeries(new GanttSeries<GanttInterval>("launch", "港口投运",
+            new[] { new ChartCategory("works", "码头工程"), new ChartCategory("systems", "系统工程"),
+                new ChartCategory("operations", "运营"), new ChartCategory("release", "投运") }, new TaskAdapter()));
         series.SetWindow(start, start.AddDays(22));
         series.AddPoints(new[]
         {
-            new GanttInterval("works", "Fitout", start.AddDays(-2), start.AddDays(7), 1901, new Color32(111, 190, 240, 255)),
-            new GanttInterval("systems", "Signalling", start.AddDays(3), start.AddDays(12), 1902),
-            new GanttInterval("operations", "Trial service", start.AddDays(10), start.AddDays(18), 1903, new Color32(240, 185, 119, 255)),
-            new GanttInterval("release", "Open to traffic", start.AddDays(19), start.AddDays(19), 1904, new Color32(228, 142, 181, 255))
+            new GanttInterval("works", "设备安装", start.AddDays(-2), start.AddDays(7), 1901, new Color32(111, 190, 240, 255)),
+            new GanttInterval("systems", "信号调试", start.AddDays(3), start.AddDays(12), 1902),
+            new GanttInterval("operations", "试运行", start.AddDays(10), start.AddDays(18), 1903, new Color32(240, 185, 119, 255)),
+            new GanttInterval("release", "正式通航", start.AddDays(19), start.AddDays(19), 1904, new Color32(228, 142, 181, 255))
         });
     }
 
@@ -980,14 +1060,14 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterTopologyPages()
     {
         // 树形矩聚焦页与关系图布局变化都使用相同的原始业务数据。
-        Register("treemap", "Treemap", "Warehouse area grouped by service and use", chart => BuildTreemap(chart, null));
-        Register("treemap-focus", "Treemap detail", "Zoom into the freight sub-tree while retaining record identities",
+        Register("treemap", "矩形树图", "按服务和用途划分仓库面积", chart => BuildTreemap(chart, null));
+        Register("treemap-focus", "矩形树图详情", "展开货运分区，保留原始记录标识",
             chart => BuildTreemap(chart, "freight"));
-        Register("graph", "Network map", "Route map with fixed stations and directed links",
+        Register("graph", "关系图", "展示固定站点及有方向的线路",
             chart => BuildGraph(chart, true));
-        Register("graph-force", "Force graph", "The same routes arranged by a deterministic force layout",
+        Register("graph-force", "力导向关系图", "用固定的力导向布局展示同一组线路",
             chart => BuildGraph(chart, false));
-        Register("sankey", "Sankey flow", "Power routed from generation through the grid to destinations", BuildSankey);
+        Register("sankey", "桑基图", "展示电力从发电端经电网流向各个用电点的过程", BuildSankey);
     }
 
     /// <summary>以具体站场功能和业务空间展示仓库面积。</summary>
@@ -996,18 +1076,18 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildTreemap(PlotChart chart, string focus)
     {
         // 可持续更新的业务树与显示层选择分别设置。
-        var tree = chart.AddSeries(new TreemapSeries<TreemapValue>("warehouse", "Warehouse area", new TreeAdapter()));
+        var tree = chart.AddSeries(new TreemapSeries<TreemapValue>("warehouse", "仓库面积", new TreeAdapter()));
         tree.FocusId = focus;
         tree.AddPoints(new[]
         {
-            new TreemapValue("freight", null, "Freight", 0, 2101, new Color32(76, 167, 194, 255)),
-            new TreemapValue("dock", "freight", "Docks", 62, 2102, new Color32(54, 129, 154, 255)),
-            new TreemapValue("consolidation", "freight", "Consolidation", 45, 2103, new Color32(64, 151, 177, 255)),
-            new TreemapValue("dispatch", "freight", "Dispatch", 33, 2104, new Color32(76, 141, 172, 255)),
-            new TreemapValue("repair", null, "Maintenance", 0, 2151, new Color32(171, 101, 130, 255)),
-            new TreemapValue("workshop", "repair", "Workshop", 32, 2152, new Color32(158, 82, 121, 255)),
-            new TreemapValue("inspection", "repair", "Inspection", 26, 2153, new Color32(150, 83, 142, 255)),
-            new TreemapValue("admin", null, "Office", 24, 2201, new Color32(137, 119, 173, 255))
+            new TreemapValue("freight", null, "货运", 0, 2101, new Color32(76, 167, 194, 255)),
+            new TreemapValue("dock", "freight", "装卸区", 62, 2102, new Color32(54, 129, 154, 255)),
+            new TreemapValue("consolidation", "freight", "集货区", 45, 2103, new Color32(64, 151, 177, 255)),
+            new TreemapValue("dispatch", "freight", "发运区", 33, 2104, new Color32(76, 141, 172, 255)),
+            new TreemapValue("repair", null, "维修区", 0, 2151, new Color32(171, 101, 130, 255)),
+            new TreemapValue("workshop", "repair", "车间", 32, 2152, new Color32(158, 82, 121, 255)),
+            new TreemapValue("inspection", "repair", "检验区", 26, 2153, new Color32(150, 83, 142, 255)),
+            new TreemapValue("admin", null, "办公区", 24, 2201, new Color32(137, 119, 173, 255))
         });
     }
 
@@ -1017,7 +1097,7 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildGraph(PlotChart chart, bool usePositions)
     {
         // 相同的节点与关系记录可以选择不同布局来解释。
-        var graph = chart.AddSeries(new GraphSeries<NetworkNode, NetworkLink>("transit", "Regional links", new NetworkAdapter()));
+        var graph = chart.AddSeries(new GraphSeries<NetworkNode, NetworkLink>("transit", "区域线路", new NetworkAdapter()));
         graph.SetLayout(usePositions ? GraphLayout.Circular : GraphLayout.ForceDirected, true);
         if (usePositions)
         {
@@ -1035,15 +1115,15 @@ public sealed class ChartGallerySample : MonoBehaviour
         var transfer = new Color32(241, 179, 103, 255);
         graph.AddPoints(new[]
         {
-            new NetworkNode("north", "North Pass", 2301), new NetworkNode("terminal", "Central", 2302, core),
-            new NetworkNode("hill", "Hill Dock", 2303, transfer), new NetworkNode("west", "West Point", 2304),
-            new NetworkNode("dock", "Ferry", 2305, transfer), new NetworkNode("east", "East Gate", 2306),
-            new NetworkNode("park", "City Park", 2307), new NetworkNode("yard", "Depot", 2308, core)
+            new NetworkNode("north", "北通道", 2301), new NetworkNode("terminal", "中心站", 2302, core),
+            new NetworkNode("hill", "山站码头", 2303, transfer), new NetworkNode("west", "西站", 2304),
+            new NetworkNode("dock", "渡口", 2305, transfer), new NetworkNode("east", "东门", 2306),
+            new NetworkNode("park", "市民公园", 2307), new NetworkNode("yard", "车场", 2308, core)
         });
         graph.SetLinks(new[]
         {
-            new NetworkLink("north", "terminal", 11, "Northern Express", 2351),
-            new NetworkLink("terminal", "hill", 8, "Hill Branch", 2352), new NetworkLink("west", "terminal", 9, recordId: 2353),
+            new NetworkLink("north", "terminal", 11, "北线快车", 2351),
+            new NetworkLink("terminal", "hill", 8, "山站支线", 2352), new NetworkLink("west", "terminal", 9, recordId: 2353),
             new NetworkLink("terminal", "dock", 13, recordId: 2354), new NetworkLink("dock", "terminal", 7, recordId: 2355),
             new NetworkLink("dock", "east", 5, recordId: 2356), new NetworkLink("west", "park", 6, recordId: 2357),
             new NetworkLink("park", "terminal", 10, recordId: 2358), new NetworkLink("park", "yard", 4, recordId: 2359),
@@ -1056,17 +1136,17 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildSankey(PlotChart chart)
     {
         // 各列由拓扑深度决定，同一流量在两端拥有一致带宽。
-        var flow = chart.AddSeries(new SankeySeries<NetworkNode, NetworkLink>("power", "Power distribution", new NetworkAdapter()));
+        var flow = chart.AddSeries(new SankeySeries<NetworkNode, NetworkLink>("power", "电力分配", new NetworkAdapter()));
         flow.AddPoints(new[]
         {
-            new NetworkNode("wind", "Wind", 2401, new Color32(94, 211, 182, 255)),
-            new NetworkNode("solar", "Solar", 2402, new Color32(245, 184, 105, 255)),
-            new NetworkNode("reserve", "Reserve", 2403, new Color32(178, 157, 233, 255)),
-            new NetworkNode("north", "North grid", 2404, new Color32(86, 169, 226, 255)),
-            new NetworkNode("south", "South grid", 2405, new Color32(89, 187, 197, 255)),
-            new NetworkNode("homes", "Housing", 2406, new Color32(112, 188, 227, 255)),
-            new NetworkNode("port", "Port", 2407, new Color32(108, 205, 168, 255)),
-            new NetworkNode("storage", "Storage", 2408, new Color32(229, 143, 168, 255))
+            new NetworkNode("wind", "风电", 2401, new Color32(94, 211, 182, 255)),
+            new NetworkNode("solar", "光伏", 2402, new Color32(245, 184, 105, 255)),
+            new NetworkNode("reserve", "备用电源", 2403, new Color32(178, 157, 233, 255)),
+            new NetworkNode("north", "北部电网", 2404, new Color32(86, 169, 226, 255)),
+            new NetworkNode("south", "南部电网", 2405, new Color32(89, 187, 197, 255)),
+            new NetworkNode("homes", "居民用电", 2406, new Color32(112, 188, 227, 255)),
+            new NetworkNode("port", "港口", 2407, new Color32(108, 205, 168, 255)),
+            new NetworkNode("storage", "储能", 2408, new Color32(229, 143, 168, 255))
         });
         flow.SetLinks(new[]
         {
@@ -1134,10 +1214,10 @@ public sealed class ChartGallerySample : MonoBehaviour
     private void RegisterSpatialPages()
     {
         // 每页用不同业务方向，鼠标拖动可核对真实深度。
-        Register("bar3d", "3D columns", "Output by shift and route · drag to rotate · right click changes projection", BuildBar3D);
-        Register("line3d", "3D trajectory", "Survey path with a missing leg · drag to rotate · right click changes projection", BuildLine3D);
-        Register("pie3d", "3D ring", "Shipment shares and real sidewalls · drag to rotate · right click changes projection", BuildPie3D);
-        Register("pyramid", "3D pyramid", "Capacity tiers by volume · drag to rotate · right click changes projection", BuildPyramid);
+        Register("bar3d", "三维柱状图", "按班次和线路查看产量 · 左键拖动旋转 · 右键切换投影", BuildBar3D);
+        Register("line3d", "三维轨迹", "测量轨迹包含缺测段 · 左键拖动旋转 · 右键切换投影", BuildLine3D);
+        Register("pie3d", "三维环形图", "带立体侧壁的货运占比 · 左键拖动旋转 · 右键切换投影", BuildPie3D);
+        Register("pyramid", "三维金字塔图", "按各层体积展示容量 · 左键拖动旋转 · 右键切换投影", BuildPyramid);
     }
 
     /// <summary>将当前页和空间交互关联。</summary>
@@ -1192,9 +1272,9 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildBar3D(PlotChart chart)
     {
         // 水平两个方向独立确定柱槽，垂直方向保留正负业务幅值。
-        var series = chart.AddSeries(new Bar3DSeries<ChartPoint3D>("shift", "Route output", new SpatialAdapter(),
+        var series = chart.AddSeries(new Bar3DSeries<ChartPoint3D>("shift", "线路产量", new SpatialAdapter(),
             new Color32(101, 212, 201, 255)));
-        series.SetAxisLabels("Shift", "Output", "Route");
+        series.SetAxisLabels("班次", "产量", "线路");
         series.FixedRange = new ChartRange3D(new Vector3(-0.5f, -15, -0.5f), new Vector3(3.5f, 60, 2.5f));
         series.SetFootprint(new Vector2(0.18f, 0.21f));
         var colors = new[] { new Color32(87, 195, 217, 255), new Color32(126, 210, 175, 255), new Color32(243, 177, 113, 255) };
@@ -1209,7 +1289,7 @@ public sealed class ChartGallerySample : MonoBehaviour
                 float value = 27f + 19f * Mathf.Sin(1.3f * shift + route) + 5f * route;
                 if (shift == 3 && route == 0) value = -8f;
                 series.AddPoint(new ChartPoint3D(new Vector3(shift, value, route),
-                    $"Route {route + 1}, shift {shift + 1}", 2500 + route * 4 + shift, colors[route]));
+                    $"线路 {route + 1}，班次 {shift + 1}", 2500 + route * 4 + shift, colors[route]));
             }
         }
     }
@@ -1219,9 +1299,9 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildLine3D(PlotChart chart)
     {
         // 坐标由路径记录提供，缺测点保留轨迹断裂。
-        var series = chart.AddSeries(new Line3DSeries<ChartPoint3D>("survey", "Survey path", new SpatialAdapter(),
+        var series = chart.AddSeries(new Line3DSeries<ChartPoint3D>("survey", "测量轨迹", new SpatialAdapter(),
             new Color32(96, 225, 203, 255)));
-        series.SetAxisLabels("East", "Altitude", "North");
+        series.SetAxisLabels("东向", "海拔", "北向");
         series.SetStyle(new Color32(96, 225, 203, 255), 3.4f, true);
         series.FixedRange = new ChartRange3D(new Vector3(-3, 0, -3), new Vector3(3, 4.8f, 3));
         for (int index = 0; index <= 28; index++)
@@ -1230,7 +1310,7 @@ public sealed class ChartGallerySample : MonoBehaviour
             float angle = index * 0.42f;
             var point = index == 13 ? new Vector3(float.NaN, 0, 0) :
                 new Vector3(Mathf.Cos(angle) * 2.3f, 0.45f + index * 0.141f, Mathf.Sin(angle) * 2.15f);
-            series.AddPoint(new ChartPoint3D(point, $"Survey {index + 1:00}", 2600 + index));
+            series.AddPoint(new ChartPoint3D(point, $"测点 {index + 1:00}", 2600 + index));
         }
     }
 
@@ -1239,13 +1319,13 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildPie3D(PlotChart chart)
     {
         // 饼面的实体厚度和内孔会随观察角改变可见轮廓。
-        var series = chart.AddSeries(new Pie3DSeries<ChartValue>("tonnage", "Route tonnage", new ChartValueAdapter()));
+        var series = chart.AddSeries(new Pie3DSeries<ChartValue>("tonnage", "运输吨位", new ChartValueAdapter()));
         series.View = new ChartView3D(15f, -48f, true);
         series.SetShape(0.27f, 0.44f, 3.5f);
         series.AddPoints(new[]
         {
-            new ChartValue("Rail", 38, 2701), new ChartValue("Road", 31, 2702),
-            new ChartValue("Port", 19, 2703), new ChartValue("Local", 12, 2704)
+            new ChartValue("铁路", 38, 2701), new ChartValue("公路", 31, 2702),
+            new ChartValue("港运", 19, 2703), new ChartValue("本地配送", 12, 2704)
         });
     }
 
@@ -1254,13 +1334,13 @@ public sealed class ChartGallerySample : MonoBehaviour
     private static void BuildPyramid(PlotChart chart)
     {
         // 每个阶段真实占据不同大小的方形截面。
-        var series = chart.AddSeries(new Pyramid3DSeries<ChartValue>("capacity", "Depot capacity", new ChartValueAdapter()));
+        var series = chart.AddSeries(new Pyramid3DSeries<ChartValue>("capacity", "车场容量", new ChartValueAdapter()));
         series.View = new ChartView3D(-32f, -18f, true);
         series.SetStages(PyramidStageMeasure.Volume, 0.024f);
         series.AddPoints(new[]
         {
-            new ChartValue("Express", 9, 2801), new ChartValue("Priority", 18, 2802),
-            new ChartValue("Regional", 29, 2803), new ChartValue("Bulk", 44, 2804)
+            new ChartValue("快速", 9, 2801), new ChartValue("优先", 18, 2802),
+            new ChartValue("区域", 29, 2803), new ChartValue("散货", 44, 2804)
         });
     }
 
