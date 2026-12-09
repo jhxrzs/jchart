@@ -345,12 +345,15 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
 
 ## 仓库结构
 
+在 Unity 的 Project 面板展开 **Packages → JH_Chart → Runtime → Core**，可以按图种找到具体系列。折线和柱图的预制体与对应系列存放在各自的图种目录。完整索引见[图表覆盖清单](Documentation~/ChartCoverage.md)。
+
 ```text
 Runtime/
   Core/Basic/                      图表接口、容量容器、数据处理器与渲染基类
+  Core/Composition/                绘图区、坐标轴、网格、拾取与跨图种共享基类
   Core/LineChart/                  折线图、坐标轴、悬停、材质、着色器和预制体
   Core/BarChart/                   柱状图布局、系列、渲染和预制体
-  Core/Composition/                可组合绘图区、二维和三维系列、共享几何与拾取
+  Core/PieChart/、Core/ScatterChart/ 等  各图种的专用系列及数据映射
   com.jh.chart.runtime.asmdef      运行时程序集定义
 Samples~/
   LineChartSample/                 实时滚动折线与渐变面积
@@ -360,6 +363,7 @@ Samples~/
 Documentation~/
   Images/                          README 中的实跑截图
 Tests~/
+  Compatibility/                   多版本导入、构建与样例验证
   Performance/                     Windows Player 基准与功能回归
 package.json                      Unity Package Manager 包清单
 ```

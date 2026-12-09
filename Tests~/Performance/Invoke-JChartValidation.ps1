@@ -96,48 +96,52 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     [IO.File]::WriteAllText($chart, $source)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'JChartTimingProbe.cs') -Destination (Join-Path $package 'Runtime')
 
+    # 按运行时脚本名识别能力，让历史基线与新目录都能安装对应的用例。
+    $runtimeScripts = Get-ChildItem -LiteralPath (Join-Path $package 'Runtime/Core') -Filter '*.cs' -File -Recurse |
+        Select-Object -ExpandProperty Name
+
     # 基线只装入共享的运行代码，当前版本再装入功能用例。
     $scripts = @('JChartEndToEnd.cs', 'JChartValidationLog.cs', 'Editor/JChartValidationEditor.cs')
-    if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Radial/LiquidSeries.cs')) {
+    if ($runtimeScripts -contains 'LiquidSeries.cs') {
         # 可选压力对照在所有支持动态液位的版本使用同一个驱动。
         if (!$BenchmarkOnly -or $AnimationBenchmark) { $scripts += 'JChartAnimationValidation.cs' }
     }
     if (!$BenchmarkOnly) {
         $scripts += @('JChartValidation.cs', 'JChartTimingValidation.cs', 'JChartMeshValidation.cs', 'JChartDataValidation.cs',
             'JChartGridWidthValidation.cs')
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/LineSeries.Shapes.cs')) {
+        if ($runtimeScripts -contains 'LineSeries.Shapes.cs') {
             # 用真实线段和面积网格检查插值及裁剪语义。
             $scripts += 'JChartLineShapeValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Spatial/Pyramid3DSeries.cs')) {
+        if ($runtimeScripts -contains 'Pyramid3DSeries.cs') {
             # 空间测试使用可见网格检查投影、遮挡和旋转。
             $scripts += 'JChartSpatialValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Topology/SankeySeries.cs')) {
+        if ($runtimeScripts -contains 'SankeySeries.cs') {
             # 验证树节点、连接和流量在实际图形中对应源数据。
             $scripts += 'JChartTopologyValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/GanttSeries.cs')) {
+        if ($runtimeScripts -contains 'GanttSeries.cs') {
             # 从实际已提交的几何验证业务图种。
             $scripts += 'JChartIndicatorValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/CalendarHeatmapSeries.cs')) {
+        if ($runtimeScripts -contains 'CalendarHeatmapSeries.cs') {
             # 独立坐标保留原始值和可见位置。
             $scripts += 'JChartCoordinateValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Multivariate/RadarSeries.cs')) {
+        if ($runtimeScripts -contains 'RadarSeries.cs') {
             # 多维图测试包含真实轴标签、闭合面积与独立值域。
             $scripts += 'JChartMultivariateValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Cartesian/HeatmapSeries.cs')) {
+        if ($runtimeScripts -contains 'HeatmapSeries.cs') {
             # 验证金融实体和对应不同强度的实际颜色网格。
             $scripts += 'JChartFinancialHeatValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Radial/RingSeries.cs')) {
+        if ($runtimeScripts -contains 'RingSeries.cs') {
             # 检查新增图种的几何、数据比例和真实拾取行为。
             $scripts += 'JChartRadialScatterValidation.cs'
         }
-        if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/BarSeriesGroup.cs')) {
+        if ($runtimeScripts -contains 'BarSeriesGroup.cs') {
             # 混合类型共享轴、缺测和网格分批均由实际 Canvas 验收。
             $scripts += 'JChartCompositionValidation.cs'
         }
