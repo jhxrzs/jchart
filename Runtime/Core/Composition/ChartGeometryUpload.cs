@@ -1,16 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.UI;
 
 namespace JH
 {
     /// <summary>直接上传图种生成的任意二维索引几何。</summary>
     internal sealed class ChartGeometryUpload
     {
-        /// <summary>用于识别原有 uGUI 网格特效的可复用缓冲。</summary>
-        private readonly List<Component> _effects = new();
-
         /// <summary>由当前 Graphic 拥有的动态网格。</summary>
         private Mesh _mesh;
 
@@ -19,16 +15,6 @@ namespace JH
 
         /// <summary>动态网格已经配置的索引数量。</summary>
         private int _indexCount;
-
-        /// <summary>检查能否使用动态网格提交阶段。</summary>
-        /// <param name="graphic">接收几何的 UI 图形。</param>
-        /// <returns>没有需要由 VertexHelper 执行的网格特效时返回 true。</returns>
-        internal bool CanSubmit(Graphic graphic)
-        {
-            // 按 uGUI 的默认组件查询方式判断兼容路径。
-            graphic.GetComponents(typeof(IMeshModifier), _effects);
-            return _effects.Count == 0;
-        }
 
         /// <summary>提交已经生成并分批的 UI 几何。</summary>
         /// <param name="vertices">与现有 Canvas 布局匹配的交错顶点。</param>
@@ -78,9 +64,10 @@ namespace JH
         /// <summary>释放该图形组件拥有的动态网格。</summary>
         internal void Release()
         {
-            // 编辑器路径不会创建运行时网格。
+            // 编辑器特效预览的网格也跟随所属图层立即释放。
             if (!_mesh) return;
-            Object.Destroy(_mesh);
+            if (Application.isPlaying) Object.Destroy(_mesh);
+            else Object.DestroyImmediate(_mesh);
             _mesh = null;
         }
     }

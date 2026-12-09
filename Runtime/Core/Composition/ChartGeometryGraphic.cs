@@ -18,6 +18,21 @@ namespace JH
         /// <summary>准备中的几何内容。</summary>
         private ChartGeometry _working = new();
 
+        /// <summary>按原图层上的组件顺序保存 uGUI 网格特效。</summary>
+        private readonly List<Component> _modifiers = new();
+
+        /// <summary>应用特效后才能确定大小的批次几何。</summary>
+        private ChartGeometry _modified;
+
+        /// <summary>传递一个原始批次经过所有网格特效后的三角形流。</summary>
+        private List<UIVertex> _effectStream;
+
+        /// <summary>当前视图实际读取的网格批次。</summary>
+        private ChartGeometry _presentation;
+
+        /// <summary>阻止创建子批次时重入当前特效处理。</summary>
+        private bool _preparing;
+
         /// <summary>额外批次共用的子 Graphic。</summary>
         private readonly List<ChartGeometryGraphic> _overflow = new();
 
@@ -26,6 +41,14 @@ namespace JH
 
         /// <summary>此 Graphic 对应的批次位置。</summary>
         private int _batch;
+
+        /// <summary>同一图层内的额外批次共用根组件的材质。</summary>
+        public override Material material
+        {
+            // 实例读取共同的基础材质，遮罩材质仍由每个 Graphic 各自管理。
+            get => _source ? _source.material : base.material;
+            set => base.material = value;
+        }
 
         /// <summary>开始一次图层几何写入。</summary>
         /// <returns>由图层复用的写入缓冲。</returns>
@@ -39,38 +62,106 @@ namespace JH
         /// <summary>发布完整的图层几何。</summary>
         public void CommitFrame()
         {
-            // 首批画面由当前 Graphic 提交。
+            // 优先发布新几何，然后用同一套刷新路径同步特效批次。
             (_displayed, _working) = (_working, _displayed);
             SetVerticesDirty();
+        }
 
-            // 只在超过顶点预算时创建额外绘制组件。
-            int required = Mathf.Max(0, _displayed.BatchCount - 1);
-            while (_overflow.Count < required) _overflow.Add(CreateOverflow(_overflow.Count + 1));
-
-            // 数据收缩后回收多余批次，后续增长时复用。
-            for (int index = 0; index < _overflow.Count; index++)
+        /// <summary>同步数据和 uGUI 网格效果产生的顶点刷新请求。</summary>
+        public override void SetVerticesDirty()
+        {
+            // uGUI 添加、移除或修改特效时也走此入口，静态图层无需再写数据。
+            if (!_source && !_preparing && isActiveAndEnabled)
             {
-                // activeSelf 保持和最新提交的批次数量一致。
-                var graphic = _overflow[index];
-                graphic.gameObject.SetActive(index < required);
-                if (index < required) graphic.SetVerticesDirty();
+                // 在 Canvas 处理队列开始前创建必要的批次图形。
+                _preparing = true;
+                try
+                {
+                    // 使用整个特效输出的实际三角形数确定安全批次。
+                    PreparePresentation();
+                    SyncOverflow();
+                }
+                finally
+                {
+                    // 释放保护后才让 uGUI 提交这一版图形。
+                    _preparing = false;
+                }
             }
+
+            // 由标准 Graphic 流程将图层登记到 Canvas。
+            base.SetVerticesDirty();
+        }
+
+        /// <summary>更新整个图层使用的基础材质。</summary>
+        public override void SetMaterialDirty()
+        {
+            // 子批次读取同一材质并继续由 uGUI 更新遮罩状态。
+            base.SetMaterialDirty();
+            foreach (var graphic in _overflow) graphic.SetMaterialDirty();
         }
 
         /// <summary>在 uGUI 重建阶段提交当前图形批次。</summary>
         protected override void UpdateGeometry()
         {
-            // 保留编辑器和 Shadow、Outline 等网格效果的 uGUI 原有路径。
-            if (!Application.isPlaying || !_upload.CanSubmit(this))
+            // 未添加特效的编辑器预览使用 uGUI 默认路径。
+            var source = _source ? _source : this;
+            if (!Application.isPlaying && source._presentation != source._modified)
             {
-                // 旧路径承担网格特效及编辑器预览。
+                // 兼容普通编辑器图形的重建过程。
                 base.UpdateGeometry();
                 return;
             }
 
-            // 运行时画面直接读取当前提交的几何缓冲。
-            var source = _source ? _source : this;
-            source._displayed.SubmitBatch(_batch, _upload, canvasRenderer);
+            // 特效已经按实际输出分批，无需再次扩张顶点。
+            (source._presentation ?? source._displayed).SubmitBatch(_batch, _upload, canvasRenderer);
+        }
+
+        /// <summary>按 uGUI 组件顺序生成 Mesh 特效，再分配 Canvas 批次。</summary>
+        private void PreparePresentation()
+        {
+            // 先收集活动的标准特效，以及实现自定义网格接口的组件。
+            _presentation = _displayed;
+            if (_displayed.BatchCount == 0) return;
+            GetComponents(typeof(IMeshModifier), _modifiers);
+            _modifiers.RemoveAll(component => component is BaseMeshEffect effect && !effect.IsActive());
+            if (_modifiers.Count == 0) return;
+
+            // 每个原始批次先执行完整的 uGUI 特效链，再将实际输出切成安全批次。
+            _modified ??= new ChartGeometry();
+            _effectStream ??= new List<UIVertex>();
+            _modified.Clear();
+            using var helper = new VertexHelper();
+            for (int index = 0; index < _displayed.BatchCount; index++)
+            {
+                // uGUI 的标准特效和自定义实现都读到完整的原始批次。
+                _displayed.CopyBatch(index, helper);
+                foreach (var component in _modifiers) ((IMeshModifier)component).ModifyMesh(helper);
+
+                // 顶点流保留原始效果绘制顺序，并以实际顶点数约束提交。
+                _effectStream.Clear();
+                helper.GetUIVertexStream(_effectStream);
+                _modified.AppendTriangleStream(_effectStream);
+            }
+
+            // 整个图层在完整处理完成后切换到新结果。
+            _presentation = _modified;
+        }
+
+        /// <summary>根据当前批次数复用或创建 Canvas 子图层。</summary>
+        private void SyncOverflow()
+        {
+            // 只在超过单一批次的预算时创建额外绘制组件。
+            int required = Mathf.Max(0, _presentation.BatchCount - 1);
+            while (_overflow.Count < required) _overflow.Add(CreateOverflow(_overflow.Count + 1));
+
+            // 数据或效果收缩后回收多余批次。
+            for (int index = 0; index < _overflow.Count; index++)
+            {
+                // 可用的 Graphic 按相同提交时序更新。
+                var graphic = _overflow[index];
+                graphic.gameObject.SetActive(index < required);
+                if (index < required) graphic.SetVerticesDirty();
+            }
         }
 
         /// <summary>释放图层持有的运行时网格。</summary>
@@ -87,7 +178,7 @@ namespace JH
         {
             // 追加 Graphic 和主 Graphic 读取同一份已经提交的缓冲。
             var source = _source ? _source : this;
-            source._displayed.CopyBatch(_batch, vertices);
+            (source._presentation ?? source._displayed).CopyBatch(_batch, vertices);
         }
 
         /// <summary>创建能重用相同坐标原点的额外绘制组件。</summary>
@@ -97,6 +188,7 @@ namespace JH
         {
             // 所有批次使用完全相同的图层尺寸与原点。
             var child = new GameObject("Geometry batch", typeof(RectTransform));
+            child.SetActive(false);
             var rect = (RectTransform)child.transform;
             rect.SetParent(transform, false);
             rect.anchorMin = Vector2.zero;

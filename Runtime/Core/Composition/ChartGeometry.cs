@@ -150,6 +150,23 @@ namespace JH
             batch.CopyTo(vertices);
         }
 
+        /// <summary>按实际扩张后的三角形流写入符合 Canvas 限制的批次。</summary>
+        /// <param name="stream">原有图层经过全部网格特效后的顶点。</param>
+        internal void AppendTriangleStream(List<UIVertex> stream)
+        {
+            // 先处理完整的三角形，并保留网格特效设置的全部顶点通道。
+            for (int index = 0; index + 2 < stream.Count; index += 3)
+            {
+                // 三角形从头到尾由同一个 Canvas 批次持有。
+                var batch = GetBatch(3);
+                int first = batch.Vertices.Count;
+                batch.AddVertex(new PackedVertex(stream[index]));
+                batch.AddVertex(new PackedVertex(stream[index + 1]));
+                batch.AddVertex(new PackedVertex(stream[index + 2]));
+                batch.AddTriangle(first, first + 1, first + 2);
+            }
+        }
+
         /// <summary>将一个已准备的批次直接提交给 Canvas。</summary>
         /// <param name="index">图层内的批次位置。</param>
         /// <param name="mesh">对应图形持有的可复用动态网格。</param>
@@ -239,7 +256,16 @@ namespace JH
             /// <param name="uv">当前顶点的纹理坐标。</param>
             internal void AddVertex(Vector2 position, Color32 color, Vector2 uv)
             {
+                // 基础图元与经过 uGUI 特效的顶点共用同一个批次入口。
+                AddVertex(new PackedVertex(position, color, uv));
+            }
+
+            /// <summary>追加一个已经确定所有通道的顶点。</summary>
+            /// <param name="vertex">当前图层采用的顶点数据。</param>
+            internal void AddVertex(PackedVertex vertex)
+            {
                 // 在写入时累计包围盒，提交阶段无需再次访问全部顶点。
+                Vector2 position = vertex.Position;
                 if (Vertices.Count == 0) _minimum = _maximum = position;
                 else
                 {
@@ -249,7 +275,7 @@ namespace JH
                 }
 
                 // 顶点布局与现有动态 Canvas 网格一致。
-                Vertices.Add(new PackedVertex(position, color, uv));
+                Vertices.Add(vertex);
             }
 
             /// <summary>写入一个三角形的顶点索引。</summary>
@@ -306,6 +332,24 @@ namespace JH
                 _tangent = new Vector4(1f, 0f, 0f, -1f);
                 _color = color;
                 _uv0 = uv;
+            }
+
+            /// <summary>用于累计 Canvas 批次边界的局部平面坐标。</summary>
+            internal Vector2 Position => _position;
+
+            /// <summary>保存 uGUI 特效输出的各个顶点通道。</summary>
+            /// <param name="vertex">待写入的扩张后顶点。</param>
+            internal PackedVertex(UIVertex vertex)
+            {
+                // 兼容自定义网格效果写入的法线、颜色、切线和纹理分量。
+                _position = vertex.position;
+                _normal = vertex.normal;
+                _tangent = vertex.tangent;
+                _color = vertex.color;
+                _uv0 = vertex.uv0;
+                _uv1 = vertex.uv1;
+                _uv2 = vertex.uv2;
+                _uv3 = vertex.uv3;
             }
 
             /// <summary>将交错数据转换为 uGUI 网格效果使用的格式。</summary>
