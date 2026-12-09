@@ -1,4 +1,4 @@
-#if UNITY_2021_2_OR_NEWER
+#if NET_STANDARD_2_1
 using System.Buffers;
 #else
 using System;
@@ -10,7 +10,7 @@ namespace JH
     /// <typeparam name="T">采样点或批量筛选标记的类型。</typeparam>
     internal static class ChartArrayPool<T> where T : struct
     {
-#if !UNITY_2021_2_OR_NEWER
+#if !NET_STANDARD_2_1
         /// <summary>旧版 .NET 每个线程保留最近使用的最大缓冲。</summary>
         [ThreadStatic] private static T[] _available;
 #endif
@@ -20,7 +20,7 @@ namespace JH
         /// <returns>归还前由调用者独占的工作缓冲。</returns>
         internal static T[] Rent(int count)
         {
-#if UNITY_2021_2_OR_NEWER
+#if NET_STANDARD_2_1
             // 新版 .NET 使用内置的共享数组池。
             return ArrayPool<T>.Shared.Rent(count);
 #else
@@ -36,7 +36,7 @@ namespace JH
         /// <param name="buffer">本轮已使用完毕的数组。</param>
         internal static void Return(T[] buffer)
         {
-#if UNITY_2021_2_OR_NEWER
+#if NET_STANDARD_2_1
             // 内置池决定该尺寸的缓冲是否继续保留。
             ArrayPool<T>.Shared.Return(buffer);
 #else

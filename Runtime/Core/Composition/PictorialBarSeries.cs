@@ -21,7 +21,7 @@ namespace JH
     /// <typeparam name="TPoint">业务原始记录类型。</typeparam>
     public sealed class PictorialBarSeries<TPoint> : BarLayoutSeries<TPoint> where TPoint : struct
     {
-#if !UNITY_2021_2_OR_NEWER
+#if !NET_STANDARD_2_1
         /// <summary>旧版 Unity 用于裁剪输入的可复用顶点缓冲。</summary>
         private readonly Vector2[] _clipPolygon = new Vector2[12];
 
@@ -157,7 +157,7 @@ namespace JH
                 0f, column.Origin.Id);
 
             // 安全地重用同一段裁切缓冲来绘制各个符号。
-#if UNITY_2021_2_OR_NEWER
+#if NET_STANDARD_2_1
             Span<Vector2> polygon = stackalloc Vector2[12];
             Span<Vector2> buffer = stackalloc Vector2[12];
 #else
@@ -170,7 +170,7 @@ namespace JH
                 float bottom = (float)Math.Max(0d, (first - index) / (1d - _gap));
                 float top = (float)Math.Min(1d, (last - index) / (1d - _gap));
                 if (bottom >= top) continue;
-#if UNITY_2021_2_OR_NEWER
+#if NET_STANDARD_2_1
                 shape.AsSpan().CopyTo(polygon);
 #else
                 Array.Copy(shape, polygon, shape.Length);

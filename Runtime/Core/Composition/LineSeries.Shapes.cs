@@ -27,7 +27,7 @@ namespace JH
     /// <typeparam name="TPoint">原始业务记录类型。</typeparam>
     public sealed partial class LineSeries<TPoint> where TPoint : struct
     {
-#if !UNITY_2021_2_OR_NEWER
+#if !NET_STANDARD_2_1
         /// <summary>旧版 Unity 用于裁剪输入的可复用顶点缓冲。</summary>
         private readonly Vector2[] _clipPolygon = new Vector2[10];
 
@@ -270,7 +270,7 @@ namespace JH
         {
             // 不为垂直边和贴合基线的区域准备退化图形。
             if (a.x == b.x || a.y == baseline && b.y == baseline) return;
-#if UNITY_2021_2_OR_NEWER
+#if NET_STANDARD_2_1
             Span<Vector2> polygon = stackalloc Vector2[10];
             Span<Vector2> buffer = stackalloc Vector2[10];
 #else
