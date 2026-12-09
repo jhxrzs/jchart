@@ -87,7 +87,7 @@ public sealed class CompositeChartSample : MonoBehaviour
             new Vector2(34f, -88f), new Vector2(-34f, -57f));
         Label(subtitle, "Temperature, arrivals and planned capacity", 15f, Muted);
 
-        // 各图例按钮只切换一个稳定身份的系列。
+        // 每个图例按钮只控制自己对应的系列。
         var tool = Box("Legend", card, new Vector2(0f, 1f), new Vector2(1f, 1f),
             new Vector2(34f, -135f), new Vector2(-34f, -98f));
         var plotHost = Box("Shared plot", card, Vector2.zero, Vector2.one, new Vector2(24f, 55f),
@@ -103,7 +103,7 @@ public sealed class CompositeChartSample : MonoBehaviour
     /// <param name="toolbar">用于系列开关的父节点。</param>
     private void BindData(RectTransform toolbar)
     {
-        // 类目用稳定身份与显示标签关联，左右轴具有独立单位。
+        // 用星期 ID 对齐三个系列，左轴显示温度，右轴显示人数。
         var days = new ChartAxis("day", ChartAxisSide.Bottom) { TickCount = 7 };
         days.SetCategories(new[]
         {

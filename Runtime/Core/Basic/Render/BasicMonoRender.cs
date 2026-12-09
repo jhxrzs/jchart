@@ -6,8 +6,9 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  基础图表渲染类
+    ///  通过 Unity 脚本更新画面的图表渲染组件。
     /// </summary>
+    /// <typeparam name="TPoint">渲染组件所用的图表数据点类型。</typeparam>
     public abstract class BasicMonoRender<TPoint> : BasicMono<TPoint>, IChartRender
         where TPoint : struct
     {

@@ -28,7 +28,7 @@ namespace JH
         /// <summary>
         ///  图表的渲染器列表
         /// </summary>
-        private IChartRender[] _renders;
+        private IChartRender[] _cachedRenderers;
 
         /// <summary>最近一次使层级组件失效的版本。</summary>
         private int _componentVersion;
@@ -44,29 +44,29 @@ namespace JH
             get
             {
                 // 如果渲染器列表已经被缓存，则直接返回
-                if (_renders != null) return _renders;
+                if (_cachedRenderers != null) return _cachedRenderers;
 
                 // 按当前图表的组件归属建立一次渲染列表。
-                _renders = this.FindOwnedChartComponents<IChartRender>();
+                _cachedRenderers = this.FindOwnedChartComponents<IChartRender>();
 
                 //按照优先级排序
-                if (_renders.Length > 1)
-                    Array.Sort(_renders, Comparison);
+                if (_cachedRenderers.Length > 1)
+                    Array.Sort(_cachedRenderers, CompareRenderPriority);
 
-                return _renders;
+                return _cachedRenderers;
             }
         }
 
         /// <summary>
         ///  按照优先级对处理器进行排序后的集合
         /// </summary>
-        private IProcessor<TPoint>[] _sortedProcessors;
+        private IProcessor<TPoint>[] _processorsByPriority;
 
         /// <summary>
         ///  数据处理器列表
         /// </summary>
         public IProcessor<TPoint>[] Processors =>
-            _sortedProcessors ?? (_sortedProcessors = this.FindOwnedChartComponents<IProcessor<TPoint>>()
+            _processorsByPriority ?? (_processorsByPriority = this.FindOwnedChartComponents<IProcessor<TPoint>>()
                 .OrderBy(processor => processor.Priority).ToArray());
 
         /// <summary>
@@ -85,8 +85,8 @@ namespace JH
         protected virtual void InvalidateComponents()
         {
             // 渲染器和处理器都在下次访问时重新解析。
-            _renders = null;
-            _sortedProcessors = null;
+            _cachedRenderers = null;
+            _processorsByPriority = null;
             _componentVersion++;
         }
 
@@ -141,28 +141,34 @@ namespace JH
         }
 
         /// <summary>
-        ///  添加数据点到图表数据中，并且可以选择是否进行处理和刷新
+        ///  添加一个数据点。
         /// </summary>
-        private void AddPoint(TPoint point, bool processAndResRefresh)
+        /// <param name="point">要保存的原始数据点。</param>
+        /// <param name="refreshAfterChange">添加后是否请求刷新。</param>
+        private void AddPoint(TPoint point, bool refreshAfterChange)
         {
+            // 数据容器可用时写入数据点。
             if (DataList == null) return;
             DataList.Add(point);
 
-            if (!processAndResRefresh) return;
+            // 单次写入可以立即请求刷新，批量写入交给调用方统一刷新。
+            if (!refreshAfterChange) return;
             Refresh();
         }
 
         /// <summary>
-        ///  添加数据点到图表数据中
+        ///  添加一个数据点并请求刷新。
         /// </summary>
+        /// <param name="point">要保存的原始数据点。</param>
         public void AddPoint(TPoint point)
         {
             AddPoint(point, true);
         }
 
         /// <summary>
-        ///  添加多个数据点到图表数据中
+        ///  添加一批数据点并请求一次刷新。
         /// </summary>
+        /// <param name="points">按枚举顺序写入的数据点。</param>
         public void AddPoints(IEnumerable<TPoint> points)
         {
             if (points == null) return;
@@ -186,8 +192,9 @@ namespace JH
         }
 
         /// <summary>
-        ///  添加多个数据点到图表数据中
+        ///  按数组顺序添加数据点并请求一次刷新。
         /// </summary>
+        /// <param name="points">要写入的数据点数组。</param>
         public void AddPoints(TPoint[] points)
         {
             if (points == null) return;
@@ -201,21 +208,28 @@ namespace JH
         }
 
         /// <summary>
-        ///  从图表数据中移除数据点，并且可以选择是否进行处理和刷新
+        ///  尝试移除一个数据点。
         /// </summary>
-        private bool RemovePoint(TPoint point, bool processAndResRefresh)
+        /// <param name="point">要移除的原始数据点。</param>
+        /// <param name="refreshAfterChange">移除成功后是否请求刷新。</param>
+        /// <returns>成功移除时返回 true。</returns>
+        private bool RemovePoint(TPoint point, bool refreshAfterChange)
         {
+            // 找到数据容器后尝试删除数据点。
             if (DataList == null) return false;
             var success = DataList.Remove(point);
             if (!success) return false;
-            if (!processAndResRefresh) return true;
+
+            // 批量删除期间，刷新由调用方在结束时发起。
+            if (!refreshAfterChange) return true;
             Refresh();
             return true;
         }
 
         /// <summary>
-        ///  从图表数据中移除数据点
+        ///  移除一个数据点，成功后请求刷新。
         /// </summary>
+        /// <param name="point">要移除的原始数据点。</param>
         public void RemovePoint(TPoint point)
         {
             RemovePoint(point, true);
@@ -324,10 +338,14 @@ namespace JH
         }
 
         /// <summary>
-        ///  比较两个渲染器的优先级
+        ///  比较两个渲染组件的绘制优先级。
         /// </summary>
-        private static int Comparison(IChartRender a, IChartRender b)
+        /// <param name="a">第一个渲染组件。</param>
+        /// <param name="b">第二个渲染组件。</param>
+        /// <returns>第一个优先级数值较小时为负，相等时为零，较大时为正。</returns>
+        private static int CompareRenderPriority(IChartRender a, IChartRender b)
         {
+            // 数字越小，渲染组件越先收到绘制请求。
             return a.Priority.CompareTo(b.Priority);
         }
 

@@ -3,8 +3,9 @@
 namespace JH
 {
     /// <summary>
-    ///  排序处理器接口
+    ///  根据比较器排列数据点的处理器。
     /// </summary>
+    /// <typeparam name="TPoint">参与排序的原始数据点类型。</typeparam>
     public interface ISort<TPoint> : IProcessor<TPoint>
         where TPoint : struct
     {
@@ -14,7 +15,7 @@ namespace JH
         IComparer<TPoint> Comparer { get; }
 
         /// <summary>
-        ///  按照Y值排序后的数据列表
+        ///  按此处理器的比较器排列的数据点。
         /// </summary>
         IReadOnlyList<TPoint> SortedData { get; }
 

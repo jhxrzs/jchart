@@ -65,7 +65,7 @@ public sealed class JChartEndToEnd : MonoBehaviour
     /// <summary>
     ///  对一组固定窗口与显示配置分别计时。
     /// </summary>
-    /// <param name="chart">待测的图表根组件。</param>
+    /// <param name="chart">待测的折线图。</param>
     /// <param name="line">用于验证最终网格内容的折线组件。</param>
     /// <param name="capacity">滚动窗口容量。</param>
     /// <param name="fullRendering">是否绘制全量点。</param>

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace JH
 {
     /// <summary>
-    ///  曲线图表渲染接口
+    ///  将二维轴坐标绘制成折线的组件。
     /// </summary>
     public class Vector2LineRender : BasicGraphicRender<Vector2>
     {
@@ -32,12 +32,12 @@ namespace JH
         private readonly ChartMesh _lineMesh = new ChartMesh();
 
         /// <summary>
-        ///  边界处理器
+        ///  此折线使用的绘图区和坐标范围。
         /// </summary>
         [SerializeField] [HideInInspector] private BoundaryHandler boundaryHandler;
 
         /// <summary>
-        ///  获取边界处理器
+        ///  当前绑定的边界组件。
         /// </summary>
         private BoundaryHandler BoundaryHandler => boundaryHandler;
 
@@ -70,10 +70,10 @@ namespace JH
         /// <summary>
         ///  尚未提供折线准备数据的旧图表使用的排序处理器。
         /// </summary>
-        private SortByX _sortByX;
+        private SortByX _legacySortByX;
 
-        /// <summary>上次准备折线时采用的排序组件归属。</summary>
-        private IChartRoot _renderOwner;
+        /// <summary>上次使用排序组件时所属的图表。</summary>
+        private IChartRoot _sortingChart;
 
         /// <summary>
         ///  是否全量渲染
@@ -112,34 +112,34 @@ namespace JH
         /// <summary>
         ///  降采样后的数据点列表
         /// </summary>
-        private List<Vector2> _downSampleData;
+        private List<Vector2> _sampledPoints;
 
         /// <summary>
         ///  最近一次刷新中使用的坐标映射。
         /// </summary>
-        private BoundaryHandler.Projection _projection;
+        private BoundaryHandler.Projection _displayProjection;
 
         /// <summary>
         ///  当前折线顶点和网格共用的坐标映射。
         /// </summary>
-        internal BoundaryHandler.Projection DisplayProjection => _projection;
+        internal BoundaryHandler.Projection DisplayProjection => _displayProjection;
 
         /// <summary>
-        ///  获取要渲染的原始数据
+        ///  取得本次绘制所需的轴坐标，并按需要降采样。
         /// </summary>
         /// <param name="chart">渲染器当前所属的图表。</param>
         /// <returns>按 X 有序且与当前渲染设置匹配的数据点。</returns>
-        private IReadOnlyList<Vector2> GetRenderData(IChartRoot chart)
+        private IReadOnlyList<Vector2> GetPointsForDrawing(IChartRoot chart)
         {
             // 从准备层读取轴值，旧扩展图表仍可提供原有排序结果。
-            var origin = (chart as ILinePlotSource)?.Plot.Points ?? GetLegacyRenderData(chart);
+            var origin = (chart as ILinePlotSource)?.Plot.Points ?? GetLegacySortedPoints(chart);
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 
             // 复用采样缓冲，只保留绘制所需的点。
-            if (_downSampleData is null) _downSampleData = new List<Vector2>(targetVertexCount);
-            LttbUtility.LttbDownSample(origin, targetVertexCount, _downSampleData);
-            return _downSampleData;
+            if (_sampledPoints is null) _sampledPoints = new List<Vector2>(targetVertexCount);
+            LttbUtility.LttbDownSample(origin, targetVertexCount, _sampledPoints);
+            return _sampledPoints;
         }
 
         /// <summary>
@@ -147,11 +147,11 @@ namespace JH
         /// </summary>
         /// <param name="chart">渲染器当前所属的图表。</param>
         /// <returns>旧图表的有序点，没有可用排序组件时返回 null。</returns>
-        private IReadOnlyList<Vector2> GetLegacyRenderData(IChartRoot chart)
+        private IReadOnlyList<Vector2> GetLegacySortedPoints(IChartRoot chart)
         {
             // 兼容仍直接从基础图表类型派生的 Vector2 折线。
-            if (!_sortByX && chart is IChart<Vector2> legacy) _sortByX = legacy.GetProcessor<SortByX>();
-            return _sortByX ? _sortByX.OrderedData : null;
+            if (!_legacySortByX && chart is IChart<Vector2> legacy) _legacySortByX = legacy.GetProcessor<SortByX>();
+            return _legacySortByX ? _legacySortByX.OrderedData : null;
         }
 
         /// <summary>
@@ -162,14 +162,14 @@ namespace JH
             base.OnUpdateRender();
 
             // 移到另一个图表后不再保留原图的坐标轴和排序器。
-            var owner = this.FindChartRoot();
-            if (!ReferenceEquals(_renderOwner, owner)) _sortByX = null;
-            _renderOwner = owner;
+            var owner = this.FindOwningChart();
+            if (!ReferenceEquals(_sortingChart, owner)) _legacySortByX = null;
+            _sortingChart = owner;
             boundaryHandler = owner.ResolveOwnedComponent(boundaryHandler);
 
-            // 布局与渲染数据必须来自同一图表根。
-            _projection = BoundaryHandler ? BoundaryHandler.CaptureProjection() : default;
-            InitNoWidthVertexList(BoundaryHandler ? GetRenderData(owner) : System.Array.Empty<Vector2>());
+            // 使用同一张图表的轴范围和折线数据生成顶点。
+            _displayProjection = BoundaryHandler ? BoundaryHandler.CaptureProjection() : default;
+            InitNoWidthVertexList(BoundaryHandler ? GetPointsForDrawing(owner) : System.Array.Empty<Vector2>());
         }
 
         /// <summary>
@@ -214,8 +214,8 @@ namespace JH
                 var lower = position - offset;
                 var upper = position + offset;
                 Color32 vertexColor = point.Color;
-                _lineMesh.SetVertex(index * 2, lower, vertexColor, _projection.GetUVByOsPosition(lower));
-                _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, _projection.GetUVByOsPosition(upper));
+                _lineMesh.SetVertex(index * 2, lower, vertexColor, _displayProjection.GetUVByOsPosition(lower));
+                _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, _displayProjection.GetUVByOsPosition(upper));
 
                 // 当前出射方向是下一个点的入射方向。
                 normal = nextNormal;
@@ -297,7 +297,7 @@ namespace JH
             var vertex = UIVertex.simpleVert;
             vertex.position = position;
             vertex.color = vertexColor;
-            vertex.uv0 = _projection.GetUVByOsPosition(position);
+            vertex.uv0 = _displayProjection.GetUVByOsPosition(position);
             return vertex;
         }
 
@@ -376,14 +376,14 @@ namespace JH
         private LineVertexInfo CreateSnapshotVertex(Vector2 point, Color lineColor)
         {
             // 由同一份投影得到 UV 和局部坐标。
-            var uv = _projection.GetUVByOriginPoint(point);
+            var uv = _displayProjection.GetUVByOriginPoint(point);
             return new LineVertexInfo
             {
                 BoundaryHandler = BoundaryHandler,
                 Color = lineColor,
                 OriginPoint = point,
                 DisplayUV = uv,
-                DisplayPosition = _projection.GetOsPositionByUV(uv)
+                DisplayPosition = _displayProjection.GetOsPositionByUV(uv)
             };
         }
 
@@ -397,7 +397,7 @@ namespace JH
 
             // 图表没有新数据时也能按新尺寸重绘。
             if (Application.isPlaying && isActiveAndEnabled)
-                this.FindChartRoot()?.Refresh();
+                this.FindOwningChart()?.Refresh();
         }
 
 #if UNITY_EDITOR
@@ -407,8 +407,8 @@ namespace JH
         protected override void OnValidate()
         {
             // 重新查找当前绘图区，清除旧图表解析出的兼容处理器。
-            boundaryHandler = this.FindChartRoot().ResolveOwnedComponent(boundaryHandler);
-            _sortByX = null;
+            boundaryHandler = this.FindOwningChart().ResolveOwnedComponent(boundaryHandler);
+            _legacySortByX = null;
 
             // 以当前宽度和布局更新编辑器预览。
             lineWidth = Mathf.Max(0, lineWidth);

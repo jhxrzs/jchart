@@ -3,8 +3,9 @@
 namespace JH
 {
     /// <summary>
-    ///  图表中任意继承自Mono的组件的基类
+    ///  挂在 Unity 对象上的图表及其子组件的基类。
     /// </summary>
+    /// <typeparam name="TPoint">组件所用的图表数据点类型。</typeparam>
     public abstract class BasicMono<TPoint> :
 #if ODIN_INSPECTOR
         Sirenix.OdinInspector.SerializedMonoBehaviour,
@@ -19,7 +20,7 @@ namespace JH
         /// </summary>
         protected virtual void OnValidate()
         {
-            // 图表根保留自己的布局，其他组件延展到父物体。
+            // 子组件拉伸到父对象的范围，图表继续使用自己的布局。
             if (GetComponent<IChartRoot>() == null) this.SetRectTransform();
 
             // 组件参数变更后，请求所属图表刷新。
@@ -32,7 +33,7 @@ namespace JH
         protected void RefreshChart()
         {
             // 沿父级找到最近的图表，再请求刷新。
-            this.FindChartRoot()?.Refresh();
+            this.FindOwningChart()?.Refresh();
         }
     }
 }

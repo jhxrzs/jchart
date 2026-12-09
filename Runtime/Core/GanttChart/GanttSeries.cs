@@ -21,18 +21,18 @@ namespace JH
         /// <summary>任务实际结束日期和时间。</summary>
         public DateTime End { get; }
 
-        /// <summary>可选的业务稳定身份。</summary>
+        /// <summary>任务在业务数据中的可选记录 ID。</summary>
         public long? RecordId { get; }
 
         /// <summary>该任务实际显示的颜色。</summary>
         public Color32 Color { get; }
 
         /// <summary>记录使用同一时间基准的开始和结束时间。</summary>
-        /// <param name="laneId">任务所属泳道的稳定身份。</param>
+        /// <param name="laneId">任务所在泳道的 ID。</param>
         /// <param name="label">用于交互和标签的任务名称。</param>
         /// <param name="start">任务起始时间。</param>
         /// <param name="end">任务结束时间，与起始相同时视为里程碑。</param>
-        /// <param name="recordId">用于交互的稳定身份。</param>
+        /// <param name="recordId">用于悬停查找的可选任务记录 ID。</param>
         /// <param name="color">可选的任务颜色。</param>
         public GanttInterval(string laneId, string label, DateTime start, DateTime end, long? recordId = null,
             Color32? color = null)
@@ -47,7 +47,7 @@ namespace JH
         }
     }
 
-    /// <summary>从业务记录中提取泳道、起止日期和任务身份。</summary>
+    /// <summary>从原始记录读取泳道、起止日期和任务 ID。</summary>
     /// <typeparam name="TPoint">系列保存的原始记录类型。</typeparam>
     public interface IGanttMapper<TPoint> where TPoint : struct
     {

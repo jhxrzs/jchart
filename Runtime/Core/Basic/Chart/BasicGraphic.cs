@@ -4,16 +4,17 @@ using UnityEngine.UI;
 namespace JH
 {
     /// <summary>
-    ///  图表中任意继承自MaskableGraphic的组件的基类
+    ///  图表中可被 uGUI 遮罩的绘制组件。
     /// </summary>
+    /// <typeparam name="TPoint">组件所需的图表数据点类型。</typeparam>
     [RequireComponent(typeof(CanvasRenderer))]
     public abstract class BasicGraphic<TPoint> : MaskableGraphic, IChartBase
         where TPoint : struct
     {
         /// <summary>
-        ///  从最近的图表根读取对应类型的数据，支持运行时重绑。
+        ///  所属图表的数据接口，数据点类型匹配时才有值。
         /// </summary>
-        public IChart<TPoint> Chart => this.FindChartRoot() as IChart<TPoint>;
+        public IChart<TPoint> Chart => this.FindOwningChart() as IChart<TPoint>;
 
 #if UNITY_EDITOR
         /// <summary>
@@ -21,12 +22,12 @@ namespace JH
         /// </summary>
         protected override void OnValidate()
         {
-            // 保持 Graphic 的编辑器布局和校验入口。
+            // 拉伸矩形以覆盖父对象，再执行 uGUI 的校验。
             this.SetRectTransform();
             base.OnValidate();
 
             // 找到所属图表后请求刷新。
-            this.FindChartRoot()?.Refresh();
+            this.FindOwningChart()?.Refresh();
         }
 #endif
     }

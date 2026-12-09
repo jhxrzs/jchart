@@ -4,7 +4,7 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  在系列准备期间收集轴范围的接口。
+    ///  一次刷新中各坐标轴的数值范围汇总。
     /// </summary>
     public readonly struct ChartRangeCollector
     {

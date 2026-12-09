@@ -6,8 +6,9 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  图表中任意继承自MaskableGraphic的组件的基类，主要用于编辑器下刷新渲染
+    ///  由 uGUI 绘制的图表渲染组件。
     /// </summary>
+    /// <typeparam name="TPoint">渲染组件所用的图表数据点类型。</typeparam>
     public abstract class BasicGraphicRender<TPoint> : BasicGraphic<TPoint>, IChartRender
         where TPoint : struct
     {

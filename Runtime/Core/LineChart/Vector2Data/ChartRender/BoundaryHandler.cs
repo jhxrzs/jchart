@@ -47,27 +47,27 @@ namespace JH
         public SortByY SortByY => sortByY;
 
         /// <summary>
-        ///  缓存当前所属的图表组件，以支持 Unity 对销毁对象的检查。
+        ///  缓存所属图表的 Unity 组件引用。
         /// </summary>
-        private Component _chartRoot;
+        private Component _owningChartComponent;
 
         /// <summary>
         ///  当前边界组件所属的图表。
         /// </summary>
-        private IChartRoot ChartRoot =>
-            (_chartRoot ? _chartRoot : _chartRoot = this.FindChartRoot() as Component) as IChartRoot;
+        private IChartRoot OwningChart =>
+            (_owningChartComponent ? _owningChartComponent : _owningChartComponent = this.FindOwningChart() as Component) as IChartRoot;
 
         /// <summary>
         ///  获取折线准备层给出的 X 轴范围，旧图表仍可使用已有的范围组件。
         /// </summary>
-        protected virtual Vector2 XDataRange => ChartRoot is ILinePlotSource line && line.Plot.Points != null
+        protected virtual Vector2 XDataRange => OwningChart is ILinePlotSource line && line.Plot.Points != null
             ? line.Plot.XRange
             : SortByX ? new Vector2(SortByX.Min.x, SortByX.Max.x) : Vector2.zero;
 
         /// <summary>
         ///  获取折线准备层给出的 Y 轴范围，旧图表仍可使用已有的范围组件。
         /// </summary>
-        protected virtual Vector2 YDataRange => ChartRoot is ILinePlotSource line && line.Plot.Points != null
+        protected virtual Vector2 YDataRange => OwningChart is ILinePlotSource line && line.Plot.Points != null
             ? line.Plot.YRange
             : SortByY ? new Vector2(SortByY.Min.y, SortByY.Max.y) : Vector2.zero;
 
@@ -181,7 +181,7 @@ namespace JH
                 // 显式绑定由预制体或调用方提供，旧实例由所属图表提供原基准。
                 if (chartRect) return chartRect;
                 if (_defaultChartRect) return _defaultChartRect;
-                return _defaultChartRect = ChartRoot is IChartRectProvider provider
+                return _defaultChartRect = OwningChart is IChartRectProvider provider
                     ? provider.GetDefaultChartRect()
                     : transform as RectTransform;
             }
@@ -242,7 +242,7 @@ namespace JH
         private void OnTransformParentChanged()
         {
             // 显式设置的绘图区引用继续由调用方管理。
-            _chartRoot = null;
+            _owningChartComponent = null;
             _defaultChartRect = null;
         }
 
@@ -252,8 +252,8 @@ namespace JH
         protected override void OnValidate()
         {
             // 重新定位当前图表，继续为旧组件保存原有处理器引用。
-            _chartRoot = null;
-            var chart = ChartRoot as IChart<Vector2>;
+            _owningChartComponent = null;
+            var chart = OwningChart as IChart<Vector2>;
             sortByX = chart?.GetProcessor<SortByX>();
             sortByY = chart?.GetProcessor<SortByY>();
             _defaultChartRect = null;
@@ -267,6 +267,7 @@ namespace JH
         }
 
 #if UNITY_EDITOR
+        /// <summary>同步 Inspector 显示的当前双轴范围。</summary>
         private void Update()
         {
             xRangeCache = XRange;

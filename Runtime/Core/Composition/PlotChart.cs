@@ -8,40 +8,40 @@ using UnityEditor;
 namespace JH
 {
     /// <summary>
-    ///  容纳独立系列和坐标轴的图表绘图区。
+    ///  由多个独立系列组成的图表。
     /// </summary>
     [RequireComponent(typeof(RectTransform))]
     [AddComponentMenu("JH Chart/Plot Chart")]
-    public sealed class PlotChart : MonoBehaviour, IChartRoot
+    public sealed class PlotChart : MonoBehaviour, IChart
     {
         /// <summary>当前绘图区的默认目标刷新频率。</summary>
         private const int DefaultFrameRate = 30;
 
-        /// <summary>可组合绘图区采用的刷新错峰数量。</summary>
-        private const int PhaseCount = 4;
+        /// <summary>一个刷新周期分配给不同图表的绘制时段数量。</summary>
+        private const int RefreshPhaseCount = 4;
 
-        /// <summary>下一个绘图区按注册顺序采用的错峰位置。</summary>
-        private static int _nextPhase;
+        /// <summary>下一个图表在刷新周期中使用的时段编号。</summary>
+        private static int _nextRefreshPhase;
 
         /// <summary>每秒安排的图表提交次数。</summary>
         [SerializeField, Min(1)] private int targetRenderFrameRate = DefaultFrameRate;
 
-        /// <summary>图层外圈留给刻度和布局的边距。</summary>
+        /// <summary>绘图区为坐标轴和刻度标签预留的边距。</summary>
         [SerializeField] private PlotMargins plotPadding = new PlotMargins(56f, 56f, 24f, 36f);
 
         /// <summary>按绘制次序保存已经注册的系列。</summary>
         private readonly List<ChartSeries> _series = new List<ChartSeries>();
 
-        /// <summary>统一管理系列标识并保证其在绘图区内唯一。</summary>
+        /// <summary>图表按系列 ID 查找系列的字典。</summary>
         private readonly Dictionary<string, ChartSeries> _seriesById = new Dictionary<string, ChartSeries>(StringComparer.Ordinal);
 
         /// <summary>按轴标识查找绘图区中注册的坐标轴。</summary>
         private readonly Dictionary<string, ChartAxis> _axes = new Dictionary<string, ChartAxis>(StringComparer.Ordinal);
 
-        /// <summary>按照所用系列的顺序记录本轮共用布局。</summary>
+        /// <summary>本轮刷新要执行的共用布局列表。</summary>
         private readonly List<IChartSeriesLayout> _activeLayouts = new List<IChartSeriesLayout>();
 
-        /// <summary>供外部枚举的系列只读视图。</summary>
+        /// <summary>按绘制顺序暴露给调用方的只读系列列表。</summary>
         private IReadOnlyList<ChartSeries> _seriesView;
 
         /// <summary>可复用的轴和刻度图层。</summary>
@@ -96,16 +96,16 @@ namespace JH
         }
 
         /// <summary>绑定当前绘图区的刷新回调。</summary>
-        private ChartRefreshScheduler Scheduler => _scheduler ?? (_scheduler = new ChartRefreshScheduler(() => TargetRenderFrameRate, Submit, NextPhase()));
+        private ChartRefreshScheduler Scheduler => _scheduler ?? (_scheduler = new ChartRefreshScheduler(() => TargetRenderFrameRate, Submit, AssignRefreshPhase()));
 
         /// <summary>为每个新绘图区分配稳定的周期位置。</summary>
         /// <returns>当前绘图区在刷新间隔内的相对位置。</returns>
-        private static double NextPhase()
+        private static double AssignRefreshPhase()
         {
             // 安装图表由 Unity 主线程按顺序进行，多图使用轮转位置避免集中重建。
-            int current = _nextPhase;
-            _nextPhase = (_nextPhase + 1) % PhaseCount;
-            return (double)current / PhaseCount;
+            int current = _nextRefreshPhase;
+            _nextRefreshPhase = (_nextRefreshPhase + 1) % RefreshPhaseCount;
+            return (double)current / RefreshPhaseCount;
         }
 
         /// <summary>注册坐标轴，并使该轴能按标识被系列引用。</summary>

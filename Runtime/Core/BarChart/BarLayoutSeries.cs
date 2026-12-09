@@ -54,7 +54,7 @@ namespace JH
         /// <param name="group">使用的分组或堆叠布局。</param>
         /// <param name="mapper">类目标识与数值转换。</param>
         /// <param name="color">柱子的显示颜色。</param>
-        /// <param name="identify">原始记录的可选稳定身份。</param>
+        /// <param name="identify">从原始数据点读取记录 ID 的可选回调。</param>
         /// <param name="storage">由系列管理的原始数据存储。</param>
         private protected BarLayoutSeries(string id, string name, BarSeriesGroup group, IBarPointMapper<TPoint> mapper, Color color,
             Func<TPoint, long> identify = null, IList<TPoint> storage = null) : base(id, name, storage)

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>使用三个真实数据方向呈现有断点的空间轨迹。</summary>
+    /// <summary>支持缺测断点的三维折线系列。</summary>
     /// <typeparam name="TPoint">业务轨迹的原始记录类型。</typeparam>
     public sealed class Line3DSeries<TPoint> : CartesianSeries3D<TPoint> where TPoint : struct
     {

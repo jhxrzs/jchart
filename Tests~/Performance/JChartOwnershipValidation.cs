@@ -37,7 +37,7 @@ public sealed class JChartOwnershipValidation : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.15f);
         Check(outer.Renders.Length == 1 && ReferenceEquals(outer.Renders[0], outerProbe) &&
             inner.Renders.Length == 1 && ReferenceEquals(inner.Renders[0], innerProbe),
-            "嵌套图表的渲染器归属于各自最近的图表根");
+            "嵌套图表的渲染组件各自归属于最近的一张图表");
 
         // 单独写入父图，统计这一轮真正收到的绘制请求。
         int beforeOuter = outerProbe.RenderCount;
@@ -75,10 +75,40 @@ public sealed class JChartOwnershipValidation : MonoBehaviour
         Check(innerProbe.RenderCount > beforeInner && !inner.GetProcessor<SortByX>(),
             "删除缓存中的处理器后图表继续刷新并跳过失效引用");
 
+        // 在同一层级验证新接口以及只实现旧接口的图表。
+        VerifyChartInterfaces(outer);
+
         // 以进程状态返回验证结果。
         Destroy(outerObject);
         Debug.Log($"JCHART OWNERSHIP DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>验证图表实现的新接口，以及旧接口图表的组件隔离。</summary>
+    /// <param name="parentChart">用于挂载子图表的折线图。</param>
+    private void VerifyChartInterfaces(Vector2LineChart parentChart)
+    {
+        // 在折线图下创建仅实现旧接口的自定义图表和它的渲染组件。
+        var legacyObject = new GameObject("Legacy chart", typeof(RectTransform));
+        legacyObject.transform.SetParent(parentChart.transform, false);
+        var legacyComponent = legacyObject.AddComponent<JChartLegacyRootProbe>();
+        IChartRoot legacyChart = legacyComponent;
+        var legacyRenderer = legacyObject.AddComponent<JChartOwnershipProbe>();
+
+        // 通过 IChart 使用折线图和组合图。
+        var plotObject = new GameObject("Plot chart", typeof(RectTransform));
+        plotObject.transform.SetParent(parentChart.transform, false);
+        IChart plot = plotObject.AddComponent<PlotChart>();
+        IChart line = parentChart;
+        line.Refresh();
+        plot.Refresh();
+        Check(ReferenceEquals(line, parentChart) && plot is PlotChart, "折线图和组合图都实现 IChart");
+
+        // 旧实现仍能收到刷新，父图的组件列表应当排除旧图下面的渲染器。
+        legacyChart.Refresh();
+        parentChart.RefreshComponents();
+        Check(legacyComponent.RefreshCount == 1 && Array.IndexOf(parentChart.Renders, legacyRenderer) < 0,
+            "旧接口支持显式实现刷新，并保留嵌套图表的组件归属");
     }
 
     /// <summary>输出一个组件归属断言并记录失败。</summary>

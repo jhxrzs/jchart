@@ -1,6 +1,6 @@
 # 可组合图表
 
-`PlotChart` 管理一个绘图区里的系列、坐标轴和刷新顺序。一个图表可以同时绑定业务类型不同的系列。仍然可以通过原有的 `Vector2LineChart`、`LineChart<TPoint>` 和 `Vector2BarChart` 使用已有预制体。
+`PlotChart` 是由多个系列组成的图表，实现 `IChart`。它管理一个绘图区里的系列、坐标轴和刷新顺序。一张图表可以同时绑定业务类型不同的系列。已有预制体可以继续使用 `Vector2LineChart`、`LineChart<TPoint>` 和 `Vector2BarChart`。
 
 ## 一次刷新
 

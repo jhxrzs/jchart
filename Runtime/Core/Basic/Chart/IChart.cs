@@ -3,61 +3,66 @@ using System.Collections.Generic;
 
 namespace JH
 {
+    /// <summary>一张图表。</summary>
+    public interface IChart : IChartRoot
+    {
+    }
+
     /// <summary>
-    ///  图表的数据接口，数据不允许重复
+    ///  使用同一种数据点类型的图表。
     /// </summary>
-    /// <typeparam name="TPoint">数据点类型</typeparam>
-    public interface IChart<TPoint> : IDataProcessor<TPoint>, IChartRoot
+    /// <typeparam name="TPoint">图表保存的原始数据点类型。</typeparam>
+    public interface IChart<TPoint> : IDataProcessor<TPoint>, IChart
         where TPoint : struct
     {
         /// <summary>
-        ///  图表的渲染器列表
+        ///  所属图表的渲染组件，按绘制顺序排列。
         /// </summary>
         IChartRender[] Renders { get; }
 
         /// <summary>
-        ///  数据点集合
+        ///  图表当前保留的原始数据点。
         /// </summary>
         IReadOnlyList<TPoint> Data { get; }
 
         /// <summary>
-        ///  添加数据点到图表数据中
+        ///  添加一个数据点。
         /// </summary>
         /// <param name="point">要写入的数据点。</param>
         void AddPoint(TPoint point);
 
         /// <summary>
-        ///  添加多个数据点到图表数据中
+        ///  按枚举顺序添加数据点。
         /// </summary>
         /// <param name="points">按枚举顺序写入的数据点。</param>
         void AddPoints(IEnumerable<TPoint> points);
 
         /// <summary>
-        ///  添加多个数据点到图表数据中
+        ///  按数组顺序添加数据点。
         /// </summary>
         /// <param name="points">按数组顺序写入的数据点。</param>
-        void AddPoints( TPoint[] points);
+        void AddPoints(TPoint[] points);
         
         /// <summary>
-        ///  从图表数据中移除数据点
+        ///  从图表移除指定的数据点。
         /// </summary>
         /// <param name="point">需要移除的数据点。</param>
         void RemovePoint(TPoint point);
 
         /// <summary>
-        ///  从图表数据中移除多个数据点
+        ///  从图表移除给定的多个数据点。
         /// </summary>
         /// <param name="points">需要移除的数据点集合。</param>
         void RemovePoints(IEnumerable<TPoint> points);
 
         /// <summary>
-        ///  根据条件移除数据点
+        ///  移除满足条件的数据点。
         /// </summary>
         /// <param name="predicate">判断数据点是否需要移除的条件。</param>
         void RemovePoints(Predicate<TPoint> predicate);
 
         /// <summary>
-        ///  清空图表数据
+        ///  清空图表数据。
         /// </summary>
         void Clear();
     }

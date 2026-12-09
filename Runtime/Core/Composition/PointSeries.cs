@@ -114,7 +114,7 @@ namespace JH
         }
     }
 
-    /// <summary>系列对应的笛卡尔横轴与纵轴身份。</summary>
+    /// <summary>系列所使用的横轴 ID 和纵轴 ID。</summary>
     public readonly struct ChartAxisBinding
     {
         /// <summary>横轴的稳定标识。</summary>

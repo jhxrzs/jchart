@@ -30,6 +30,9 @@ classDiagram
         <<interface>>
         Refresh()
     }
+    class IChart {
+        <<interface>>
+    }
     class IChart~TPoint~ {
         <<interface>>
         AddPoint(TPoint)
@@ -62,7 +65,8 @@ classDiagram
     class LinePlot
     class Vector2LineRender
     class BoundaryHandler
-    IChartRoot <|-- IChart~TPoint~
+    IChartRoot <|-- IChart
+    IChart <|-- IChart~TPoint~
     IChart~TPoint~ <|.. CartesianChart~TPoint~
     CartesianChart~TPoint~ <|-- Vector2CartesianChart
     CartesianChart~TPoint~ <|-- LineChart~TPoint~
@@ -81,7 +85,9 @@ classDiagram
     BoundaryHandler ..> ILinePlotSource
 ```
 
-图中的 `CartesianChart<TPoint>` 经由 `FixedBasicChart<TPoint>` 和 `BasicChart<TPoint>` 实现输入和存储；略去这两层继承连线以突出类型边界。图表组件通过不带数据泛型的 `IChartRoot` 找到同一层级中的布局与绘制组件。渲染器读取内部 `ILinePlotSource`，输入类型各自归所属图表管理。
+图中的 `CartesianChart<TPoint>` 经由 `FixedBasicChart<TPoint>` 和 `BasicChart<TPoint>` 实现输入和存储。每个子组件沿父级归属最近的一张图表。折线和坐标轴通过 `ILinePlotSource` 读取同一批折线坐标和范围。
+
+`IChart` 表示一张图表，`IChart<TPoint>` 还提供指定点类型的数据操作。组件查找继续识别实现 `IChartRoot` 的旧图表。
 
 ## 各层的职责
 

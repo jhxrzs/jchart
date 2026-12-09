@@ -52,8 +52,9 @@ namespace JH
         }
 
         /// <summary>
-        ///  悬浮时，每帧采样数据调用
+        ///  将悬停竖线移到取样点的横坐标。
         /// </summary>
+        /// <param name="sample">当前可见折线上的取样点。</param>
         public void OnSample(LineVertexInfo sample)
         {
             if (!verticalLine) return;

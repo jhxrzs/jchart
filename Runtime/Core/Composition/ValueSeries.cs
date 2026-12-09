@@ -13,7 +13,7 @@ namespace JH
         /// <summary>用于当前图种的数据值。</summary>
         public float Value { get; }
 
-        /// <summary>业务系统保存的可选数据身份。</summary>
+        /// <summary>业务系统提供的可选记录 ID。</summary>
         public long? RecordId { get; }
 
         /// <summary>业务数据指定的覆盖颜色。</summary>
@@ -22,7 +22,7 @@ namespace JH
         /// <summary>将业务数据表达为可绘制值。</summary>
         /// <param name="label">当前记录名称。</param>
         /// <param name="value">当前记录数值。</param>
-        /// <param name="recordId">可用于交互的原始稳定身份。</param>
+        /// <param name="recordId">用于悬停查找原始数据的可选记录 ID。</param>
         /// <param name="color">可选的覆盖颜色。</param>
         public ChartValue(string label, float value, long? recordId = null, Color? color = null)
         {
@@ -45,13 +45,13 @@ namespace JH
         bool TryMap(in TPoint point, out ChartValue result);
     }
 
-    /// <summary>一个已经过有限性校验并携带源位置的数据项。</summary>
+    /// <summary>数值有效的数据项及其原始记录索引。</summary>
     public readonly struct ChartValuePoint
     {
         /// <summary>在准备图形时该记录的源索引。</summary>
         public int Index { get; }
 
-        /// <summary>当前数据项的业务身份与可读值。</summary>
+        /// <summary>数据项的名称、数值和原始记录 ID。</summary>
         public ChartValue Data { get; }
 
         /// <summary>保持源位置到显示数据的引用。</summary>

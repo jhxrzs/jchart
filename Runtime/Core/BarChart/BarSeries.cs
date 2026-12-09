@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>将业务记录转换为类目身份和柱形数值。</summary>
+    /// <summary>从原始记录读取柱子的类目 ID 和数值。</summary>
     /// <typeparam name="TPoint">系列保存的原始记录类型。</typeparam>
     public interface IBarPointMapper<TPoint> where TPoint : struct
     {
@@ -32,7 +32,7 @@ namespace JH
         /// <param name="group">使用的分组或堆叠布局。</param>
         /// <param name="mapper">类目标识与数值转换。</param>
         /// <param name="color">柱子的显示颜色。</param>
-        /// <param name="identify">原始记录的可选稳定身份。</param>
+        /// <param name="identify">从原始数据点读取记录 ID 的可选回调。</param>
         /// <param name="storage">由系列管理的原始数据存储。</param>
         public BarSeries(string id, string name, BarSeriesGroup group, IBarPointMapper<TPoint> mapper, Color color,
             Func<TPoint, long> identify = null, IList<TPoint> storage = null) : base(id, name, group, mapper, color, identify, storage)

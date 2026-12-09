@@ -4,45 +4,45 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  图表组件的基接口，所有组件的接口都应该由此派生
+    ///  图表及其子组件共用的接口。
     /// </summary>
     public interface IChartBase
     {
     }
 
     /// <summary>
-    ///  图表实现此接口，子组件通过它请求刷新。
+    ///  挂在一张图表最外层对象上的主组件。
     /// </summary>
     public interface IChartRoot : IChartBase
     {
         /// <summary>
-        ///  请求刷新图表。
+        ///  请求刷新当前图表。
         /// </summary>
         void Refresh();
     }
 
-    /// <summary>提供一次组件重新发现对应的层级版本。</summary>
+    /// <summary>记录图表组件查找结果的版本。</summary>
     internal interface IChartComponentVersion
     {
-        /// <summary>当前图表层级的组件版本。</summary>
+        /// <summary>图表每次要求重新查找子组件时递增的版本号。</summary>
         int ComponentVersion { get; }
     }
 
     /// <summary>
-    ///  提供图表和子组件的层级查找及布局方法。
+    ///  图表与子组件的层级查找和矩形设置方法。
     /// </summary>
     public static class ChartBaseExtension
     {
         /// <summary>
-        ///  查找最近的图表根，包含禁用中的图表。
+        ///  从图表组件所在的对象开始向父级查找所属图表。
         /// </summary>
-        /// <param name="chartBase">图表或它的子组件。</param>
-        /// <returns>最近的图表根，组件尚未安装时返回 null。</returns>
-        internal static IChartRoot FindChartRoot(this IChartBase chartBase)
+        /// <param name="chartComponent">一张图表或它的子组件。</param>
+        /// <returns>遇到的第一张图表，未找到时返回 null。</returns>
+        internal static IChartRoot FindOwningChart(this IChartBase chartComponent)
         {
-            // 保留编辑器中组件还未绑定到图表时的空结果。
-            return chartBase is Component component && component
-                ? component.FindParentChart()
+            // 只有仍存在的 Unity 组件才能沿对象层级查找图表。
+            return chartComponent is Component component && component
+                ? component.FindNearestChart()
                 : null;
         }
 
@@ -50,103 +50,106 @@ namespace JH
         ///  在所属图表中查找一个渲染或布局组件。
         /// </summary>
         /// <typeparam name="TFind">要查找的组件类型。</typeparam>
-        /// <param name="chartBase">发起查找的图表组件。</param>
+        /// <param name="chartComponent">用于确定所属图表的组件。</param>
         /// <param name="includeInactive">是否查找未激活的子对象。</param>
         /// <returns>找到的组件，尚未绑定时返回默认值。</returns>
-        internal static TFind FindChartComponent<TFind>(this IChartBase chartBase, bool includeInactive = false)
+        internal static TFind FindChartComponent<TFind>(this IChartBase chartComponent, bool includeInactive = false)
             where TFind : IChartBase
         {
-            // 从当前图表空间读取第一个候选项，跳过嵌套图表。
-            var components = chartBase.FindChartRoot().FindOwnedChartComponents<TFind>(includeInactive);
+            // 只返回所属图表中的第一个匹配组件。
+            var components = chartComponent.FindOwningChart().FindOwnedChartComponents<TFind>(includeInactive);
             return components.Length > 0 ? components[0] : default;
         }
 
-        /// <summary>查找自身或最近祖先上的图表根，包括禁用节点。</summary>
-        /// <param name="component">从哪个组件所在的节点开始查找。</param>
-        /// <returns>最近的图表根，未绑定时返回空。</returns>
-        internal static IChartRoot FindParentChart(this Component component)
+        /// <summary>从当前对象向父级查找第一张图表，包括禁用中的图表。</summary>
+        /// <param name="component">确定查找起点的组件。</param>
+        /// <returns>遇到的第一张图表，未找到时返回 null。</returns>
+        internal static IChartRoot FindNearestChart(this Component component)
         {
 #if UNITY_2021_3_OR_NEWER
-            // 新版 Unity 可直接沿父级查找并包含禁用对象。
+            // 查找时也识别仍然实现 IChartRoot 的旧组件。
             return component.GetComponentInParent<IChartRoot>(true);
 #else
             // 旧版 Unity 的父级查找缺少包含禁用对象的参数。
             for (var node = component.transform; node; node = node.parent)
             {
-                // 按由近到远的顺序取第一个图表根。
+                // 遇到第一张图表就停止向上查找。
                 var chart = node.GetComponent<IChartRoot>();
                 if (chart != null) return chart;
             }
 
-            // 当前对象不属于图表层级。
+            // 自身和所有父级都没有图表。
             return null;
 #endif
         }
 
-        /// <summary>保留仍由当前图表拥有的绑定，迁移后重新解析。</summary>
-        /// <typeparam name="TFind">绘图区拥有的组件类型。</typeparam>
-        /// <param name="owner">当前图表根。</param>
-        /// <param name="candidate">上次查找或预制体序列化得到的组件。</param>
-        /// <returns>仍位于当前图表内的绑定，未找到时返回空值。</returns>
-        internal static TFind ResolveOwnedComponent<TFind>(this IChartRoot owner, TFind candidate)
+        /// <summary>复用仍属于该图表的组件，组件移走后重新查找。</summary>
+        /// <typeparam name="TFind">要查找的组件类型。</typeparam>
+        /// <param name="chart">组件应当归属的图表。</param>
+        /// <param name="previousComponent">已绑定的组件，可以来自缓存或预制体。</param>
+        /// <returns>该图表中的组件，未找到时返回 null。</returns>
+        internal static TFind ResolveOwnedComponent<TFind>(this IChartRoot chart, TFind previousComponent)
             where TFind : Component, IChartBase
         {
-            // 保留同一图表中的显式引用，避免取到同类型的其他组件。
-            if (owner == null) return null;
-            if (candidate && candidate.FindChartRoot() == owner) return candidate;
-            return owner.FindChartComponent<TFind>(true);
+            // 同一图表内保留原来的绑定，包括尚未激活的组件。
+            if (chart == null) return null;
+            if (previousComponent && previousComponent.FindOwningChart() == chart) return previousComponent;
+
+            // 原有绑定失效后，在当前图表里找替代组件。
+            return chart.FindChartComponent<TFind>(true);
         }
 
         /// <summary>
-        ///  收集以此图表为最近图表根的全部组件。
+        ///  查找归属该图表的组件。
         /// </summary>
         /// <typeparam name="TFind">需要查找的组件类型。</typeparam>
-        /// <param name="owner">拥有这些组件的图表根。</param>
+        /// <param name="chart">要查找子组件的图表。</param>
         /// <param name="includeInactive">是否包含未激活的子对象。</param>
-        /// <returns>按层级顺序排列的直属图表组件。</returns>
-        internal static TFind[] FindOwnedChartComponents<TFind>(this IChartRoot owner, bool includeInactive = false)
+        /// <returns>按 Unity 层级顺序排列的匹配组件，未找到时返回空数组。</returns>
+        internal static TFind[] FindOwnedChartComponents<TFind>(this IChartRoot chart, bool includeInactive = false)
         {
-            // 支持尚未在 Unity 层级中绑定的图表。
-            if (!(owner is Component root) || !root) return Array.Empty<TFind>();
+            // 只有挂在 Unity 对象上的图表才能查找子组件。
+            if (!(chart is Component chartComponent) || !chartComponent) return Array.Empty<TFind>();
 
-            // 只在发现或重新绑定时扫描，按原层级顺序压缩结果。
-            var components = root.GetComponentsInChildren<TFind>(includeInactive);
+            // 扫描图表所在对象和其下级对象，再筛掉属于子图表的组件。
+            var components = chartComponent.GetComponentsInChildren<TFind>(includeInactive);
             int count = 0;
             foreach (var candidate in components)
             {
-                // 子图表及其子节点由各自最近的图表根管理。
-                if (candidate is Component child && child.FindParentChart() == owner)
+                // 只保留向上查找时首先遇到当前图表的组件。
+                if (candidate is Component child && child.FindNearestChart() == chart)
                     components[count++] = candidate;
             }
 
-            // 单图层级直接复用 Unity 返回的数组。
+            // 有候选项被筛掉时缩短数组。
             if (count != components.Length) Array.Resize(ref components, count);
             return components;
         }
 
         /// <summary>
-        ///  查找最近且数据类型匹配的所属图表。
+        ///  获取所属图表的数据接口。
         /// </summary>
         /// <typeparam name="TPoint">调用方需要的原始点类型。</typeparam>
         /// <param name="chartBase">发起查找的组件。</param>
-        /// <returns>数据类型匹配的图表，未找到时返回 null。</returns>
+        /// <returns>最近图表的类型化数据接口，类型不同或找不到图表时返回 null。</returns>
         public static IChart<TPoint> GetChart<TPoint>(this IChartBase chartBase) where TPoint : struct
         {
+            // 空引用或未挂到 Unity 对象上的组件没有可查找的层级。
             if (chartBase == null)
             {
                 Debug.LogWarning("当前图表组件为空，无法获取图表");
                 return null;
             }
 
-            var comp = chartBase as Component;
-            if (!comp)
+            var component = chartBase as Component;
+            if (!component)
             {
                 Debug.LogWarning("当前图表组件不是Component类型，无法获取图表");
                 return null;
             }
 
-            // 用最近图表判断数据类型，保留嵌套图表之间的隔离。
-            return comp.FindParentChart() as IChart<TPoint>;
+            // 只检查最近的图表，类型不同也停在这一张图表。
+            return component.FindNearestChart() as IChart<TPoint>;
         }
 
 
@@ -162,6 +165,7 @@ namespace JH
             where TFind : IChartBase
             where TPoint : struct
         {
+            // 先确定组件所属的图表。
             var chart = chartBase.GetChart<TPoint>();
             if (chart == null)
             {
@@ -169,10 +173,10 @@ namespace JH
                 return default;
             }
 
-            // 如果chartBase本身就是T类型，直接返回
-            if (chart is TFind tChart) return tChart;
+            // 图表组件本身匹配时直接返回它。
+            if (chart is TFind matchingChart) return matchingChart;
 
-            // 如果chartBase是Component类型，获取其子组件
+            // 只有 Unity 图表组件拥有可查找的对象层级。
             if (!(chart is Component))
             {
                 Debug.LogWarning($"当前图表组件不是Component类型，无法获取类型为{typeof(TFind).Name}的组件");
@@ -195,6 +199,7 @@ namespace JH
             where TFind : IChartBase
             where TPoint : struct
         {
+            // 先确定组件所属的图表。
             var chart = chartBase.GetChart<TPoint>();
             if (chart == null)
             {
@@ -202,7 +207,7 @@ namespace JH
                 return null;
             }
 
-            // 如果chartBase是Component类型，获取其子组件
+            // 只有 Unity 图表组件拥有可查找的对象层级。
             if (!(chart is Component))
             {
                 Debug.LogWarning($"当前图表组件不是Component类型，无法获取类型为{typeof(TFind).Name}的组件");
@@ -214,11 +219,12 @@ namespace JH
         }
 
         /// <summary>
-        ///  设置Render的RectTransform强制为和父物体一起缩放一样大
+        ///  将组件的矩形拉伸到父对象的范围。
         /// </summary>
         /// <param name="comp">需要同步矩形的图表组件。</param>
         public static void SetRectTransform(this IChartBase comp)
         {
+            // 空引用无法设置矩形。
             if (comp == null)
             {
                 Debug.LogWarning("当前图表组件为空，无法设置RectTransform");
@@ -232,6 +238,7 @@ namespace JH
                 return;
             }
 
+            // 只有具备矩形的 UI 组件可以设置锚点。
             var rect = component.GetComponent<RectTransform>();
             if (!rect)
             {
@@ -239,6 +246,7 @@ namespace JH
                 return;
             }
 
+            // 重置局部变换，并将两个锚点放到父矩形的对角。
             rect.localRotation = Quaternion.identity;
             rect.localPosition = Vector3.zero;
             rect.localScale = Vector3.one;

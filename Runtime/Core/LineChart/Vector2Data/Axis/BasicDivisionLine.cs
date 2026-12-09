@@ -57,6 +57,7 @@ namespace JH
         /// </summary>
         [SerializeField] protected TextMeshProUGUI label;
 
+        /// <summary>刻度标签显示的小数位数。</summary>
         [SerializeField]
 #if ODIN_INSPECTOR
         [LabelText("标签保留小数位数")]
@@ -112,7 +113,7 @@ namespace JH
         private bool showLabel;
 
         /// <summary>
-        ///  图表得边界处理器
+        ///  当前刻度使用的绘图区和坐标范围。
         /// </summary>
         private BoundaryHandler _boundaryHandler;
 
@@ -128,6 +129,7 @@ namespace JH
             set => _boundaryHandler = value;
         }
 
+        /// <summary>此刻度在坐标轴上的数值。</summary>
         [SerializeField]
 #if ODIN_INSPECTOR
         [LabelText("当前分割线对应的值")]
@@ -239,6 +241,7 @@ namespace JH
             }
         }
 
+        /// <summary>在 Inspector 变更后重新绑定线条和标签，并刷新图表。</summary>
         protected override void OnValidate()
         {
             lineImage = GetComponent<Image>();

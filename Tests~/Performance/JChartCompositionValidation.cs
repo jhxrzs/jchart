@@ -233,7 +233,7 @@ public sealed class JChartCompositionValidation : MonoBehaviour
 
     /// <summary>在实际 Canvas 下创建填满空间的复合图表。</summary>
     /// <param name="parent">实际游戏画面的 Canvas 节点。</param>
-    /// <returns>可独立运行的图表根。</returns>
+    /// <returns>可独立运行的组合图表。</returns>
     private static PlotChart CreateChart(Transform parent)
     {
         // 在创建组件前完成图表矩形，以免第一帧没有有效画布。

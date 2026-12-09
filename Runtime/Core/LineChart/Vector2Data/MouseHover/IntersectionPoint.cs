@@ -22,8 +22,9 @@ namespace JH
         private RectTransform intersectionPoint;
 
         /// <summary>
-        ///  鼠标悬浮状态改变时调用
+        ///  显示或隐藏折线上的悬停交点。
         /// </summary>
+        /// <param name="newHoverState">存在可显示的取样点时为 true。</param>
         public void OnHoverStateChanged(bool newHoverState)
         {
             if (intersectionPoint) intersectionPoint.gameObject.SetActive(newHoverState);
@@ -42,6 +43,7 @@ namespace JH
             intersectionPoint.anchoredPosition = new Vector2(0, height - intersectionPoint.sizeDelta.y / 2);
         }
 
+        /// <summary>从预制体子对象中绑定悬停交点。</summary>
         private void OnValidate()
         {
             var rectChildren = GetComponentsInChildren<RectTransform>(true);

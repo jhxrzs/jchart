@@ -35,8 +35,9 @@ namespace JH
         private string format = "0.##";
 
         /// <summary>
-        ///  当鼠标悬浮状态改变时调用
+        ///  显示或隐藏悬停时的数值标签。
         /// </summary>
+        /// <param name="newHoverState">存在可显示的取样点时为 true。</param>
         public void OnHoverStateChanged(bool newHoverState)
         {
             if (pointInfoText != null)
@@ -45,6 +46,8 @@ namespace JH
             }
         }
 
+        /// <summary>将取样点的 Y 值格式化到标签中。</summary>
+        /// <param name="sample">当前可见折线上的取样点。</param>
         public void OnSample(LineVertexInfo sample)
         {
             if (!Application.isPlaying) return;
@@ -57,6 +60,7 @@ namespace JH
             pointInfoText.text = string.IsNullOrEmpty(unit) ? value : value + " " + unit;
         }
 
+        /// <summary>绑定预制体里的数值标签。</summary>
         private void OnValidate()
         {
             // 确保点信息文本组件在编辑器中可见

@@ -29,7 +29,7 @@ namespace JH
         /// <summary>点的可选可读名称。</summary>
         public string Label { get; }
 
-        /// <summary>原始记录可选的稳定身份。</summary>
+        /// <summary>散点对应的可选原始记录 ID。</summary>
         public long? RecordId { get; }
 
         /// <summary>为单个记录覆盖系列颜色。</summary>
@@ -43,7 +43,7 @@ namespace JH
         /// <param name="color">可选颜色。</param>
         public ScatterValue(Vector2 position, float radius = 0f, string label = null, long? recordId = null, Color? color = null)
         {
-            // 将显示样式与业务身份一起保留在转换结果中。
+            // 保留散点样式和原始记录 ID。
             Position = position;
             Radius = radius;
             Label = label;

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace JH
 {
     /// <summary>
-    ///  鼠标悬停在折线图上的组件
+    ///  从当前显示的折线上取样并通知悬停组件。
     /// </summary>
     public class LineChartMouseHover : BasicGraphicRender<Vector2>, IPointerEnterHandler, IPointerExitHandler
 #if UNITY_2021_3_OR_NEWER
@@ -17,59 +17,72 @@ namespace JH
         private PointerEventData _activePointer;
 #endif
 
+        /// <summary>指针越过折线首尾时允许的归一化横向距离。</summary>
         [SerializeField] private float sampleTolerance = 0.02f;
+
+        /// <summary>用于读取当前折线顶点的渲染组件。</summary>
         [SerializeField] [HideInInspector] private Vector2LineRender lineRender;
+
+        /// <summary>用于将指针位置换算到绘图区的坐标组件。</summary>
         [SerializeField] [HideInInspector] private BoundaryHandler boundaryHandler;
 
-        private bool _isEnter;
+        /// <summary>指针是否已经进入绘图区。</summary>
+        private bool _pointerInside;
+
+        /// <summary>当前是否有可显示的悬停取样点。</summary>
         private bool _hasSample;
+
+        /// <summary>本轮指针事件对应的相机。</summary>
         private Camera _eventCamera;
+
+        /// <summary>最近一次指针事件提供的屏幕坐标。</summary>
         private Vector2 _pointerPosition;
+
         /// <summary>当前图表中实际接收悬停结果的组件。</summary>
         private IMouseHoverSample[] _samples;
 
-        /// <summary>已缓存的悬停组件所属的图表根。</summary>
-        private IChartRoot _sampleOwner;
+        /// <summary>已缓存的悬停组件所属的图表。</summary>
+        private IChartRoot _sampleChart;
 
         /// <summary>最近一次发现悬停组件时读取的层级版本。</summary>
-        private int _sampleVersion;
+        private int _sampleComponentVersion;
 
-        /// <summary>获取由当前图表根拥有的悬停组件。</summary>
-        private IMouseHoverSample[] Samples => ResolveSamples(this.FindChartRoot());
+        /// <summary>当前图表接收悬停通知的组件。</summary>
+        private IMouseHoverSample[] Samples => GetHoverListeners(this.FindOwningChart());
 
-        /// <summary>在切换图表或刷新层级后同步悬停组件。</summary>
-        /// <param name="owner">当前悬停组件所在的图表。</param>
-        /// <returns>已经过滤嵌套图表的直属接收者。</returns>
-        private IMouseHoverSample[] ResolveSamples(IChartRoot owner)
+        /// <summary>获取该图表的悬停组件。</summary>
+        /// <param name="chart">当前悬停组件所在的图表。</param>
+        /// <returns>归属这张图表的悬停组件数组。</returns>
+        private IMouseHoverSample[] GetHoverListeners(IChartRoot chart)
         {
-            // 静止在同一图表中时复用已经发现的接收者。
-            int version = (owner as IChartComponentVersion)?.ComponentVersion ?? 0;
-            if (_samples != null && ReferenceEquals(_sampleOwner, owner) && _sampleVersion == version) return _samples;
+            // 图表和组件版本都相同时复用已有列表。
+            int version = (chart as IChartComponentVersion)?.ComponentVersion ?? 0;
+            if (_samples != null && ReferenceEquals(_sampleChart, chart) && _sampleComponentVersion == version) return _samples;
 
             // 先收回旧图表仍拥有的可见标记，再给新图保留自己的悬停状态。
             if (_hasSample && _samples != null)
             {
                 // 已移动到其他图表或销毁的监听器不接收旧图表通知。
                 foreach (var sample in _samples)
-                    if (IsOwnedSample(sample, _sampleOwner)) sample.OnHoverStateChanged(false);
+                    if (BelongsToChart(sample, _sampleChart)) sample.OnHoverStateChanged(false);
             }
 
-            // 层级缓存与当前归属一并替换，下一次取样重新发布悬停状态。
+            // 换成当前图表的组件列表，等待下次取样再显示悬停标记。
             _hasSample = false;
-            _sampleOwner = owner;
-            _sampleVersion = version;
-            return _samples = owner.FindOwnedChartComponents<IMouseHoverSample>(true);
+            _sampleChart = chart;
+            _sampleComponentVersion = version;
+            return _samples = chart.FindOwnedChartComponents<IMouseHoverSample>(true);
         }
 
         /// <summary>确认监听组件仍然存在并由当前图表拥有。</summary>
         /// <param name="sample">先前发现的悬停监听组件。</param>
-        /// <param name="owner">发出通知的图表根。</param>
+        /// <param name="chart">用于核对监听组件归属的图表。</param>
         /// <returns>组件仍属于当前图表时返回 true。</returns>
-        private static bool IsOwnedSample(IMouseHoverSample sample, IChartRoot owner)
+        private static bool BelongsToChart(IMouseHoverSample sample, IChartRoot chart)
         {
             // Unity 对象销毁后，接口引用仍可能存在到下一帧。
             return sample is Component component && component &&
-                component.FindParentChart() == owner;
+                component.FindNearestChart() == chart;
         }
 
         /// <summary>
@@ -78,7 +91,7 @@ namespace JH
         private void LateUpdate()
         {
             // 未进入绘图区时无需解析折线组件。
-            if (!_isEnter)
+            if (!_pointerInside)
             {
                 // 未悬停时不需要搜索图表或监听器。
                 if (_hasSample) ShowSample(false);
@@ -91,10 +104,10 @@ namespace JH
 #endif
 
             // 支持在运行时安装到采用任意原始记录类型的折线图上。
-            var owner = this.FindChartRoot();
+            var owner = this.FindOwningChart();
             lineRender = owner.ResolveOwnedComponent(lineRender);
             boundaryHandler = owner.ResolveOwnedComponent(boundaryHandler);
-            var samples = ResolveSamples(owner);
+            var samples = GetHoverListeners(owner);
 
             // 图表重绘可能仍在等待，指针和可见曲线必须使用同一份投影。
             if (!boundaryHandler || !lineRender ||
@@ -112,7 +125,7 @@ namespace JH
 
             // 每次通知时确认此前发现的监听器仍然属于本图。
             foreach (var sample in samples)
-                if (IsOwnedSample(sample, owner)) sample.OnSample(samplePoint.Value);
+                if (BelongsToChart(sample, owner)) sample.OnSample(samplePoint.Value);
         }
 
         /// <summary>
@@ -166,6 +179,8 @@ namespace JH
             };
         }
 
+        /// <summary>清空悬停组件自身的网格。</summary>
+        /// <param name="vh">uGUI 提供的顶点缓冲。</param>
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
@@ -182,7 +197,7 @@ namespace JH
 #endif
 
             // 进入时立即保存已经可读的位置。
-            _isEnter = true;
+            _pointerInside = true;
             OnPointerMove(eventData);
         }
 
@@ -200,7 +215,7 @@ namespace JH
         public void OnPointerExit(PointerEventData eventData)
         {
             // 清理当前输入对象与上次命中。
-            _isEnter = false;
+            _pointerInside = false;
             _eventCamera = null;
 #if !UNITY_2021_3_OR_NEWER
             _activePointer = null;
@@ -208,6 +223,7 @@ namespace JH
             ShowSample(false);
         }
 
+        /// <summary>停止跟踪指针并隐藏悬停标记。</summary>
         protected override void OnDisable()
         {
             OnPointerExit(null);
@@ -225,7 +241,7 @@ namespace JH
             // 监听器可能在上次取样后移动或销毁，因此发布时重新确认归属。
             _hasSample = visible;
             foreach (var sample in samples)
-                if (IsOwnedSample(sample, _sampleOwner)) sample.OnHoverStateChanged(visible);
+                if (BelongsToChart(sample, _sampleChart)) sample.OnHoverStateChanged(visible);
         }
 
 #if UNITY_EDITOR
@@ -238,7 +254,7 @@ namespace JH
             color = Color.clear;
             Priority = 1;
             _samples = null;
-            var owner = this.FindChartRoot();
+            var owner = this.FindOwningChart();
             lineRender = owner.ResolveOwnedComponent(lineRender);
             boundaryHandler = owner.ResolveOwnedComponent(boundaryHandler);
             base.OnValidate();

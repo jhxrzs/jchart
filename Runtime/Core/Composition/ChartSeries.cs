@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace JH
 {
-    /// <summary>标识命中索引在业务输入中的所属集合。</summary>
+    /// <summary>命中记录所在的原始数据集合。</summary>
     public enum ChartHitSource
     {
         /// <summary>普通图种的原始记录集合。</summary>
@@ -17,7 +17,7 @@ namespace JH
         Link
     }
 
-    /// <summary>当前画面上命中的系列与原始记录位置。</summary>
+    /// <summary>指针命中图形时对应的系列和数据记录。</summary>
     public readonly struct ChartHit
     {
         /// <summary>命中的系列标识。</summary>
@@ -80,7 +80,7 @@ namespace JH
         }
     }
 
-    /// <summary>在一次图表刷新中处理多个系列之间的共用布局。</summary>
+    /// <summary>多个系列共用的布局规则。</summary>
     public interface IChartSeriesLayout
     {
         /// <summary>在系列数据全部就绪后计算布局与范围。</summary>
@@ -124,13 +124,13 @@ namespace JH
         /// <summary>系列是否需要在数据不变时持续更新一段画面。</summary>
         protected virtual bool IsAnimating => false;
 
-        /// <summary>让图表只在有可见动画时持续申请刷新。</summary>
+        /// <summary>当前系列是否有需要继续绘制的可见动画。</summary>
         internal bool RequestsAnimation => Visible && IsAnimating;
 
         /// <summary>此系列参与的可选共用布局。</summary>
         protected virtual IChartSeriesLayout Layout => null;
 
-        /// <summary>给图表提交顺序使用的共用布局。</summary>
+        /// <summary>可见系列参与的共用布局。</summary>
         internal IChartSeriesLayout SharedLayout => Visible ? Layout : null;
 
         /// <summary>当前可见画面使用的图形组件。</summary>

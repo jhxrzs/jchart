@@ -31,6 +31,7 @@ namespace JH
             rect.anchoredPosition = new Vector2(position.x - rect.sizeDelta.x / 2f, 0f);
         }
 
+        /// <summary>校验刻度的纵向拉伸布局。</summary>
         protected override void OnValidate()
         {
             base.OnValidate();

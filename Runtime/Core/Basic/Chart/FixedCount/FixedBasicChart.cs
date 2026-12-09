@@ -7,8 +7,9 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  固定容量的去重图表数据基类
+    ///  使用定长容器保存数据点的图表。
     /// </summary>
+    /// <typeparam name="TPoint">图表保存的原始数据点类型。</typeparam>
     public abstract class FixedBasicChart<TPoint> : BasicChart<TPoint>
         where TPoint : struct
     {

@@ -34,7 +34,7 @@ public sealed class JChartTimingValidation : MonoBehaviour
         QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = 120;
 
-        // 将测试生命周期与图表根节点分开。
+        // 用独立对象运行测试，禁用图表时测试仍会继续。
         new GameObject("JChart timing validation").AddComponent<JChartTimingValidation>();
     }
 

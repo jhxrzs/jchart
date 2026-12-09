@@ -17,41 +17,41 @@ namespace JH
         private static readonly System.Type BrowserType = EditorAssembly.GetType("UnityEditor.ProjectBrowser");
 
         /// <summary>正在处理 OnGUI 事件的视图，包含未聚焦的停靠窗口。</summary>
-        private static readonly PropertyInfo CurrentView = EditorAssembly.GetType("UnityEditor.GUIView")?
+        private static readonly PropertyInfo CurrentGuiViewProperty = EditorAssembly.GetType("UnityEditor.GUIView")?
             .GetProperty("current", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
         /// <summary>停靠视图当前显示的编辑器窗口。</summary>
-        private static readonly PropertyInfo ActualWindow = EditorAssembly.GetType("UnityEditor.HostView")?
+        private static readonly PropertyInfo HostedWindowProperty = EditorAssembly.GetType("UnityEditor.HostView")?
             .GetProperty("actualView", InstanceMembers);
 
         /// <summary>双列布局中的文件夹树。</summary>
-        private static readonly FieldInfo FolderTree = BrowserType?.GetField("m_FolderTree", InstanceMembers);
+        private static readonly FieldInfo FolderTreeField = BrowserType?.GetField("m_FolderTree", InstanceMembers);
 
         /// <summary>单列布局中的资源树。</summary>
-        private static readonly FieldInfo AssetTree = BrowserType?.GetField("m_AssetTree", InstanceMembers);
+        private static readonly FieldInfo AssetTreeField = BrowserType?.GetField("m_AssetTree", InstanceMembers);
 
         /// <summary>目录树在 Project 面板内的显示区域。</summary>
-        private static readonly FieldInfo TreeRect = BrowserType?.GetField("m_TreeViewRect", InstanceMembers);
+        private static readonly FieldInfo TreeRectField = BrowserType?.GetField("m_TreeViewRect", InstanceMembers);
 
         /// <summary>单列布局用这个过滤器决定是否以搜索列表代替目录树。</summary>
-        private static readonly FieldInfo SearchFilter = BrowserType?.GetField("m_SearchFilter", InstanceMembers);
+        private static readonly FieldInfo SearchFilterField = BrowserType?.GetField("m_SearchFilter", InstanceMembers);
 
         /// <summary>读取 Project 面板是否正在显示搜索结果的方法。</summary>
-        private static readonly MethodInfo IsSearching = SearchFilter?.FieldType.GetMethod("IsSearching", InstanceMembers);
+        private static readonly MethodInfo IsSearchingMethod = SearchFilterField?.FieldType.GetMethod("IsSearching", InstanceMembers);
 
         /// <summary>在当前树中按原生资源标识定位节点的方法。</summary>
-        private static readonly MethodInfo FindItem = FolderTree?.FieldType.GetMethod("FindItem", InstanceMembers);
+        private static readonly MethodInfo FindItemMethod = FolderTreeField?.FieldType.GetMethod("FindItem", InstanceMembers);
 
         /// <summary>Unity 绘制当前树节点时使用的选中判断，包含拖动选区。</summary>
-        private static readonly MethodInfo IsSelected = FolderTree?.FieldType
+        private static readonly MethodInfo IsItemSelectedMethod = FolderTreeField?.FieldType
             .GetMethod("IsItemDragSelectedOrSelected", InstanceMembers);
 
         /// <summary>当前树在本轮绘制开始时记录的焦点状态。</summary>
-        private static readonly FieldInfo HadFocus = FolderTree?.FieldType.GetField("m_HadFocusLastEvent", InstanceMembers);
+        private static readonly FieldInfo TreeFocusField = FolderTreeField?.FieldType.GetField("m_HadFocusLastEvent", InstanceMembers);
 
         /// <summary>当前编辑器树节点所用的资源标识读取方法。</summary>
-        private static readonly MethodInfo ReadItemId = typeof(Object).GetMethod(
-            FindItem?.GetParameters()[0].ParameterType == typeof(int) ? "GetInstanceID" : "GetEntityId",
+        private static readonly MethodInfo ReadAssetIdMethod = typeof(Object).GetMethod(
+            FindItemMethod?.GetParameters()[0].ParameterType == typeof(int) ? "GetInstanceID" : "GetEntityId",
             InstanceMembers);
 
         /// <summary>获取 Unity 目录树使用的资源标识。</summary>
@@ -60,7 +60,7 @@ namespace JH
         internal static object GetItemId(Object asset)
         {
             // 旧编辑器使用 Instance ID，新编辑器使用 Entity ID。
-            return ReadItemId?.Invoke(asset, null);
+            return ReadAssetIdMethod?.Invoke(asset, null);
         }
 
         /// <summary>读取正在绘制的 Project 目录树对应行的状态。</summary>
@@ -73,23 +73,23 @@ namespace JH
         {
             // 缺少原生树状态时保留 Unity 自己绘制的整行。
             selected = focused = false;
-            var view = CurrentView?.GetValue(null);
-            if (view == null || ActualWindow == null || !ActualWindow.DeclaringType.IsInstanceOfType(view)) return false;
-            var browser = ActualWindow.GetValue(view) as EditorWindow;
-            if (!browser || browser.GetType() != BrowserType || !(TreeRect?.GetValue(browser) is Rect bounds)) return false;
+            var view = CurrentGuiViewProperty?.GetValue(null);
+            if (view == null || HostedWindowProperty == null || !HostedWindowProperty.DeclaringType.IsInstanceOfType(view)) return false;
+            var browser = HostedWindowProperty.GetValue(view) as EditorWindow;
+            if (!browser || browser.GetType() != BrowserType || !(TreeRectField?.GetValue(browser) is Rect bounds)) return false;
 
             // 右侧结果列表也会触发回调，只在目录树实际显示范围内绘制。
             var panelPoint = GUIUtility.GUIToScreenPoint(new Vector2(row.xMin, row.center.y)) - browser.position.position;
             if (!bounds.Contains(panelPoint)) return false;
 
             // 单列布局的搜索结果和目录树共用显示区域，搜索期间保留原生列表。
-            object tree = FolderTree?.GetValue(browser);
+            object tree = FolderTreeField?.GetValue(browser);
             if (tree == null)
             {
                 // 确认资源树正在显示后，再读该树本轮的行状态。
-                object filter = SearchFilter?.GetValue(browser);
-                if (filter == null || IsSearching?.Invoke(filter, null) is bool searching && searching) return false;
-                tree = AssetTree?.GetValue(browser);
+                object filter = SearchFilterField?.GetValue(browser);
+                if (filter == null || IsSearchingMethod?.Invoke(filter, null) is bool searching && searching) return false;
+                tree = AssetTreeField?.GetValue(browser);
             }
 
             // 双列文件夹树与单列资源树共用原生状态读取逻辑。
@@ -106,13 +106,13 @@ namespace JH
         {
             // 接口变化或节点缺失时让原生标签继续绘制。
             selected = focused = false;
-            if (tree == null || itemId == null || FindItem == null || IsSelected == null || HadFocus == null) return false;
-            object item = FindItem.Invoke(tree, new[] { itemId });
+            if (tree == null || itemId == null || FindItemMethod == null || IsItemSelectedMethod == null || TreeFocusField == null) return false;
+            object item = FindItemMethod.Invoke(tree, new[] { itemId });
             if (item == null) return false;
 
             // 复用原生树在本轮选中条绘制时使用的判断和焦点。
-            selected = (bool)IsSelected.Invoke(tree, new[] { item });
-            focused = (bool)HadFocus.GetValue(tree);
+            selected = (bool)IsItemSelectedMethod.Invoke(tree, new[] { item });
+            focused = (bool)TreeFocusField.GetValue(tree);
             return true;
         }
     }

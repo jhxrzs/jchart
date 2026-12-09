@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>热力图和其他色阶图共用的有限值归一化。</summary>
+    /// <summary>将数据值转换为色阶位置。</summary>
     internal static class ChartColorScale
     {
         /// <summary>按连续的三色插值读取一个数值的颜色。</summary>

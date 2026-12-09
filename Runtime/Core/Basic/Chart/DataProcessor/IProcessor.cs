@@ -1,8 +1,9 @@
 ﻿namespace JH
 {
     /// <summary>
-    ///  图表的数据处理接口，在图表数据任意改动后，进行二次加工
+    ///  读取原始数据并计算图表所需结果的处理器。
     /// </summary>
+    /// <typeparam name="TPoint">处理器所用的原始数据点类型。</typeparam>
     public interface IProcessor<TPoint>
         where TPoint : struct
     {
@@ -12,7 +13,7 @@
         int Priority { get; }
         
         /// <summary>
-        ///  图表数据
+        ///  处理器读取数据的图表。
         /// </summary>
         IChart<TPoint> Data { get; }
         

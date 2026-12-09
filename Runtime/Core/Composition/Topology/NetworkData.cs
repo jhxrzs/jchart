@@ -11,7 +11,7 @@ namespace JH
         /// <summary>对用户显示的名称。</summary>
         public string Label { get; }
 
-        /// <summary>原始记录的可选稳定身份。</summary>
+        /// <summary>节点在业务数据中的可选记录 ID。</summary>
         public long? RecordId { get; }
 
         /// <summary>节点的显示颜色。</summary>
@@ -32,7 +32,7 @@ namespace JH
         }
     }
 
-    /// <summary>连接两个节点的业务关系，保留原始量和交互身份。</summary>
+    /// <summary>两个节点之间的一条关系及其数值和记录 ID。</summary>
     public readonly struct NetworkLink
     {
         /// <summary>关系开始端点。</summary>
@@ -47,18 +47,18 @@ namespace JH
         /// <summary>关系的可选说明。</summary>
         public string Label { get; }
 
-        /// <summary>关系记录的可选追踪身份。</summary>
+        /// <summary>关系在业务数据中的可选记录 ID。</summary>
         public long? RecordId { get; }
 
         /// <summary>覆盖默认关系颜色的可选值。</summary>
         public Color32? Color { get; }
 
         /// <summary>描述一条从起点到终点的带权业务关系。</summary>
-        /// <param name="from">起点身份。</param>
-        /// <param name="to">终点身份。</param>
+        /// <param name="from">起点的节点 ID。</param>
+        /// <param name="to">终点的节点 ID。</param>
         /// <param name="weight">可视布局所使用的权重。</param>
         /// <param name="label">可选关系名称。</param>
-        /// <param name="recordId">可选关系稳定身份。</param>
+        /// <param name="recordId">关系在业务数据中的可选记录 ID。</param>
         /// <param name="color">可选的边显示颜色。</param>
         public NetworkLink(string from, string to, float weight, string label = null, long? recordId = null,
             Color32? color = null)
@@ -78,7 +78,7 @@ namespace JH
     /// <typeparam name="TLink">源业务边结构。</typeparam>
     public interface INetworkMapper<TNode, TLink> where TNode : struct where TLink : struct
     {
-        /// <summary>从节点记录读取业务身份和显示字段。</summary>
+        /// <summary>从原始记录读取节点 ID、名称和样式。</summary>
         /// <param name="source">业务节点记录。</param>
         /// <param name="node">布局使用的节点。</param>
         /// <returns>成功读取可参与处理的节点时返回 true。</returns>

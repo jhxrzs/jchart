@@ -318,7 +318,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
     /// <summary>导航和自动验收共用的一页图形配置。</summary>
     private sealed class GalleryPage
     {
-        /// <summary>用于选择该页的稳定身份。</summary>
+        /// <summary>用于选择此页面的固定 ID。</summary>
         internal readonly string Id;
 
         /// <summary>显示给用户的图种名称。</summary>
@@ -331,10 +331,10 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         internal readonly Action<PlotChart> Build;
 
         /// <summary>创建一页能独立绘制的配置。</summary>
-        /// <param name="id">稳定身份。</param>
+        /// <param name="id">页面的固定 ID。</param>
         /// <param name="name">导航标题。</param>
         /// <param name="description">数据使用说明。</param>
-        /// <param name="build">图表配置入口。</param>
+        /// <param name="build">为当前页面添加坐标轴和系列的回调。</param>
         internal GalleryPage(string id, string name, string description, Action<PlotChart> build)
         {
             // 始终通过同一配置组合当页图表与数据。

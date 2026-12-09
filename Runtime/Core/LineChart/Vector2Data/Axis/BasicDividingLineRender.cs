@@ -99,7 +99,7 @@ namespace JH
             if (!Application.isPlaying) return;
 
             // 动态安装到泛型图表上的组件也能解析绘图区。
-            boundaryHandler = this.FindChartRoot().ResolveOwnedComponent(boundaryHandler);
+            boundaryHandler = this.FindOwningChart().ResolveOwnedComponent(boundaryHandler);
             if (!boundaryHandler) return;
 
             // 场景中已有的分割线也可以继续使用。
@@ -275,7 +275,7 @@ namespace JH
             // 在触发图表刷新前完成轴组件的绑定。
             Priority = 1;
             splitCount = Mathf.Max(0, splitCount);
-            boundaryHandler = this.FindChartRoot().ResolveOwnedComponent(boundaryHandler);
+            boundaryHandler = this.FindOwningChart().ResolveOwnedComponent(boundaryHandler);
             base.OnValidate();
         }
     }

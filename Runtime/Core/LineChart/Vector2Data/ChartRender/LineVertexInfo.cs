@@ -117,8 +117,10 @@ namespace JH
         }
 
         /// <summary>
-        ///   计算模型空间下，向右侧法线偏移distance距离后的位置
+        ///  计算沿右侧法线偏移后的位置。
         /// </summary>
+        /// <param name="distance">以绘图区局部坐标计的偏移距离。</param>
+        /// <returns>偏移后的局部坐标，右侧法线缺失时返回 null。</returns>
         private Vector2? GetRightOffset(float distance)
         {
             if (RightNormal == null) return null;
@@ -143,8 +145,10 @@ namespace JH
         }
 
         /// <summary>
-        /// 计算模型空间下，向左侧法线偏移distance距离后的位置
+        ///  计算沿左侧法线偏移后的位置。
         /// </summary>
+        /// <param name="distance">以绘图区局部坐标计的偏移距离。</param>
+        /// <returns>偏移后的局部坐标，左侧法线缺失时返回 null。</returns>
         private Vector2? GetLeftOffset(float distance)
         {
             if (LeftNormal == null) return null;
@@ -198,8 +202,10 @@ namespace JH
         }
 
         /// <summary>
-        ///  计算模型空间下，顶点向角平分线方向偏移distance距离后的点
+        ///  计算折线转角处沿角平分线偏移后的顶点。
         /// </summary>
+        /// <param name="distance">顶点到折线的垂直距离。</param>
+        /// <returns>限制在绘图区内的局部坐标，无法确定夹角时返回 null。</returns>
         private Vector2? GetAngleBisectorOffset(float distance)
         {
             // 如果夹角或夹角方向为空，则返回null
@@ -223,8 +229,9 @@ namespace JH
         }
 
         /// <summary>
-        ///  获取当前顶点对应的 UIVertex
+        ///  将折线中心点转换为 uGUI 顶点。
         /// </summary>
+        /// <returns>包含局部位置、颜色和 UV 的顶点。</returns>
         private UIVertex GetVertex()
         {
             return new UIVertex()
@@ -289,24 +296,31 @@ namespace JH
         }
 
         /// <summary>
-        ///  获取当前点以及法线偏移后的点
+        ///  获取折线中心和一侧边缘的顶点。
         /// </summary>
+        /// <param name="lineWidth">从折线中心到边缘的距离。</param>
+        /// <param name="isLeft">使用左侧边缘时传入 true。</param>
+        /// <returns>先返回中心顶点，再返回指定一侧的边缘顶点。</returns>
         public (UIVertex current, UIVertex normal) GetCurrentAndNormalOffset(float lineWidth, bool isLeft = false)
         {
             return (GetVertex(), isLeft ? GetLeftVertex(lineWidth) : GetRightVertex(lineWidth));
         }
 
         /// <summary>
-        ///  获取角平分线偏移点和右侧法线偏移点
+        ///  获取转角边缘和右侧边缘的顶点。
         /// </summary>
+        /// <param name="lineWidth">从折线中心到边缘的距离。</param>
+        /// <returns>先返回角平分线上的边缘顶点，再返回右侧边缘顶点。</returns>
         public (UIVertex calc, UIVertex rightNormal) GetAngleBisectorAndRightOffset(float lineWidth)
         {
             return (GetAngleBisectorVertex(lineWidth), GetRightVertex(lineWidth));
         }
 
         /// <summary>
-        ///  获取当前点和角平分线偏移点
+        ///  获取折线中心和转角边缘的顶点。
         /// </summary>
+        /// <param name="lineWidth">从折线中心到边缘的距离。</param>
+        /// <returns>先返回中心顶点，再返回角平分线上的边缘顶点。</returns>
         public (UIVertex current, UIVertex calc) GetCurrentAndAngleBisectorOffset(float lineWidth)
         {
             return (GetVertex(), GetAngleBisectorVertex(lineWidth));

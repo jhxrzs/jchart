@@ -6,15 +6,16 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  单个数据处理器的基类，在数据添加和移除时进行处理
+    ///  挂在图表上的数据处理组件。
     /// </summary>
+    /// <typeparam name="TPoint">处理器所用的原始数据点类型。</typeparam>
     public abstract class EachProcessor<TPoint> : BasicMono<TPoint>, IProcessor<TPoint>
         where TPoint : struct
     {
         /// <summary>
-        ///  当前最近的图表数据，运行时移动后随图表根重新解析。
+        ///  所属图表的数据接口，组件移到另一张图表后随之更新。
         /// </summary>
-        public IChart<TPoint> Data => this.FindChartRoot() as IChart<TPoint>;
+        public IChart<TPoint> Data => this.FindOwningChart() as IChart<TPoint>;
 
         /// <summary>
         ///  处理器优先级

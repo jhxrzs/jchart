@@ -11,8 +11,9 @@ using Sirenix.OdinInspector;
 namespace JH
 {
     /// <summary>
-    ///  缓存排序结果和数据边界，供不同的消费者按需读取。
+    ///  缓存排序后的数据点及其最小值和最大值。
     /// </summary>
+    /// <typeparam name="TPoint">参与排序的原始数据点类型。</typeparam>
     [Serializable]
     public abstract class BasicSort<TPoint> : EachProcessor<TPoint>, ISort<TPoint>
         where TPoint : struct

@@ -16,7 +16,7 @@ namespace JH
         private const float FolderIconAndSpacing = 18f;
 
         /// <summary>原始目录名和固定的中文显示名，Basic 沿用原名。</summary>
-        private static readonly Dictionary<string, string> FolderNames = new Dictionary<string, string>
+        private static readonly Dictionary<string, string> ChineseNameByFolder = new Dictionary<string, string>
         {
             { "Bar3DChart", "3D 柱状图" },
             { "BarChart", "柱状图" },
@@ -46,7 +46,7 @@ namespace JH
         };
 
         /// <summary>以目录 GUID 定位已缓存的显示内容和树节点身份。</summary>
-        private static Dictionary<string, FolderLabel> _labelsByGuid;
+        private static Dictionary<string, FolderLabel> _folderLabelsByGuid;
 
         /// <summary>订阅 Unity Project 面板的项目绘制回调。</summary>
         static ChartFolderLabels()
@@ -60,8 +60,8 @@ namespace JH
         private static Dictionary<string, FolderLabel> BuildLabels()
         {
             // 只缓存实际存在的目录。
-            var labels = new Dictionary<string, FolderLabel>(FolderNames.Count, StringComparer.Ordinal);
-            foreach (var folder in FolderNames)
+            var labels = new Dictionary<string, FolderLabel>(ChineseNameByFolder.Count, StringComparer.Ordinal);
+            foreach (var folder in ChineseNameByFolder)
             {
                 // 用完整包路径获取 GUID，排除其他包内的同名目录。
                 string path = CorePath + folder.Key;
@@ -87,8 +87,8 @@ namespace JH
                 row.width <= FolderIconAndSpacing || string.IsNullOrEmpty(guid)) return;
 
             // 第一次绘制时解析路径，随后用 GUID 查找中文标签。
-            if (_labelsByGuid == null) _labelsByGuid = BuildLabels();
-            if (!_labelsByGuid.TryGetValue(guid, out var label)) return;
+            if (_folderLabelsByGuid == null) _folderLabelsByGuid = BuildLabels();
+            if (!_folderLabelsByGuid.TryGetValue(guid, out var label)) return;
 
             // 使用正在绘制的目录树状态，避免全局选中和原生高亮在切换时错开。
             if (!ProjectFolderTree.TryReadRow(row, label.ItemId, out bool selected, out bool focused)) return;

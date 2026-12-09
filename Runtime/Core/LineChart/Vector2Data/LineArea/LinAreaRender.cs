@@ -22,7 +22,7 @@ namespace JH
         ///  获取线渲染器
         /// </summary>
         private Vector2LineRender LineRender =>
-            _lineRender = this.FindChartRoot().ResolveOwnedComponent(_lineRender);
+            _lineRender = this.FindOwningChart().ResolveOwnedComponent(_lineRender);
 
         /// <summary>
         ///  在 uGUI 重建阶段提交折线的填充区域。
@@ -129,6 +129,7 @@ namespace JH
         }
 
 #if UNITY_EDITOR
+        /// <summary>校验填充组件并设置其绘制优先级。</summary>
         protected override void OnValidate()
         {
             base.OnValidate();

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>一天的观察数值与原始业务来源。</summary>
+    /// <summary>一天的日期、色阶数值和可选记录 ID。</summary>
     public readonly struct CalendarHeatValue
     {
         /// <summary>忽略时分秒的业务日期。</summary>
