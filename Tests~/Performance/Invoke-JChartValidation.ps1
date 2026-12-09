@@ -238,7 +238,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
             $runs += @{ Mode = 'verify-jchart-ownership'; Width = 1280; Height = 720; Completion = 'JCHART OWNERSHIP DONE failed=False' }
         }
         if ($scripts -contains 'JChartComponentRoleValidation.cs') {
-            # 在嵌套图表上验证新旧接口和自定义处理器。
+            # 在嵌套图表上检查组件归属和处理器查询。
             $runs += @{ Mode = 'verify-jchart-component-roles'; Width = 1280; Height = 720; Completion = 'JCHART COMPONENT ROLES DONE failed=False' }
         }
         if ($scripts -contains 'JChartGenericLineValidation.cs') {

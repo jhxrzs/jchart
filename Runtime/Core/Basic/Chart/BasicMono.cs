@@ -21,7 +21,7 @@ namespace JH
         protected virtual void OnValidate()
         {
             // 子组件拉伸到父对象的范围，图表继续使用自己的布局。
-            if (GetComponent<IChartRoot>() == null) this.SetRectTransform();
+            if (GetComponent<IChart>() == null) this.SetRectTransform();
 
             // 组件参数变更后，请求所属图表刷新。
             RefreshChart();

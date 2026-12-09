@@ -75,7 +75,7 @@ public sealed class JChartOwnershipValidation : MonoBehaviour
         Check(innerProbe.RenderCount > beforeInner && !inner.GetProcessor<SortByX>(),
             "删除缓存中的处理器后图表继续刷新并跳过失效引用");
 
-        // 在同一层级验证新接口以及只实现旧接口的图表。
+        // 在同一层级验证不同类型的图表及组件归属。
         VerifyChartInterfaces(outer);
 
         // 以进程状态返回验证结果。
@@ -84,31 +84,26 @@ public sealed class JChartOwnershipValidation : MonoBehaviour
         Application.Quit(_failed ? 1 : 0);
     }
 
-    /// <summary>验证图表实现的新接口，以及旧接口图表的组件隔离。</summary>
+    /// <summary>验证折线图与组合图的公共接口和子组件隔离。</summary>
     /// <param name="parentChart">用于挂载子图表的折线图。</param>
     private void VerifyChartInterfaces(Vector2LineChart parentChart)
     {
-        // 在折线图下创建仅实现旧接口的自定义图表和它的渲染组件。
-        var legacyObject = new GameObject("Legacy chart", typeof(RectTransform));
-        legacyObject.transform.SetParent(parentChart.transform, false);
-        var legacyComponent = legacyObject.AddComponent<JChartLegacyRootProbe>();
-        IChartRoot legacyChart = legacyComponent;
-        var legacyRenderer = legacyObject.AddComponent<JChartOwnershipProbe>();
-
-        // 通过 IChart 使用折线图和组合图。
+        // 在折线图下创建组合图以及组合图的渲染组件。
         var plotObject = new GameObject("Plot chart", typeof(RectTransform));
         plotObject.transform.SetParent(parentChart.transform, false);
         IChart plot = plotObject.AddComponent<PlotChart>();
+        var plotRenderer = plotObject.AddComponent<JChartOwnershipProbe>();
+
+        // 通过统一的图表接口请求两张图表刷新。
         IChart line = parentChart;
         line.Refresh();
         plot.Refresh();
         Check(ReferenceEquals(line, parentChart) && plot is PlotChart, "折线图和组合图都实现 IChart");
 
-        // 旧实现仍能收到刷新，父图的组件列表应当排除旧图下面的渲染器。
-        legacyChart.Refresh();
+        // 父图排除归属于内层组合图的渲染组件。
         parentChart.RefreshComponents();
-        Check(legacyComponent.RefreshCount == 1 && Array.IndexOf(parentChart.Renders, legacyRenderer) < 0,
-            "旧接口支持显式实现刷新，并保留嵌套图表的组件归属");
+        Check(Array.IndexOf(parentChart.Renders, plotRenderer) < 0,
+            "父图的渲染列表排除内层组合图的组件");
     }
 
     /// <summary>输出一个组件归属断言并记录失败。</summary>

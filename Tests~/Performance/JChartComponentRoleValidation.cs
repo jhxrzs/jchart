@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using JH;
 using UnityEngine;
 
@@ -17,7 +18,7 @@ public sealed class JChartComponentRoleValidation : MonoBehaviour
         new GameObject("Chart component role validation").AddComponent<JChartComponentRoleValidation>();
     }
 
-    /// <summary>检查嵌套图表中的组件归属和新旧处理器查询。</summary>
+    /// <summary>检查嵌套图表中的组件归属、处理器查询和悬停列表。</summary>
     private void Start()
     {
         // 把排序器和自定义处理器挂到内层图表所在的对象。
@@ -26,16 +27,16 @@ public sealed class JChartComponentRoleValidation : MonoBehaviour
         innerObject.transform.SetParent(outer.transform, false);
         var inner = innerObject.AddComponent<Vector2LineChart>();
         var sorter = innerObject.AddComponent<SortByX>();
-        var customProcessor = innerObject.AddComponent<JChartLegacyProcessorProbe>();
+        var customProcessor = innerObject.AddComponent<JChartCustomProcessorProbe>();
         outer.RefreshComponents();
         inner.RefreshComponents();
 
         // 查找起点可以是图表本身，也可以是同一个 Unity 对象上的子组件。
-        IChartRoot chart = inner;
+        IChart chart = inner;
         IChartChildComponent childComponent = sorter;
         Check(ReferenceEquals(chart.GetChart<Vector2>(), inner) &&
             ReferenceEquals(childComponent.GetChart<Vector2>(), inner) &&
-            !(chart is IChartChildComponent) && !(childComponent is IChartRoot),
+            !(chart is IChartChildComponent) && !(childComponent is IChart),
             "图表和子组件分别使用各自的接口，并找到同一张所属图表");
 
         // 渲染、布局和悬停组件也属于子组件这一支。
@@ -45,23 +46,61 @@ public sealed class JChartComponentRoleValidation : MonoBehaviour
             typeof(IChartChildComponent).IsAssignableFrom(typeof(PointInfoText)),
             "绘制、坐标范围、刻度和悬停都属于图表子组件");
 
-        // 新旧接口都读取内层图表的处理器，外层图表保留自己的列表。
-        IChartProcessorLookup<Vector2> lookup = inner;
-        IDataProcessor<Vector2> legacyLookup = inner;
-        Check(lookup.GetProcessor<SortByX>() == sorter &&
-            legacyLookup.GetProcessor<SortByX>() == sorter &&
-            ReferenceEquals(lookup.Processors, legacyLookup.Processors) &&
-            outer.GetProcessor<SortByX>() == null,
-            "新旧查询接口都能找到本图表的排序器");
+        // 两张图表分别提供自己的处理器列表和类型查询。
+        IChartProcessorLookup<Vector2> innerLookup = inner;
+        IChartProcessorLookup<Vector2> outerLookup = outer;
+        Check(innerLookup.GetProcessor<SortByX>() == sorter &&
+            Array.IndexOf(innerLookup.Processors, sorter) >= 0 &&
+            outerLookup.GetProcessor<SortByX>() == null,
+            "列表和类型查询都只返回所属图表的处理器");
 
-        // 直接实现旧处理接口的自定义组件仍会随所属图表处理数据。
-        Check(lookup.GetProcessor<JChartLegacyProcessorProbe>() == customProcessor && customProcessor.ProcessCount > 0,
-            "直接实现 IProcessor 的自定义组件仍可被发现和执行");
+        // 图表发现直接实现处理接口的自定义组件，并调用它处理数据。
+        Check(innerLookup.GetProcessor<JChartCustomProcessorProbe>() == customProcessor && customProcessor.ProcessCount > 0,
+            "自定义处理器可以被图表发现和执行");
+
+        // 验证运行时变更能使悬停接收者列表失效。
+        VerifyHoverListeners(inner);
 
         // 清理独立对象并返回验收状态。
         Destroy(outer.gameObject);
         Debug.Log($"JCHART COMPONENT ROLES DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>验证悬停组件复用列表，以及刷新后发现新接收者。</summary>
+    /// <param name="chart">承载悬停组件的折线图。</param>
+    private void VerifyHoverListeners(Vector2LineChart chart)
+    {
+        // 读取真实的悬停缓存，测试无需构造指针或绘图区。
+        var lookup = typeof(LineChartMouseHover).GetMethod("GetHoverListeners", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (lookup == null)
+        {
+            Check(false, "悬停组件提供内部接收者查找方法");
+            return;
+        }
+
+        // 先缓存一个非空列表，随后在同一对象上加组件，避免触发层级变更。
+        var hover = chart.gameObject.AddComponent<LineChartMouseHover>();
+        var initialListener = chart.gameObject.AddComponent<PointInfoText>();
+        var arguments = new object[] { chart };
+        var initial = (IMouseHoverSample[])lookup.Invoke(hover, arguments);
+        var addedListener = chart.gameObject.AddComponent<PointInfoText>();
+        var cached = (IMouseHoverSample[])lookup.Invoke(hover, arguments);
+        Check(Array.IndexOf(initial, initialListener) >= 0 && ReferenceEquals(initial, cached) &&
+            Array.IndexOf(cached, addedListener) < 0, "子组件查找结果有效时复用悬停列表");
+
+        // 显式刷新后，悬停组件能重新发现运行时添加的接收者。
+        chart.RefreshComponents();
+        var refreshed = (IMouseHoverSample[])lookup.Invoke(hover, arguments);
+        Check(Array.IndexOf(refreshed, initialListener) >= 0 && Array.IndexOf(refreshed, addedListener) >= 0,
+            "组件查找失效后悬停能发现新接收者");
+
+        // 禁用期间添加接收者，再启用时应重新发现列表。
+        hover.enabled = false;
+        var addedWhileDisabled = chart.gameObject.AddComponent<PointInfoText>();
+        hover.enabled = true;
+        var rebound = (IMouseHoverSample[])lookup.Invoke(hover, arguments);
+        Check(Array.IndexOf(rebound, addedWhileDisabled) >= 0, "悬停组件重新启用时查找接收者");
     }
 
     /// <summary>记录一次验证结果。</summary>
@@ -76,8 +115,8 @@ public sealed class JChartComponentRoleValidation : MonoBehaviour
     }
 }
 
-/// <summary>直接实现原有处理接口的自定义组件。</summary>
-internal sealed class JChartLegacyProcessorProbe : MonoBehaviour, IProcessor<Vector2>
+/// <summary>直接实现数据处理接口的自定义组件。</summary>
+internal sealed class JChartCustomProcessorProbe : MonoBehaviour, IProcessor<Vector2>
 {
     /// <summary>处理器的默认执行顺序。</summary>
     public int Priority => 0;

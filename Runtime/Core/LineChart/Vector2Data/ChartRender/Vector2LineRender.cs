@@ -68,12 +68,12 @@ namespace JH
         }
 
         /// <summary>
-        ///  尚未提供折线准备数据的旧图表使用的排序处理器。
+        ///  用于直接读取有序轴值的排序处理器。
         /// </summary>
-        private SortByX _legacySortByX;
+        private SortByX _sortByX;
 
         /// <summary>上次使用排序组件时所属的图表。</summary>
-        private IChartRoot _sortingChart;
+        private IChart _sortingChart;
 
         /// <summary>
         ///  是否全量渲染
@@ -129,10 +129,10 @@ namespace JH
         /// </summary>
         /// <param name="chart">渲染器当前所属的图表。</param>
         /// <returns>按 X 有序且与当前渲染设置匹配的数据点。</returns>
-        private IReadOnlyList<Vector2> GetPointsForDrawing(IChartRoot chart)
+        private IReadOnlyList<Vector2> GetPointsForDrawing(IChart chart)
         {
-            // 从准备层读取轴值，旧扩展图表仍可提供原有排序结果。
-            var origin = (chart as ILinePlotSource)?.Plot.Points ?? GetLegacySortedPoints(chart);
+            // 优先读取准备好的轴值，需要时直接读取排序组件。
+            var origin = (chart as ILinePlotSource)?.Plot.Points ?? GetSortedAxisPoints(chart);
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 
@@ -143,15 +143,15 @@ namespace JH
         }
 
         /// <summary>
-        ///  为使用原有排序组件的自定义图表获取轴坐标。
+        ///  从排序组件读取 X 坐标有序的绘制点。
         /// </summary>
         /// <param name="chart">渲染器当前所属的图表。</param>
-        /// <returns>旧图表的有序点，没有可用排序组件时返回 null。</returns>
-        private IReadOnlyList<Vector2> GetLegacySortedPoints(IChartRoot chart)
+        /// <returns>按 X 坐标排序的点，没有可用排序组件时返回 null。</returns>
+        private IReadOnlyList<Vector2> GetSortedAxisPoints(IChart chart)
         {
-            // 兼容仍直接从基础图表类型派生的 Vector2 折线。
-            if (!_legacySortByX && chart is IChart<Vector2> legacy) _legacySortByX = legacy.GetProcessor<SortByX>();
-            return _legacySortByX ? _legacySortByX.OrderedData : null;
+            // 从接受 Vector2 点的图表中查找排序组件。
+            if (!_sortByX && chart is IChart<Vector2> vectorChart) _sortByX = vectorChart.GetProcessor<SortByX>();
+            return _sortByX ? _sortByX.OrderedData : null;
         }
 
         /// <summary>
@@ -163,7 +163,7 @@ namespace JH
 
             // 移到另一个图表后不再保留原图的坐标轴和排序器。
             var owner = this.FindOwningChart();
-            if (!ReferenceEquals(_sortingChart, owner)) _legacySortByX = null;
+            if (!ReferenceEquals(_sortingChart, owner)) _sortByX = null;
             _sortingChart = owner;
             boundaryHandler = owner.ResolveChildComponent(boundaryHandler);
 
@@ -406,9 +406,9 @@ namespace JH
         /// </summary>
         protected override void OnValidate()
         {
-            // 重新查找当前绘图区，清除旧图表解析出的兼容处理器。
+            // 重新查找当前绘图区，并释放排序组件缓存。
             boundaryHandler = this.FindOwningChart().ResolveChildComponent(boundaryHandler);
-            _legacySortByX = null;
+            _sortByX = null;
 
             // 以当前宽度和布局更新编辑器预览。
             lineWidth = Mathf.Max(0, lineWidth);

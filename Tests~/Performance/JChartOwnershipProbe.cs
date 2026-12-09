@@ -17,17 +17,3 @@ public sealed class JChartOwnershipProbe : MonoBehaviour, IChartRender
         RenderCount++;
     }
 }
-
-/// <summary>只使用旧接口的自定义图表。</summary>
-internal sealed class JChartLegacyRootProbe : MonoBehaviour, IChartRoot
-{
-    /// <summary>通过旧图表接口收到的刷新次数。</summary>
-    internal int RefreshCount { get; private set; }
-
-    /// <summary>记录一次图表刷新请求。</summary>
-    void IChartRoot.Refresh()
-    {
-        // 保留累计次数，以便验证旧接口的显式实现。
-        RefreshCount++;
-    }
-}

@@ -10,22 +10,11 @@ namespace JH
     {
     }
 
-    /// <summary>
-    ///  挂在一张图表最外层对象上的主组件。
-    /// </summary>
-    public interface IChartRoot : IChartBase
+    /// <summary>提供子组件查找失效通知的图表。</summary>
+    internal interface IChartChildComponentChanges
     {
-        /// <summary>
-        ///  请求刷新当前图表。
-        /// </summary>
-        void Refresh();
-    }
-
-    /// <summary>记录图表组件查找结果的版本。</summary>
-    internal interface IChartComponentVersion
-    {
-        /// <summary>图表每次要求重新查找子组件时递增的版本号。</summary>
-        int ComponentVersion { get; }
+        /// <summary>图表清除子组件查找结果后触发。</summary>
+        event Action ChildComponentsInvalidated;
     }
 
     /// <summary>
@@ -38,7 +27,7 @@ namespace JH
         /// </summary>
         /// <param name="chartOrChild">一张图表或它的子组件。</param>
         /// <returns>遇到的第一张图表，未找到时返回 null。</returns>
-        internal static IChartRoot FindOwningChart(this IChartBase chartOrChild)
+        internal static IChart FindOwningChart(this IChartBase chartOrChild)
         {
             // 只有仍存在的 Unity 组件才能沿对象层级查找图表。
             return chartOrChild is Component component && component
@@ -64,17 +53,17 @@ namespace JH
         /// <summary>从当前对象向父级查找第一张图表，包括禁用中的图表。</summary>
         /// <param name="component">确定查找起点的组件。</param>
         /// <returns>遇到的第一张图表，未找到时返回 null。</returns>
-        internal static IChartRoot FindNearestChart(this Component component)
+        internal static IChart FindNearestChart(this Component component)
         {
 #if UNITY_2021_3_OR_NEWER
-            // 查找时也识别仍然实现 IChartRoot 的旧组件。
-            return component.GetComponentInParent<IChartRoot>(true);
+            // 从当前对象开始查找，包含未激活的父对象。
+            return component.GetComponentInParent<IChart>(true);
 #else
             // 旧版 Unity 的父级查找缺少包含禁用对象的参数。
             for (var node = component.transform; node; node = node.parent)
             {
                 // 遇到第一张图表就停止向上查找。
-                var chart = node.GetComponent<IChartRoot>();
+                var chart = node.GetComponent<IChart>();
                 if (chart != null) return chart;
             }
 
@@ -88,7 +77,7 @@ namespace JH
         /// <param name="chart">组件应当归属的图表。</param>
         /// <param name="previousComponent">已绑定的组件，可以来自缓存或预制体。</param>
         /// <returns>该图表中的组件，未找到时返回 null。</returns>
-        internal static TFind ResolveChildComponent<TFind>(this IChartRoot chart, TFind previousComponent)
+        internal static TFind ResolveChildComponent<TFind>(this IChart chart, TFind previousComponent)
             where TFind : Component, IChartChildComponent
         {
             // 同一图表内保留原来的绑定，包括尚未激活的组件。
@@ -106,7 +95,7 @@ namespace JH
         /// <param name="chart">要查找子组件的图表。</param>
         /// <param name="includeInactive">是否包含未激活的子对象。</param>
         /// <returns>按 Unity 层级顺序排列的匹配组件，未找到时返回空数组。</returns>
-        internal static TFind[] FindOwnedChartComponents<TFind>(this IChartRoot chart, bool includeInactive = false)
+        internal static TFind[] FindOwnedChartComponents<TFind>(this IChart chart, bool includeInactive = false)
         {
             // 只有挂在 Unity 对象上的图表才能查找子组件。
             if (!(chart is Component chartComponent) || !chartComponent) return Array.Empty<TFind>();

@@ -13,7 +13,7 @@ namespace JH
     ///  图表的基本实现类
     /// </summary>
     /// <typeparam name="TPoint">数据点类型</typeparam>
-    public abstract class BasicChart<TPoint> : BasicMono<TPoint>, IChart<TPoint>, IChartComponentVersion
+    public abstract class BasicChart<TPoint> : BasicMono<TPoint>, IChart<TPoint>, IChartChildComponentChanges
         where TPoint : struct
     {
         /// <summary>
@@ -30,11 +30,16 @@ namespace JH
         /// </summary>
         private IChartRender[] _cachedRenderers;
 
-        /// <summary>最近一次使层级组件失效的版本。</summary>
-        private int _componentVersion;
+        /// <summary>接收子组件查找失效通知的回调。</summary>
+        private event Action _childComponentsInvalidated;
 
-        /// <summary>供悬停等附属组件判断旧的层级缓存是否仍然有效。</summary>
-        int IChartComponentVersion.ComponentVersion => _componentVersion;
+        /// <summary>图表清除子组件查找结果后触发。</summary>
+        event Action IChartChildComponentChanges.ChildComponentsInvalidated
+        {
+            // 维护当前订阅子组件查找通知的回调。
+            add => _childComponentsInvalidated += value;
+            remove => _childComponentsInvalidated -= value;
+        }
 
         /// <summary>
         ///  图表的渲染器列表
@@ -87,7 +92,9 @@ namespace JH
             // 渲染器和处理器都在下次访问时重新解析。
             _cachedRenderers = null;
             _processorsByPriority = null;
-            _componentVersion++;
+
+            // 通知依赖组件列表的子组件按需重新查找。
+            _childComponentsInvalidated?.Invoke();
         }
 
         /// <summary>

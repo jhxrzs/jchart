@@ -42,10 +42,10 @@ namespace JH
         private IMouseHoverSample[] _samples;
 
         /// <summary>已缓存的悬停组件所属的图表。</summary>
-        private IChartRoot _sampleChart;
+        private IChart _sampleChart;
 
-        /// <summary>最近一次发现悬停组件时读取的层级版本。</summary>
-        private int _sampleComponentVersion;
+        /// <summary>已缓存的悬停组件是否需要重新查找。</summary>
+        private bool _hoverListenersInvalidated;
 
         /// <summary>当前图表接收悬停通知的组件。</summary>
         private IMouseHoverSample[] Samples => GetHoverListeners(this.FindOwningChart());
@@ -53,32 +53,55 @@ namespace JH
         /// <summary>获取该图表的悬停组件。</summary>
         /// <param name="chart">当前悬停组件所在的图表。</param>
         /// <returns>归属这张图表的悬停组件数组。</returns>
-        private IMouseHoverSample[] GetHoverListeners(IChartRoot chart)
+        private IMouseHoverSample[] GetHoverListeners(IChart chart)
         {
-            // 图表和组件版本都相同时复用已有列表。
-            int version = (chart as IChartComponentVersion)?.ComponentVersion ?? 0;
-            if (_samples != null && ReferenceEquals(_sampleChart, chart) && _sampleComponentVersion == version) return _samples;
+            // 仍属于同一张图表且未收到失效通知时复用列表。
+            bool sameChart = ReferenceEquals(_sampleChart, chart);
+            if (sameChart && _samples != null && !_hoverListenersInvalidated) return _samples;
 
-            // 先收回旧图表仍拥有的可见标记，再给新图保留自己的悬停状态。
+            // 重建列表前隐藏原列表中仍属于原图表的可见标记。
             if (_hasSample && _samples != null)
             {
-                // 已移动到其他图表或销毁的监听器不接收旧图表通知。
+                // 只通知仍存在且归属未变的监听器。
                 foreach (var sample in _samples)
                     if (BelongsToChart(sample, _sampleChart)) sample.OnHoverStateChanged(false);
             }
 
-            // 换成当前图表的组件列表，等待下次取样再显示悬停标记。
+            // 切换图表时改为接收新图表的组件查找通知。
+            if (!sameChart) BindSampleChart(chart);
+
+            // 重建当前图表的监听列表，等待下次取样再显示悬停标记。
             _hasSample = false;
-            _sampleChart = chart;
-            _sampleComponentVersion = version;
+            _hoverListenersInvalidated = false;
             return _samples = chart.FindOwnedChartComponents<IMouseHoverSample>(true);
+        }
+
+        /// <summary>更新悬停组件所属的图表及其通知订阅。</summary>
+        /// <param name="chart">接下来取样的图表，传入 null 时解除绑定。</param>
+        private void BindSampleChart(IChart chart)
+        {
+            // 离开图表时取消订阅，避免图表继续持有这个悬停组件。
+            if (_sampleChart is IChartChildComponentChanges previousChart)
+                previousChart.ChildComponentsInvalidated -= InvalidateHoverListeners;
+
+            // 保存新归属并订阅它的子组件变动。
+            _sampleChart = chart;
+            if (chart is IChartChildComponentChanges currentChart)
+                currentChart.ChildComponentsInvalidated += InvalidateHoverListeners;
+        }
+
+        /// <summary>要求下次取样前重新查找悬停组件。</summary>
+        private void InvalidateHoverListeners()
+        {
+            // 查找留到下次取样，避免图表清除组件缓存时马上扫描层级。
+            _hoverListenersInvalidated = true;
         }
 
         /// <summary>确认监听组件仍然存在并由当前图表拥有。</summary>
         /// <param name="sample">先前发现的悬停监听组件。</param>
         /// <param name="chart">用于核对监听组件归属的图表。</param>
         /// <returns>组件仍属于当前图表时返回 true。</returns>
-        private static bool BelongsToChart(IMouseHoverSample sample, IChartRoot chart)
+        private static bool BelongsToChart(IMouseHoverSample sample, IChart chart)
         {
             // Unity 对象销毁后，接口引用仍可能存在到下一帧。
             return sample is Component component && component &&
@@ -226,7 +249,12 @@ namespace JH
         /// <summary>停止跟踪指针并隐藏悬停标记。</summary>
         protected override void OnDisable()
         {
+            // 先退出悬停，再解除订阅并释放监听列表。
             OnPointerExit(null);
+            BindSampleChart(null);
+            _samples = null;
+
+            // 交给 uGUI 完成组件的禁用。
             base.OnDisable();
         }
 

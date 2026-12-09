@@ -8,14 +8,14 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  为尚未显式绑定绘图区的旧图表提供原有坐标基准。
+    ///  为未显式设置坐标基准的绘图区提供默认矩形。
     /// </summary>
     internal interface IChartRectProvider
     {
         /// <summary>
-        ///  获取当前图表原先使用的布局矩形。
+        ///  获取当前图表的默认布局矩形。
         /// </summary>
-        /// <returns>已有绘图区，尚未创建时返回 null。</returns>
+        /// <returns>默认布局矩形，尚未创建时返回 null。</returns>
         RectTransform GetDefaultChartRect();
     }
 
@@ -54,18 +54,18 @@ namespace JH
         /// <summary>
         ///  当前边界组件所属的图表。
         /// </summary>
-        private IChartRoot OwningChart =>
-            (_owningChartComponent ? _owningChartComponent : _owningChartComponent = this.FindOwningChart() as Component) as IChartRoot;
+        private IChart OwningChart =>
+            (_owningChartComponent ? _owningChartComponent : _owningChartComponent = this.FindOwningChart() as Component) as IChart;
 
         /// <summary>
-        ///  获取折线准备层给出的 X 轴范围，旧图表仍可使用已有的范围组件。
+        ///  读取折线准备结果的 X 轴范围，准备结果缺失时读取 X 排序组件。
         /// </summary>
         protected virtual Vector2 XDataRange => OwningChart is ILinePlotSource line && line.Plot.Points != null
             ? line.Plot.XRange
             : SortByX ? new Vector2(SortByX.Min.x, SortByX.Max.x) : Vector2.zero;
 
         /// <summary>
-        ///  获取折线准备层给出的 Y 轴范围，旧图表仍可使用已有的范围组件。
+        ///  读取折线准备结果的 Y 轴范围，准备结果缺失时读取 Y 排序组件。
         /// </summary>
         protected virtual Vector2 YDataRange => OwningChart is ILinePlotSource line && line.Plot.Points != null
             ? line.Plot.YRange
@@ -167,7 +167,7 @@ namespace JH
         [SerializeField] private RectTransform chartRect;
 
         /// <summary>
-        ///  旧图表在运行时解析出的坐标基准。
+        ///  运行时查找到的默认坐标基准。
         /// </summary>
         private RectTransform _defaultChartRect;
 
@@ -178,7 +178,7 @@ namespace JH
         {
             get
             {
-                // 显式绑定由预制体或调用方提供，旧实例由所属图表提供原基准。
+                // 优先使用显式绑定，没有绑定时使用默认坐标基准。
                 if (chartRect) return chartRect;
                 if (_defaultChartRect) return _defaultChartRect;
                 return _defaultChartRect = OwningChart is IChartRectProvider provider
@@ -251,7 +251,7 @@ namespace JH
         /// </summary>
         protected override void OnValidate()
         {
-            // 重新定位当前图表，继续为旧组件保存原有处理器引用。
+            // 重新定位当前图表并保存它的排序处理器。
             _owningChartComponent = null;
             var chart = OwningChart as IChart<Vector2>;
             sortByX = chart?.GetProcessor<SortByX>();

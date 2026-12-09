@@ -3,9 +3,15 @@ using System.Collections.Generic;
 
 namespace JH
 {
-    /// <summary>一张图表。</summary>
-    public interface IChart : IChartRoot
+    /// <summary>
+    ///  一张图表的主组件，挂在这张图表最外层的对象上。
+    /// </summary>
+    public interface IChart : IChartBase
     {
+        /// <summary>
+        ///  请求刷新当前图表。
+        /// </summary>
+        void Refresh();
     }
 
     /// <summary>
@@ -42,7 +48,7 @@ namespace JH
         /// </summary>
         /// <param name="points">按数组顺序写入的数据点。</param>
         void AddPoints(TPoint[] points);
-        
+
         /// <summary>
         ///  从图表移除指定的数据点。
         /// </summary>
