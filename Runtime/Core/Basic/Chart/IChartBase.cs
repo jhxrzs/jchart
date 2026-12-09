@@ -11,7 +11,7 @@ namespace JH
     }
 
     /// <summary>
-    ///  为布局、渲染器和交互组件提供与原始数据类型无关的图表入口。
+    ///  标识图表在 Unity 层级中的根组件，供子组件查找所属图表并请求刷新。
     /// </summary>
     public interface IChartRoot : IChartBase
     {
