@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 
 namespace JH
@@ -19,6 +19,13 @@ namespace JH
         ///  请求所属图表刷新。
         /// </summary>
         void Refresh();
+    }
+
+    /// <summary>提供一次组件重新发现对应的层级版本。</summary>
+    internal interface IChartComponentVersion
+    {
+        /// <summary>当前图表层级的组件版本。</summary>
+        int ComponentVersion { get; }
     }
 
     /// <summary>
@@ -52,6 +59,20 @@ namespace JH
             // 从当前图表空间读取第一个候选项，跳过嵌套图表。
             var components = chartBase.FindChartRoot().FindOwnedChartComponents<TFind>(includeInactive);
             return components.Length > 0 ? components[0] : default;
+        }
+
+        /// <summary>保留仍由当前图表拥有的绑定，迁移后重新解析。</summary>
+        /// <typeparam name="TFind">绘图区拥有的组件类型。</typeparam>
+        /// <param name="owner">当前图表根。</param>
+        /// <param name="candidate">上次查找或预制体序列化得到的组件。</param>
+        /// <returns>仍位于当前图表内的绑定，未找到时返回空值。</returns>
+        internal static TFind ResolveOwnedComponent<TFind>(this IChartRoot owner, TFind candidate)
+            where TFind : Component, IChartBase
+        {
+            // 保留同一图表中的显式引用，避免取到同类型的其他组件。
+            if (owner == null) return null;
+            if (candidate && candidate.FindChartRoot() == owner) return candidate;
+            return owner.FindChartComponent<TFind>(true);
         }
 
         /// <summary>

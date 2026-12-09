@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 #if ODIN_INSPECTOR
@@ -13,7 +13,7 @@ namespace JH
     ///  图表的基本实现类
     /// </summary>
     /// <typeparam name="TPoint">数据点类型</typeparam>
-    public abstract class BasicChart<TPoint> : BasicMono<TPoint>, IChart<TPoint>
+    public abstract class BasicChart<TPoint> : BasicMono<TPoint>, IChart<TPoint>, IChartComponentVersion
         where TPoint : struct
     {
         /// <summary>
@@ -29,6 +29,12 @@ namespace JH
         ///  图表的渲染器列表
         /// </summary>
         private IChartRender[] _renders;
+
+        /// <summary>最近一次使层级组件失效的版本。</summary>
+        private int _componentVersion;
+
+        /// <summary>供悬停等附属组件判断旧的层级缓存是否仍然有效。</summary>
+        int IChartComponentVersion.ComponentVersion => _componentVersion;
 
         /// <summary>
         ///  图表的渲染器列表
@@ -81,6 +87,7 @@ namespace JH
             // 渲染器和处理器都在下次访问时重新解析。
             _renders = null;
             _sortedProcessors = null;
+            _componentVersion++;
         }
 
         /// <summary>

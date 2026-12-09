@@ -1,4 +1,4 @@
-﻿#if ODIN_INSPECTOR
+#if ODIN_INSPECTOR
 using Sirenix.OdinInspector;
 #endif
 using System.Collections.Generic;
@@ -39,13 +39,41 @@ namespace JH
         /// <summary>
         ///  获取边界处理器
         /// </summary>
-        private BoundaryHandler BoundaryHandler =>
-            boundaryHandler ? boundaryHandler : boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
+        private BoundaryHandler BoundaryHandler => boundaryHandler;
+
+        /// <summary>由所有可见顶点共享的当前折线颜色。</summary>
+        public override Color color
+        {
+            // 保留 uGUI 序列化的 Graphic 颜色字段。
+            get => base.color;
+            set
+            {
+                // 直接换肤时更新现有快照，网格与悬停仍读同一份顶点。
+                if (base.color.Equals(value)) return;
+                if (noWidthVertexList != null)
+                {
+                    // 沿用现有位置及连接方向，只修改已经准备好的颜色。
+                    for (int index = 0; index < noWidthVertexList.Count; index++)
+                    {
+                        // 顶点是值类型，修改后写回同一个槽位。
+                        var point = noWidthVertexList[index];
+                        point.Color = value;
+                        noWidthVertexList[index] = point;
+                    }
+                }
+
+                // 颜色写回后由 Graphic 安排重建。
+                base.color = value;
+            }
+        }
 
         /// <summary>
         ///  尚未提供折线准备数据的旧图表使用的排序处理器。
         /// </summary>
         private SortByX _sortByX;
+
+        /// <summary>上次准备折线时采用的排序组件归属。</summary>
+        private IChartRoot _renderOwner;
 
         /// <summary>
         ///  是否全量渲染
@@ -99,11 +127,11 @@ namespace JH
         /// <summary>
         ///  获取要渲染的原始数据
         /// </summary>
+        /// <param name="chart">渲染器当前所属的图表。</param>
         /// <returns>按 X 有序且与当前渲染设置匹配的数据点。</returns>
-        private IReadOnlyList<Vector2> GetRenderData()
+        private IReadOnlyList<Vector2> GetRenderData(IChartRoot chart)
         {
             // 从准备层读取轴值，旧扩展图表仍可提供原有排序结果。
-            var chart = this.FindChartRoot();
             var origin = (chart as ILinePlotSource)?.Plot.Points ?? GetLegacyRenderData(chart);
             if (origin == null) return System.Array.Empty<Vector2>();
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
@@ -133,14 +161,15 @@ namespace JH
         {
             base.OnUpdateRender();
 
-            // 获取需要渲染的数据
-            var data = GetRenderData();
+            // 移到另一个图表后不再保留原图的坐标轴和排序器。
+            var owner = this.FindChartRoot();
+            if (!ReferenceEquals(_renderOwner, owner)) _sortByX = null;
+            _renderOwner = owner;
+            boundaryHandler = owner.ResolveOwnedComponent(boundaryHandler);
 
-            // 在转换全部顶点前冻结这次的布局和坐标范围。
+            // 布局与渲染数据必须来自同一图表根。
             _projection = BoundaryHandler ? BoundaryHandler.CaptureProjection() : default;
-
-            // 转换为与本次显示匹配的折线顶点。
-            InitNoWidthVertexList(data);
+            InitNoWidthVertexList(BoundaryHandler ? GetRenderData(owner) : System.Array.Empty<Vector2>());
         }
 
         /// <summary>
@@ -378,7 +407,7 @@ namespace JH
         protected override void OnValidate()
         {
             // 重新查找当前绘图区，清除旧图表解析出的兼容处理器。
-            boundaryHandler = this.FindChartComponent<BoundaryHandler>(true);
+            boundaryHandler = this.FindChartRoot().ResolveOwnedComponent(boundaryHandler);
             _sortByX = null;
 
             // 以当前宽度和布局更新编辑器预览。
