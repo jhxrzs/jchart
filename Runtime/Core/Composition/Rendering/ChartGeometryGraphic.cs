@@ -14,10 +14,10 @@ namespace JH
         private readonly ChartGeometryUpload _upload = new ChartGeometryUpload();
 
         /// <summary>已经提交的几何内容。</summary>
-        private ChartGeometry _displayed = new ChartGeometry(ChartMeshDataUpload.Enabled);
+        private ChartGeometry _displayed = new ChartGeometry();
 
         /// <summary>准备中的几何内容。</summary>
-        private ChartGeometry _working = new ChartGeometry(ChartMeshDataUpload.Enabled);
+        private ChartGeometry _working = new ChartGeometry();
 
         /// <summary>按原图层上的组件顺序保存 uGUI 网格特效。</summary>
         private readonly List<Component> _modifiers = new List<Component>();
@@ -128,7 +128,7 @@ namespace JH
             if (_modifiers.Count == 0) return;
 
             // 每个原始批次先执行完整的 uGUI 特效链，再将实际输出切成安全批次。
-            if (_modified is null) _modified = new ChartGeometry(ChartMeshDataUpload.Enabled);
+            if (_modified is null) _modified = new ChartGeometry();
             if (_effectStream is null) _effectStream = new List<UIVertex>();
             _modified.Clear();
             using (var helper = new VertexHelper())
@@ -174,13 +174,6 @@ namespace JH
             // 先解除 Canvas 注册，再释放图形资源。
             base.OnDestroy();
             _upload.Release();
-
-#if UNITY_2020_1_OR_NEWER
-            // 主图层持有这些缓冲，额外批次只借用主图层的当前几何。
-            _working.Release();
-            _displayed.Release();
-            _modified?.Release();
-#endif
         }
 
         /// <summary>将当前批次交给 uGUI 生成网格。</summary>

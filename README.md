@@ -286,27 +286,6 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
   -Revision f320283 -Baseline 8f3a246 -AnimationBenchmark
 ```
 
-### MeshData 原生缓冲 A/B 压测
-
-A 使用可复用 Mesh 和顶点、索引直接上传。B 的折线描边与面积直接写入 MeshData 的原生视图，组合几何跨帧使用可增长的 `NativeArray` 缓冲，再将有效范围复制到 MeshData。B 由 Windows Player 参数 `-jchart-mesh-data` 启用，默认使用 A。MeshData 的实现只在 Unity 2020.1 及以上参与编译，Unity 2019.4 继续使用 A，两条路径都使用引擎自带的 API。
-
-同一个 Unity `6000.4.5f1` Windows D3D11 Development Player 以 1920×1080 交错运行 A、B 各三轮。每个工况采集 6 秒，表中为各轮指标的中位数。持续输入每图每秒 30 批，每批 30 点，保留 10,000 个原始点。独立折线每图实际显示 500 点的描边和面积。GC 列统计整个 Player 的托管分配速率。
-
-| 20 图工况 | FPS A → B | P95 A → B | 托管分配 A → B |
-| --- | ---: | ---: | ---: |
-| 组合图，仅水位动画 | 239.75 → 239.90 | 4.20 → 4.20 ms | 182 → 182 KB/s |
-| 组合图，持续更新折线和水位 | 161.33 → 163.77 | 7.30 → 7.16 ms | 2,158 → 583 KB/s |
-| 独立折线与面积，持续写入 | 167.62 → 166.24 | 14.69 → 15.05 ms | 230 → 210 KB/s |
-
-组合图持续更新时 B 的托管分配速率下降约 73%，独立折线的 P95 上升约 2.5%。整体默认使用 A，B 保留用于复测这种分负载的取舍。
-
-```powershell
-pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
-  -ProjectPath 'D:/Unity/JChartValidation' `
-  -UnityExe 'C:/Program Files/Unity/Hub/Editor/6000.4.5f1/Editor/Unity.exe' `
-  -MeshData -MeshComparison
-```
-
 ### 跨版本复现
 
 [兼容性验证脚本](Tests~/Compatibility/Invoke-JChartCompatibility.ps1) 在指定的独立工程中解析包依赖和对应版本的 TMP 资源，导入四个场景，构建并运行 Windows x64 Mono/D3D11 Player。覆盖首屏、折线清空重画和悬停、柱图布局切换、复合图网格以及画廊的全部图种。

@@ -197,44 +197,32 @@ namespace JH
             }
 
             // 准备顶点缓冲、半线宽和首段法线。
-#if UNITY_2020_1_OR_NEWER
-            try
+            _lineMesh.Begin(count);
+            float halfWidth = lineWidth * 0.5f;
+            var normal = GetNormalFromDirection(noWidthVertexList[0].RightDir);
+
+            // 为每个点写入相邻线段共用的一对边缘顶点。
+            for (int index = 0; index < count; index++)
             {
-#endif
-                _lineMesh.Begin(count);
-                float halfWidth = lineWidth * 0.5f;
-                var normal = GetNormalFromDirection(noWidthVertexList[0].RightDir);
+                // 端点使用相邻线段的法线，中间点计算连接位置。
+                var point = noWidthVertexList[index];
+                var nextNormal = index + 1 < count ? GetNormalFromDirection(point.RightDir) : normal;
+                var offset = GetJoinOffset(normal, nextNormal, halfWidth);
 
-                // 为每个点写入相邻线段共用的一对边缘顶点。
-                for (int index = 0; index < count; index++)
-                {
-                    // 端点使用相邻线段的法线，中间点计算连接位置。
-                    var point = noWidthVertexList[index];
-                    var nextNormal = index + 1 < count ? GetNormalFromDirection(point.RightDir) : normal;
-                    var offset = GetJoinOffset(normal, nextNormal, halfWidth);
+                // 相邻线段使用同一对顶点和材质坐标。
+                var position = point.OSPosition;
+                var lower = position - offset;
+                var upper = position + offset;
+                Color32 vertexColor = point.Color;
+                _lineMesh.SetVertex(index * 2, lower, vertexColor, _displayProjection.GetUVByOsPosition(lower));
+                _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, _displayProjection.GetUVByOsPosition(upper));
 
-                    // 相邻线段使用同一对顶点和材质坐标。
-                    var position = point.OSPosition;
-                    var lower = position - offset;
-                    var upper = position + offset;
-                    Color32 vertexColor = point.Color;
-                    _lineMesh.SetVertex(index * 2, lower, vertexColor, _displayProjection.GetUVByOsPosition(lower));
-                    _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, _displayProjection.GetUVByOsPosition(upper));
-
-                    // 当前出射方向是下一个点的入射方向。
-                    normal = nextNormal;
-                }
-
-                // 所有顶点完成后，再一次性提交给 Canvas。
-                _lineMesh.Submit(canvasRenderer, count, false);
-#if UNITY_2020_1_OR_NEWER
+                // 当前出射方向是下一个点的入射方向。
+                normal = nextNormal;
             }
-            finally
-            {
-                // 几何生成中断时也交还当前 MeshData 视图。
-                _lineMesh.End();
-            }
-#endif
+
+            // 所有顶点完成后，再一次性提交给 Canvas。
+            _lineMesh.Submit(canvasRenderer, count, false);
         }
 
         /// <summary>

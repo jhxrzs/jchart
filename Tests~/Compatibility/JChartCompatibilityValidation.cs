@@ -61,9 +61,6 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
     /// <returns>等待场景加载及 Canvas 重建的协程。</returns>
     private IEnumerator Start()
     {
-        // 显式请求 MeshData 时确认当前 Unity 选择了它实际支持的路径。
-        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-jchart-mesh-data") >= 0) VerifyMeshBackend();
-
         // 首个场景使用样例自身的滚动数据和交互组件。
         yield return VerifyLine();
         yield return SceneManager.LoadSceneAsync("BarChartSample");
@@ -80,22 +77,6 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         yield return VerifyGallery();
         Debug.Log($"JCHART COMPATIBILITY DONE unity={Application.unityVersion} failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
-    }
-
-    /// <summary>确认请求 MeshData 后的实际路径与当前 Unity 版本一致。</summary>
-    private void VerifyMeshBackend()
-    {
-        // 读取包内开关，让旧编辑器也能验证回退而无需引用新版 API。
-        var uploader = typeof(ChartGeometry).Assembly.GetType("JH.ChartMeshDataUpload", true);
-        var enabled = (bool)uploader.GetProperty("Enabled", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-
-#if UNITY_2020_1_OR_NEWER && !UNITY_WEBGL
-        // 支持可写网格的 Player 应当实际启用 B 路径。
-        Check(enabled, "mesh backend B (MeshData)");
-#else
-        // 缺少可写网格的 Player 继续通过原有路径显示样例。
-        Check(!enabled, "mesh backend A (version fallback)");
-#endif
     }
 
     /// <summary>验证旧预制体首屏、数据刷新和重画。</summary>
