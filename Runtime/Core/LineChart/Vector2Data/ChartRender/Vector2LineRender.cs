@@ -29,7 +29,7 @@ namespace JH
         /// <summary>
         ///  运行时直接提交给 Canvas 的折线网格。
         /// </summary>
-        private readonly ChartMesh _lineMesh = new();
+        private readonly ChartMesh _lineMesh = new ChartMesh();
 
         /// <summary>
         ///  边界处理器
@@ -137,7 +137,7 @@ namespace JH
             if (isFullRendering || targetVertexCount < 3 || origin.Count <= targetVertexCount) return origin;
 
             // 复用采样缓冲，只保留绘制所需的点。
-            _downSampleData ??= new List<Vector2>(targetVertexCount);
+            if (_downSampleData is null) _downSampleData = new List<Vector2>(targetVertexCount);
             LttbUtility.LttbDownSample(origin, targetVertexCount, _downSampleData);
             return _downSampleData;
         }
@@ -341,7 +341,7 @@ namespace JH
         private void InitNoWidthVertexList(IReadOnlyList<Vector2> origin)
         {
             // 以实际绘制点数量准备缓冲，并保留上一次分配的容量。
-            noWidthVertexList ??= new List<LineVertexInfo>(origin.Count);
+            if (noWidthVertexList is null) noWidthVertexList = new List<LineVertexInfo>(origin.Count);
             noWidthVertexList.Clear();
             if (origin.Count == 0) return;
 

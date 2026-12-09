@@ -11,16 +11,16 @@ namespace JH
     public sealed class ChartGeometryGraphic : MaskableGraphic
     {
         /// <summary>运行时用于重复提交当前批次的网格。</summary>
-        private readonly ChartGeometryUpload _upload = new();
+        private readonly ChartGeometryUpload _upload = new ChartGeometryUpload();
 
         /// <summary>已经提交的几何内容。</summary>
-        private ChartGeometry _displayed = new();
+        private ChartGeometry _displayed = new ChartGeometry();
 
         /// <summary>准备中的几何内容。</summary>
-        private ChartGeometry _working = new();
+        private ChartGeometry _working = new ChartGeometry();
 
         /// <summary>按原图层上的组件顺序保存 uGUI 网格特效。</summary>
-        private readonly List<Component> _modifiers = new();
+        private readonly List<Component> _modifiers = new List<Component>();
 
         /// <summary>应用特效后才能确定大小的批次几何。</summary>
         private ChartGeometry _modified;
@@ -35,7 +35,7 @@ namespace JH
         private bool _preparing;
 
         /// <summary>额外批次共用的子 Graphic。</summary>
-        private readonly List<ChartGeometryGraphic> _overflow = new();
+        private readonly List<ChartGeometryGraphic> _overflow = new List<ChartGeometryGraphic>();
 
         /// <summary>子 Graphic 的所属图形。</summary>
         private ChartGeometryGraphic _source;
@@ -128,20 +128,23 @@ namespace JH
             if (_modifiers.Count == 0) return;
 
             // 每个原始批次先执行完整的 uGUI 特效链，再将实际输出切成安全批次。
-            _modified ??= new ChartGeometry();
-            _effectStream ??= new List<UIVertex>();
+            if (_modified is null) _modified = new ChartGeometry();
+            if (_effectStream is null) _effectStream = new List<UIVertex>();
             _modified.Clear();
-            using var helper = new VertexHelper();
-            for (int index = 0; index < _displayed.BatchCount; index++)
+            using (var helper = new VertexHelper())
             {
-                // uGUI 的标准特效和自定义实现都读到完整的原始批次。
-                _displayed.CopyBatch(index, helper);
-                foreach (var component in _modifiers) ((IMeshModifier)component).ModifyMesh(helper);
+                // 每个原始批次共用同一个顶点缓冲。
+                for (int index = 0; index < _displayed.BatchCount; index++)
+                {
+                    // uGUI 的标准特效和自定义实现都读到完整的原始批次。
+                    _displayed.CopyBatch(index, helper);
+                    foreach (var component in _modifiers) ((IMeshModifier)component).ModifyMesh(helper);
 
-                // 顶点流保留原始效果绘制顺序，并以实际顶点数约束提交。
-                _effectStream.Clear();
-                helper.GetUIVertexStream(_effectStream);
-                _modified.AppendTriangleStream(_effectStream);
+                    // 顶点流保留原始效果绘制顺序，并以实际顶点数约束提交。
+                    _effectStream.Clear();
+                    helper.GetUIVertexStream(_effectStream);
+                    _modified.AppendTriangleStream(_effectStream);
+                }
             }
 
             // 整个图层在完整处理完成后切换到新结果。

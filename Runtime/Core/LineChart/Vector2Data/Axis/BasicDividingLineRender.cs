@@ -68,12 +68,12 @@ namespace JH
         /// <summary>
         ///  当前分割线索引对应的实例和预制体。
         /// </summary>
-        private readonly List<(BasicDivisionLine Prefab, BasicDivisionLine Line)> _dividingLines = new();
+        private readonly List<(BasicDivisionLine Prefab, BasicDivisionLine Line)> _dividingLines = new List<(BasicDivisionLine Prefab, BasicDivisionLine Line)>();
 
         /// <summary>
         ///  已回收的实例按来源预制体存放。
         /// </summary>
-        private readonly Dictionary<BasicDivisionLine, Stack<BasicDivisionLine>> _pool = new();
+        private readonly Dictionary<BasicDivisionLine, Stack<BasicDivisionLine>> _pool = new Dictionary<BasicDivisionLine, Stack<BasicDivisionLine>>();
 
         /// <summary>
         ///  是否已收集预制体或场景中预先放置的实例。
@@ -210,12 +210,17 @@ namespace JH
             // 以预放置分割线的类型匹配预制体，再纳入对应对象池。
             foreach (var line in GetComponentsInChildren<BasicDivisionLine>())
             {
-                var prefab = line.divisionLineType switch
+                var prefab = middleDividingLinePrefab;
+                switch (line.divisionLineType)
                 {
-                    DivisionLineType.BottomOrLeft => leftOrBottomLinePrefab,
-                    DivisionLineType.TopOrRight => rightOrTopLinePrefab,
-                    _ => middleDividingLinePrefab
-                };
+                    // 使用对应边界上的实线或标签模板。
+                    case DivisionLineType.BottomOrLeft:
+                        prefab = leftOrBottomLinePrefab;
+                        break;
+                    case DivisionLineType.TopOrRight:
+                        prefab = rightOrTopLinePrefab;
+                        break;
+                }
                 ReturnLine(prefab, line);
             }
         }

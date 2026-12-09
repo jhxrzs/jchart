@@ -15,7 +15,7 @@ namespace JH
         internal static Color Evaluate(float value, Vector2 range, Color low, Color middle, Color high)
         {
             // 使用双精度计算超宽或反向范围的相对位置。
-            float ratio = range.x == range.y || !float.IsFinite(value) ? 0.5f :
+            float ratio = range.x == range.y || !ChartRuntimeCompatibility.IsFinite(value) ? 0.5f :
                 Mathf.Clamp01((float)(((double)value - range.x) / ((double)range.y - range.x)));
 
             // 中间点同时是两段色阶的连续边界。

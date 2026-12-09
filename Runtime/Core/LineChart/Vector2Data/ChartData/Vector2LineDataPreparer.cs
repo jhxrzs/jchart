@@ -11,7 +11,7 @@ namespace JH
         /// <summary>
         ///  各次刷新复用的有效轴坐标缓冲。
         /// </summary>
-        private readonly List<Vector2> _points = new();
+        private readonly List<Vector2> _points = new List<Vector2>();
 
         /// <summary>
         ///  验证已有轴值，收集范围，并在发现逆序时排序。
@@ -34,7 +34,7 @@ namespace JH
             {
                 // 和泛型准备层一样排除不可绘制的坐标。
                 var point = data[index];
-                if (!float.IsFinite(point.x) || !float.IsFinite(point.y)) continue;
+                if (!ChartRuntimeCompatibility.IsFinite(point.x) || !ChartRuntimeCompatibility.IsFinite(point.y)) continue;
 
                 // 首个有效点同时确定两条轴的初始范围。
                 if (_points.Count == 0)

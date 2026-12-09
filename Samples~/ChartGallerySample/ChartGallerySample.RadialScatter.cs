@@ -73,7 +73,7 @@ public sealed partial class ChartGallerySample
             FixedRange = new Vector2(0, 60),
             Formatter = value => $"{value:0} ms"
         });
-        var series = chart.AddSeries(new ScatterSeries<ScatterValue>("nodes", "Sample cluster", new("load", "response"),
+        var series = chart.AddSeries(new ScatterSeries<ScatterValue>("nodes", "Sample cluster", new ChartAxisBinding("load", "response"),
             new ScatterValueAdapter(), new Color32(100, 214, 206, 230))
         {
             Marker = bubble ? ScatterMarker.Circle : ScatterMarker.Diamond,

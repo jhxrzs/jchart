@@ -49,10 +49,10 @@ namespace JH
         private static readonly string[] Weekdays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
 
         /// <summary>未上报数据日期的背景。</summary>
-        private static readonly Color32 Empty = new(45, 63, 85, 200);
+        private static readonly Color32 Empty = new Color32(45, 63, 85, 200);
 
         /// <summary>日期与月份标签的颜色。</summary>
-        private static readonly Color32 Labels = new(175, 196, 218, 255);
+        private static readonly Color32 Labels = new Color32(175, 196, 218, 255);
 
         /// <summary>当前视图的首日。</summary>
         private readonly DateTime _firstDay;
@@ -67,13 +67,13 @@ namespace JH
         private readonly ICalendarHeatMapper<TPoint> _mapper;
 
         /// <summary>以视图区间中的天数索引保存最后一条有效记录。</summary>
-        private readonly Dictionary<int, Day> _data = new();
+        private readonly Dictionary<int, Day> _data = new Dictionary<int, Day>();
 
         /// <summary>当前实际显示且存在记录的日期格。</summary>
-        private List<VisibleDay> _visible = new();
+        private List<VisibleDay> _visible = new List<VisibleDay>();
 
         /// <summary>待发布日期格的命中区域。</summary>
-        private List<VisibleDay> _pending = new();
+        private List<VisibleDay> _pending = new List<VisibleDay>();
 
         /// <summary>当前日历的实际颜色范围。</summary>
         private Vector2 _range;
@@ -110,7 +110,7 @@ namespace JH
             {
                 // 数据以自然日对齐，缺测日期留在空白格。
                 var point = Data[index];
-                if (!_mapper.TryMap(in point, out var mapped) || !float.IsFinite(mapped.Intensity)) continue;
+                if (!_mapper.TryMap(in point, out var mapped) || !ChartRuntimeCompatibility.IsFinite(mapped.Intensity)) continue;
                 int day = (mapped.Date - _firstDay).Days;
                 if (day >= 0 && day < _days) _data[day] = new Day(index, mapped);
             }

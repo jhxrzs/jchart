@@ -326,7 +326,7 @@ namespace JH
         ///  让一次刷新中的所有渲染器共用首次读取的坐标映射。
         /// </summary>
         /// <returns>离开刷新时恢复前一个状态的作用域。</returns>
-        internal ProjectionScope BeginProjectionScope() => new(this);
+        internal ProjectionScope BeginProjectionScope() => new ProjectionScope(this);
 
         /// <summary>
         ///  读取绘图区尺寸和轴范围，取得当前用于渲染的坐标映射。

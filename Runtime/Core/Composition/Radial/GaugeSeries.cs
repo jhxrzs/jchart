@@ -36,10 +36,10 @@ namespace JH
         private const float Sweep = -270f;
 
         /// <summary>没有指定色带时使用的轨道颜色。</summary>
-        private static readonly Color32 Track = new(76, 101, 133, 170);
+        private static readonly Color32 Track = new Color32(76, 101, 133, 170);
 
         /// <summary>参考刻度和文字使用的对比色。</summary>
-        private static readonly Color32 Tick = new(174, 196, 222, 245);
+        private static readonly Color32 Tick = new Color32(174, 196, 222, 245);
 
         /// <summary>已复制的分区着色。</summary>
         private GaugeBand[] _bands = Array.Empty<GaugeBand>();
@@ -48,7 +48,7 @@ namespace JH
         private readonly string[] _ticks = new string[6];
 
         /// <summary>当前已格式化刻度对应的范围。</summary>
-        private Vector2 _tickRange = new(float.NaN, float.NaN);
+        private Vector2 _tickRange = new Vector2(float.NaN, float.NaN);
 
         /// <summary>创建一个由最新有效记录推动的仪表。</summary>
         /// <param name="id">稳定系列标识。</param>
@@ -70,7 +70,7 @@ namespace JH
             foreach (var band in copy)
             {
                 // 检查所有输入后再替换旧的可用配置。
-                if (!float.IsFinite(band.EndRatio) || band.EndRatio <= previous || band.EndRatio > 1f)
+                if (!ChartRuntimeCompatibility.IsFinite(band.EndRatio) || band.EndRatio <= previous || band.EndRatio > 1f)
                     throw new ArgumentOutOfRangeException(nameof(bands));
                 previous = band.EndRatio;
             }

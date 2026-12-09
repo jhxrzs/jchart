@@ -13,7 +13,7 @@ namespace JH
         /// <summary>
         ///  复用当前图表的排序和映射缓冲。
         /// </summary>
-        private readonly LineDataPreparer<TPoint> _preparer = new();
+        private readonly LineDataPreparer<TPoint> _preparer = new LineDataPreparer<TPoint>();
 
         /// <summary>
         ///  最近一次准备完成的折线数据。

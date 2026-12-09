@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace JH
@@ -11,7 +11,7 @@ namespace JH
         /// <summary>
         ///  比较器
         /// </summary>
-        public static readonly Vector2ComparerByX Comparer = new();
+        public static readonly Vector2ComparerByX Comparer = new Vector2ComparerByX();
         
         /// <summary>
         ///  X值比较器，用于对数据点按X值进行排序

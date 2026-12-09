@@ -56,7 +56,7 @@ public sealed partial class ChartGallerySample
 
         // OHLC 图层在柱形之上保持明显的涨跌色。
         var prices = chart.AddSeries(new CandlestickSeries<CandlestickValue>("price", "Trading sessions",
-            new("session", "price"), new CandleAdapter()));
+            new ChartAxisBinding("session", "price"), new CandleAdapter()));
         prices.AddPoints(samples);
     }
 
@@ -80,7 +80,7 @@ public sealed partial class ChartGallerySample
         });
         chart.AddAxis(horizontal);
         chart.AddAxis(vertical);
-        var series = chart.AddSeries(new HeatmapSeries<HeatmapValue>("latency", "Response latency", new("weekday", "station"),
+        var series = chart.AddSeries(new HeatmapSeries<HeatmapValue>("latency", "Response latency", new ChartAxisBinding("weekday", "station"),
             new HeatAdapter()));
         series.FixedIntensityRange = new Vector2(20, 140);
 

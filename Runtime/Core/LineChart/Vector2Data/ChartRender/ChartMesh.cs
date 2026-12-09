@@ -21,14 +21,14 @@ namespace JH
         /// </summary>
         internal static readonly VertexAttributeDescriptor[] Layout =
         {
-            new(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-            new(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
-            new(VertexAttribute.Tangent, VertexAttributeFormat.Float32, 4),
-            new(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-            new(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
-            new(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
-            new(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 4),
-            new(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float32, 4),
         };
 
         /// <summary>
@@ -40,7 +40,7 @@ namespace JH
         /// <summary>
         ///  查找 uGUI 网格特效时重用的组件列表。
         /// </summary>
-        private readonly List<Component> _modifiers = new();
+        private readonly List<Component> _modifiers = new List<Component>();
 
         /// <summary>
         ///  当前渲染器拥有的动态网格。

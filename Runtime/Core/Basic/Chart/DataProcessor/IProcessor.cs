@@ -9,17 +9,17 @@
         /// <summary>
         ///  处理器优先级
         /// </summary>
-        public int Priority { get; }
+        int Priority { get; }
         
         /// <summary>
         ///  图表数据
         /// </summary>
-        public IChart<TPoint> Data { get; }
+        IChart<TPoint> Data { get; }
         
         /// <summary>
         ///  加工图表数据
         /// </summary>
-        public void Process();
+        void Process();
         
      
     }

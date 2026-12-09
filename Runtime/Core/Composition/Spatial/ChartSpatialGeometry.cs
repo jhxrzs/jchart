@@ -8,7 +8,7 @@ namespace JH
     public sealed class ChartSpatialGeometry
     {
         /// <summary>本轮已准备的观察表面，按绘制顺序复用。</summary>
-        private readonly List<Face> _faces = new();
+        private readonly List<Face> _faces = new List<Face>();
 
         /// <summary>当前轮使用的空间坐标投影。</summary>
         private SpatialCamera _camera;
@@ -79,7 +79,7 @@ namespace JH
         public void AddLine(Vector3 a, Vector3 b, float width, Color32 color, ChartHit? hit = null)
         {
             // 将长段分割后按各个子区间排序，能保留多次深度遮挡变化。
-            if (!float.IsFinite(width) || width <= 0f || color.a == 0 ||
+            if (!ChartRuntimeCompatibility.IsFinite(width) || width <= 0f || color.a == 0 ||
                 !_camera.TryProject(a, out var from, out float depth)) return;
             int segments = Mathf.Clamp(Mathf.CeilToInt((b - a).magnitude * 12f), 1, 20);
             for (int step = 1; step <= segments; step++)
@@ -197,7 +197,7 @@ namespace JH
         private static bool Visible(float area, bool cullBack)
         {
             // 面向从负深度观察的观察点时投影绕序为顺时针。
-            return float.IsFinite(area) && (cullBack ? area < -0.0001f : Mathf.Abs(area) > 0.0001f);
+            return ChartRuntimeCompatibility.IsFinite(area) && (cullBack ? area < -0.0001f : Mathf.Abs(area) > 0.0001f);
         }
 
         /// <summary>调整取向不同的面色，保留透明度。</summary>

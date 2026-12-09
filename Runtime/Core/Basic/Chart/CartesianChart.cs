@@ -44,7 +44,7 @@ namespace JH
         /// <summary>
         ///  获取当前图表的调度器，并保留既有序列化刷新率字段。
         /// </summary>
-        private ChartRefreshScheduler Scheduler => _scheduler ??= new(() => TargetRenderFrameRate, RefreshWithProjection);
+        private ChartRefreshScheduler Scheduler => _scheduler ?? (_scheduler = new ChartRefreshScheduler(() => TargetRenderFrameRate, RefreshWithProjection));
 
         /// <summary>
         ///  为当前启用周期启用图表刷新。
@@ -99,8 +99,11 @@ namespace JH
             PreparePlot();
 
             // 本轮的网格和坐标轴共享投影，离开刷新后释放作用域。
-            using var scope = _plotBoundary ? _plotBoundary.BeginProjectionScope() : default;
-            base.RefreshRenderers();
+            using (var scope = _plotBoundary ? _plotBoundary.BeginProjectionScope() : default)
+            {
+                // 所有渲染器完成后才释放本轮投影。
+                base.RefreshRenderers();
+            }
         }
 
         /// <summary>

@@ -10,10 +10,10 @@ namespace JH
     public sealed class SingleAxisSeries<TPoint> : ValueSeries<TPoint> where TPoint : struct
     {
         /// <summary>轴线和小刻度使用的颜色。</summary>
-        private static readonly Color32 AxisColor = new(113, 149, 180, 240);
+        private static readonly Color32 AxisColor = new Color32(113, 149, 180, 240);
 
         /// <summary>具名数据上方的标签颜色。</summary>
-        private static readonly Color32 TextColor = new(168, 194, 216, 255);
+        private static readonly Color32 TextColor = new Color32(168, 194, 216, 255);
 
         /// <summary>系列使用的方向。</summary>
         private readonly bool _horizontal;
@@ -22,10 +22,10 @@ namespace JH
         private Vector2? _fixedRange;
 
         /// <summary>实际显示的事件位置及来源。</summary>
-        private List<Marker> _visible = new();
+        private List<Marker> _visible = new List<Marker>();
 
         /// <summary>下一帧的绘制点和来源。</summary>
-        private List<Marker> _pending = new();
+        private List<Marker> _pending = new List<Marker>();
 
         /// <summary>本轮画面的固定范围，可空表示从数据计算。</summary>
         public Vector2? FixedRange
@@ -35,7 +35,7 @@ namespace JH
             set
             {
                 // 显式值域需要两个可投影的有限值。
-                if (value.HasValue && (!float.IsFinite(value.Value.x) || !float.IsFinite(value.Value.y)))
+                if (value.HasValue && (!ChartRuntimeCompatibility.IsFinite(value.Value.x) || !ChartRuntimeCompatibility.IsFinite(value.Value.y)))
                     throw new ArgumentOutOfRangeException(nameof(value));
                 _fixedRange = value;
                 RequestRefresh();

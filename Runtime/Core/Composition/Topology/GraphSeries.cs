@@ -24,7 +24,7 @@ namespace JH
         private const int ForceLimit = 192;
 
         /// <summary>固定位置采用归一化局部绘图区单位。</summary>
-        private Dictionary<string, Vector2> _fixed = new(StringComparer.Ordinal);
+        private Dictionary<string, Vector2> _fixed = new Dictionary<string, Vector2>(StringComparer.Ordinal);
 
         /// <summary>节点布局的位置和短期迭代位移。</summary>
         private Vector2[] _positions = Array.Empty<Vector2>();
@@ -42,7 +42,7 @@ namespace JH
         private Vector2[] _local = Array.Empty<Vector2>();
 
         /// <summary>每对节点的平行边顺序和数量。</summary>
-        private readonly Dictionary<ulong, (int Total, int Seen)> _parallel = new();
+        private readonly Dictionary<ulong, (int Total, int Seen)> _parallel = new Dictionary<ulong, (int Total, int Seen)>();
 
         /// <summary>平行边的曲率次序。</summary>
         private float[] _offsets = Array.Empty<float>();
@@ -84,7 +84,7 @@ namespace JH
                 {
                     // 归一化坐标必须位于布局区域内部。
                     var value = item.Value;
-                    if (string.IsNullOrWhiteSpace(item.Key) || !float.IsFinite(value.x) || !float.IsFinite(value.y) ||
+                    if (string.IsNullOrWhiteSpace(item.Key) || !ChartRuntimeCompatibility.IsFinite(value.x) || !ChartRuntimeCompatibility.IsFinite(value.y) ||
                         value.x < 0f || value.x > 1f || value.y < 0f || value.y > 1f)
                         throw new ArgumentOutOfRangeException(nameof(positions));
                     copy.Add(item.Key, value);

@@ -85,7 +85,7 @@ namespace JH
             set
             {
                 // 接受有限的槽宽比例，同一设置可复用已有网格。
-                if (!float.IsFinite(value)) return;
+                if (!ChartRuntimeCompatibility.IsFinite(value)) return;
                 float ratio = Mathf.Clamp(value, 0.05f, 1f);
                 if (Mathf.Approximately(barWidthRatio, ratio)) return;
                 barWidthRatio = ratio;
@@ -114,7 +114,7 @@ namespace JH
         {
             // 每次重建清除旧矩形，等待有效投影和柱子数据。
             vertices.Clear();
-            if (!boundaryHandler || Chart is not Vector2BarChart chart || chart.CategoryPositions.Count == 0) return;
+            if (!boundaryHandler || !(Chart is Vector2BarChart chart) || chart.CategoryPositions.Count == 0) return;
 
             // 零基线先绘制，后续柱段可以自然覆盖基线。
             DrawZeroLine(vertices);

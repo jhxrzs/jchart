@@ -63,25 +63,25 @@ namespace JH
     public sealed class GanttSeries<TPoint> : PointSeries<TPoint> where TPoint : struct
     {
         /// <summary>轴标签和细网格的颜色。</summary>
-        private static readonly Color32 Guide = new(116, 158, 191, 165);
+        private static readonly Color32 Guide = new Color32(116, 158, 191, 165);
 
         /// <summary>交替泳道的背景色。</summary>
-        private static readonly Color32 LaneShade = new(69, 103, 149, 41);
+        private static readonly Color32 LaneShade = new Color32(69, 103, 149, 41);
 
         /// <summary>外部指定且已经复制的泳道模型。</summary>
         private readonly ChartCategory[] _lanes;
 
         /// <summary>原始的泳道业务键与显示顺序。</summary>
-        private readonly Dictionary<string, int> _indices = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _indices = new Dictionary<string, int>(StringComparer.Ordinal);
 
         /// <summary>将任务记录转换到已定义泳道的规则。</summary>
         private readonly IGanttMapper<TPoint> _mapper;
 
         /// <summary>已经映射到泳道的任务和里程碑。</summary>
-        private readonly List<Prepared> _prepared = new();
+        private readonly List<Prepared> _prepared = new List<Prepared>();
 
         /// <summary>当前画面内的任务与原始记录关系。</summary>
-        private readonly ChartAreaHits _areas = new();
+        private readonly ChartAreaHits _areas = new ChartAreaHits();
 
         /// <summary>当前图层用于日期和泳道显示的文字池。</summary>
         private ChartLabels _labels;
@@ -115,8 +115,9 @@ namespace JH
             {
                 // 保留配置定义的显示顺序，不受数据写入顺序影响。
                 var lane = lanes[index];
-                if (string.IsNullOrEmpty(lane.Id) || !_indices.TryAdd(lane.Id, index))
+                if (string.IsNullOrEmpty(lane.Id) || _indices.ContainsKey(lane.Id))
                     throw new ArgumentException("泳道需要唯一身份。", nameof(lanes));
+                _indices.Add(lane.Id, index);
                 _lanes[index] = lane;
             }
         }

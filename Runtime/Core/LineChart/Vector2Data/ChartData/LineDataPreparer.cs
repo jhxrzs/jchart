@@ -58,12 +58,12 @@ namespace JH
         /// <summary>
         ///  乱序输入需要排序时使用的原始点缓冲。
         /// </summary>
-        private readonly List<TPoint> _sorted = new();
+        private readonly List<TPoint> _sorted = new List<TPoint>();
 
         /// <summary>
         ///  各次刷新复用的轴坐标缓冲。
         /// </summary>
-        private readonly List<Vector2> _axisPoints = new();
+        private readonly List<Vector2> _axisPoints = new List<Vector2>();
 
         /// <summary>
         ///  按系列的顺序组装本轮折线数据。
@@ -124,7 +124,7 @@ namespace JH
             {
                 // 缺测或非有限值不写入折线，也不影响自动范围。
                 var point = data[index];
-                if (!mapper.TryMap(in point, out var axis) || !float.IsFinite(axis.x) || !float.IsFinite(axis.y))
+                if (!mapper.TryMap(in point, out var axis) || !ChartRuntimeCompatibility.IsFinite(axis.x) || !ChartRuntimeCompatibility.IsFinite(axis.y))
                     continue;
 
                 // 首个有效点同时初始化两条轴的上下界。

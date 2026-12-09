@@ -22,8 +22,8 @@ namespace JH
         public ChartView3D(float yaw, float pitch, bool perspective = false)
         {
             // 限制俯仰角并对旋转角取模，使任意有效输入保持稳定。
-            if (!float.IsFinite(yaw)) throw new ArgumentOutOfRangeException(nameof(yaw));
-            if (!float.IsFinite(pitch) || pitch < -85f || pitch > 85f)
+            if (!ChartRuntimeCompatibility.IsFinite(yaw)) throw new ArgumentOutOfRangeException(nameof(yaw));
+            if (!ChartRuntimeCompatibility.IsFinite(pitch) || pitch < -85f || pitch > 85f)
                 throw new ArgumentOutOfRangeException(nameof(pitch));
             Yaw = yaw % 360f;
             Pitch = pitch;
@@ -93,9 +93,9 @@ namespace JH
             var camera = _rotation * point;
             depth = camera.z;
             screen = default;
-            if (!float.IsFinite(depth) || _perspective && depth <= 0.02f - Distance) return false;
+            if (!ChartRuntimeCompatibility.IsFinite(depth) || _perspective && depth <= 0.02f - Distance) return false;
             screen = _origin + ProjectRotated(camera, _perspective) * _scale;
-            return float.IsFinite(screen.x) && float.IsFinite(screen.y);
+            return ChartRuntimeCompatibility.IsFinite(screen.x) && ChartRuntimeCompatibility.IsFinite(screen.y);
         }
 
         /// <summary>使用观察坐标计算平面位置。</summary>

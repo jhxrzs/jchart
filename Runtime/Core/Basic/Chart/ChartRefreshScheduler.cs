@@ -98,7 +98,7 @@ namespace JH
                     return;
 
                 // 错峰模式使用整个 Unity 帧统一的时标，以保持确定的周期位置。
-                now = _phase.HasValue ? Time.unscaledTimeAsDouble : Time.realtimeSinceStartupAsDouble;
+                now = _phase.HasValue ? ChartRuntimeCompatibility.UnscaledFrameTime : ChartRuntimeCompatibility.Realtime;
                 frameRate = _getFrameRate();
             } while (frameRate == _scheduledFrameRate && now < _nextRenderAt);
 

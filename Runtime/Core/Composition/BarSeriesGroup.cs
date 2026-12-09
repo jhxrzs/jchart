@@ -8,10 +8,10 @@ namespace JH
     public sealed class BarSeriesGroup : IChartSeriesLayout
     {
         /// <summary>本轮参与柱槽分配的系列。</summary>
-        private readonly List<IBarLayoutMember> _members = new();
+        private readonly List<IBarLayoutMember> _members = new List<IBarLayoutMember>();
 
         /// <summary>当前类目中可用的各系列数值。</summary>
-        private readonly List<BarValue?> _values = new();
+        private readonly List<BarValue?> _values = new List<BarValue?>();
 
         /// <summary>柱形共享的两根轴。</summary>
         public ChartAxisBinding Axes { get; }
@@ -34,7 +34,7 @@ namespace JH
             BarChartOrientation orientation = BarChartOrientation.Vertical, float widthRatio = 0.76f)
         {
             // 宽度不足或超出类目槽会让布局失去可见边界。
-            if (!float.IsFinite(widthRatio) || widthRatio <= 0f || widthRatio > 1f)
+            if (!ChartRuntimeCompatibility.IsFinite(widthRatio) || widthRatio <= 0f || widthRatio > 1f)
                 throw new ArgumentOutOfRangeException(nameof(widthRatio));
             Axes = axes;
             Mode = mode;
@@ -54,7 +54,7 @@ namespace JH
             {
                 // 当前图表中可见且属于同一组的系列参与槽位分配。
                 var series = seriesList[index];
-                if (!series.Visible || series is not IBarLayoutMember member || member.Group != this) continue;
+                if (!series.Visible || !(series is IBarLayoutMember member) || member.Group != this) continue;
                 member.ClearLayout();
                 _members.Add(member);
             }

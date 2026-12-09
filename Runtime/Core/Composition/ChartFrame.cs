@@ -67,7 +67,7 @@ namespace JH
             Size = size;
             PlotRect = plotRect;
             _axes = axes;
-            TimeSeconds = Application.isPlaying ? Time.realtimeSinceStartupAsDouble : 0d;
+            TimeSeconds = Application.isPlaying ? ChartRuntimeCompatibility.Realtime : 0d;
         }
 
         /// <summary>根据两根已绑定的数值轴创建二维投影。</summary>
@@ -195,7 +195,7 @@ namespace JH
             float low = Mathf.Max(Mathf.Min(first, second), Mathf.Min(axis.x, axis.y));
             float high = Mathf.Min(Mathf.Max(first, second), Mathf.Max(axis.x, axis.y));
             result = new Vector2(low, high);
-            return float.IsFinite(low) && float.IsFinite(high) && low <= high;
+            return ChartRuntimeCompatibility.IsFinite(low) && ChartRuntimeCompatibility.IsFinite(high) && low <= high;
         }
 
         /// <summary>判断原始数值点是否位于当前可见范围。</summary>
@@ -263,7 +263,7 @@ namespace JH
         private static bool ContainsValue(float value, Vector2 range)
         {
             // 单值范围仅显示该值，合法数据仍由投影放到中间。
-            return float.IsFinite(value) &&
+            return ChartRuntimeCompatibility.IsFinite(value) &&
                 value >= Mathf.Min(range.x, range.y) && value <= Mathf.Max(range.x, range.y);
         }
 
@@ -277,7 +277,7 @@ namespace JH
         private static bool ClipAxis(float a, float b, Vector2 range, ref double from, ref double to)
         {
             // 与边缘平行的线段必须本来就在该轴的可见范围内。
-            if (!float.IsFinite(a) || !float.IsFinite(b)) return false;
+            if (!ChartRuntimeCompatibility.IsFinite(a) || !ChartRuntimeCompatibility.IsFinite(b)) return false;
             if (a == b) return ContainsValue(a, range);
 
             // 两个边缘分别提供一个比例，以交集限制可见区间。

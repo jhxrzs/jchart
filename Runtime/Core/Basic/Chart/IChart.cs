@@ -13,46 +13,52 @@ namespace JH
         /// <summary>
         ///  图表的渲染器列表
         /// </summary>
-        public IChartRender[] Renders { get; }
+        IChartRender[] Renders { get; }
 
         /// <summary>
         ///  数据点集合
         /// </summary>
-        public IReadOnlyList<TPoint> Data { get; }
+        IReadOnlyList<TPoint> Data { get; }
 
         /// <summary>
         ///  添加数据点到图表数据中
         /// </summary>
-        public void AddPoint(TPoint point);
+        /// <param name="point">要写入的数据点。</param>
+        void AddPoint(TPoint point);
 
         /// <summary>
         ///  添加多个数据点到图表数据中
         /// </summary>
-        public void AddPoints(IEnumerable<TPoint> points);
+        /// <param name="points">按枚举顺序写入的数据点。</param>
+        void AddPoints(IEnumerable<TPoint> points);
 
         /// <summary>
         ///  添加多个数据点到图表数据中
         /// </summary>
-        public void AddPoints( TPoint[] points);
+        /// <param name="points">按数组顺序写入的数据点。</param>
+        void AddPoints( TPoint[] points);
         
         /// <summary>
         ///  从图表数据中移除数据点
         /// </summary>
-        public void RemovePoint(TPoint point);
+        /// <param name="point">需要移除的数据点。</param>
+        void RemovePoint(TPoint point);
 
         /// <summary>
         ///  从图表数据中移除多个数据点
         /// </summary>
-        public void RemovePoints(IEnumerable<TPoint> points);
+        /// <param name="points">需要移除的数据点集合。</param>
+        void RemovePoints(IEnumerable<TPoint> points);
 
         /// <summary>
         ///  根据条件移除数据点
         /// </summary>
-        public void RemovePoints(Predicate<TPoint> predicate);
+        /// <param name="predicate">判断数据点是否需要移除的条件。</param>
+        void RemovePoints(Predicate<TPoint> predicate);
 
         /// <summary>
         ///  清空图表数据
         /// </summary>
-        public void Clear();
+        void Clear();
     }
 }

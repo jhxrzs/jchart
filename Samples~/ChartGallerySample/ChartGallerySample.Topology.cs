@@ -53,9 +53,9 @@ public sealed partial class ChartGallerySample
             // 有固定业务位置时，关系只影响边显示与节点尺度。
             graph.SetPositions(new Dictionary<string, Vector2>
             {
-                ["north"] = new(0.14f, 0.77f), ["terminal"] = new(0.43f, 0.64f), ["hill"] = new(0.77f, 0.84f),
-                ["west"] = new(0.08f, 0.27f), ["dock"] = new(0.66f, 0.52f), ["east"] = new(0.89f, 0.38f),
-                ["park"] = new(0.34f, 0.2f), ["yard"] = new(0.62f, 0.09f)
+                ["north"] = new Vector2(0.14f, 0.77f), ["terminal"] = new Vector2(0.43f, 0.64f), ["hill"] = new Vector2(0.77f, 0.84f),
+                ["west"] = new Vector2(0.08f, 0.27f), ["dock"] = new Vector2(0.66f, 0.52f), ["east"] = new Vector2(0.89f, 0.38f),
+                ["park"] = new Vector2(0.34f, 0.2f), ["yard"] = new Vector2(0.62f, 0.09f)
             });
         }
 

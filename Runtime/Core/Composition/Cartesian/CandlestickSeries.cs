@@ -72,13 +72,13 @@ namespace JH
         private readonly ICandlestickMapper<TPoint> _mapper;
 
         /// <summary>有效数据按周期位置排列的缓存。</summary>
-        private readonly List<Sample> _prepared = new();
+        private readonly List<Sample> _prepared = new List<Sample>();
 
         /// <summary>已提交画面的拾取区域。</summary>
-        private List<VisibleCandle> _visible = new();
+        private List<VisibleCandle> _visible = new List<VisibleCandle>();
 
         /// <summary>下一次画面用于拾取的数据。</summary>
-        private List<VisibleCandle> _pending = new();
+        private List<VisibleCandle> _pending = new List<VisibleCandle>();
 
         /// <summary>当前周期样本的横向值域。</summary>
         private Vector2 _xRange;
@@ -106,7 +106,7 @@ namespace JH
             set
             {
                 // 正值保留实体面积，限制宽度避免邻近周期相互盖住。
-                if (!float.IsFinite(value) || value <= 0f || value > 1f) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value) || value <= 0f || value > 1f) throw new ArgumentOutOfRangeException(nameof(value));
                 _widthRatio = value;
                 RequestRefresh();
             }
@@ -159,7 +159,7 @@ namespace JH
                 else
                 {
                     // 利用写入顺序检测是否实际需要重新排序。
-                    ordered &= value.X >= _prepared[^1].Value.X;
+                    ordered &= value.X >= _prepared[_prepared.Count - 1].Value.X;
                     _yRange.x = Mathf.Min(_yRange.x, value.Low);
                     _yRange.y = Mathf.Max(_yRange.y, value.High);
                 }
@@ -174,7 +174,7 @@ namespace JH
 
             // 两端各留一个周期的半槽，防止首尾实体被边缘裁切。
             float first = _prepared[0].Value.X;
-            float last = _prepared[^1].Value.X;
+            float last = _prepared[_prepared.Count - 1].Value.X;
             _xRange = new Vector2(SafeAxis((double)first - GetSlotWidth(0) * 0.5d),
                 SafeAxis((double)last + GetSlotWidth(_prepared.Count - 1) * 0.5d));
         }
@@ -295,9 +295,7 @@ namespace JH
 
             // 孤立值至少给两侧各留一个可表示的 float 间隔。
             float magnitude = Mathf.Abs(_prepared[index].Value.X);
-            int bits = BitConverter.SingleToInt32Bits(magnitude);
-            int neighbor = bits == 0x7f7fffff ? bits - 1 : bits + 1;
-            double spacing = Math.Abs((double)BitConverter.Int32BitsToSingle(neighbor) - magnitude);
+            double spacing = ChartRuntimeCompatibility.AdjacentFloatSpacing(magnitude);
             return Math.Max(1d, spacing * 2d);
         }
 
@@ -319,8 +317,8 @@ namespace JH
         private static bool IsValid(CandlestickValue value)
         {
             // 最高最低包住开盘和收盘，避免产生不可解释的蜡烛。
-            return float.IsFinite(value.X) && float.IsFinite(value.Open) && float.IsFinite(value.High) &&
-                float.IsFinite(value.Low) && float.IsFinite(value.Close) && value.Low <= Mathf.Min(value.Open, value.Close) &&
+            return ChartRuntimeCompatibility.IsFinite(value.X) && ChartRuntimeCompatibility.IsFinite(value.Open) && ChartRuntimeCompatibility.IsFinite(value.High) &&
+                ChartRuntimeCompatibility.IsFinite(value.Low) && ChartRuntimeCompatibility.IsFinite(value.Close) && value.Low <= Mathf.Min(value.Open, value.Close) &&
                 value.High >= Mathf.Max(value.Open, value.Close);
         }
 

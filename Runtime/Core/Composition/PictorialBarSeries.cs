@@ -21,6 +21,14 @@ namespace JH
     /// <typeparam name="TPoint">业务原始记录类型。</typeparam>
     public sealed class PictorialBarSeries<TPoint> : BarLayoutSeries<TPoint> where TPoint : struct
     {
+#if !UNITY_2021_2_OR_NEWER
+        /// <summary>旧版 Unity 用于裁剪输入的可复用顶点缓冲。</summary>
+        private readonly Vector2[] _clipPolygon = new Vector2[12];
+
+        /// <summary>旧版 Unity 用于接收裁剪结果的可复用顶点缓冲。</summary>
+        private readonly Vector2[] _clipBuffer = new Vector2[12];
+#endif
+
         /// <summary>每个柱段能够生成的符号数量上限。</summary>
         private const int MaxSymbols = 128;
 
@@ -28,16 +36,16 @@ namespace JH
         private static readonly Vector2[] Block = { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
 
         /// <summary>菱形轮廓在符号坐标内的顶点。</summary>
-        private static readonly Vector2[] Diamond = { new(0.5f, 0f), new(0f, 0.5f), new(0.5f, 1f), new(1f, 0.5f) };
+        private static readonly Vector2[] Diamond = { new Vector2(0.5f, 0f), new Vector2(0f, 0.5f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f) };
 
         /// <summary>六边形轮廓在符号坐标内的顶点。</summary>
         private static readonly Vector2[] Hexagon =
         {
-            new(0.5f, 0f), new(0f, 0.25f), new(0f, 0.75f), new(0.5f, 1f), new(1f, 0.75f), new(1f, 0.25f)
+            new Vector2(0.5f, 0f), new Vector2(0f, 0.25f), new Vector2(0f, 0.75f), new Vector2(0.5f, 1f), new Vector2(1f, 0.75f), new Vector2(1f, 0.25f)
         };
 
         /// <summary>仅覆盖实际可见符号的交互区域。</summary>
-        private readonly ChartAreaHits _areas = new();
+        private readonly ChartAreaHits _areas = new ChartAreaHits();
 
         /// <summary>一个完整符号希望代表的轴单位。</summary>
         private float _unit = 10f;
@@ -72,8 +80,8 @@ namespace JH
         public void SetSymbol(PictorialSymbol symbol, float unit, float gap = 0.15f)
         {
             // 每种轮廓均使用相同单位和间隔定义。
-            if (!float.IsFinite(unit) || unit <= 0f) throw new ArgumentOutOfRangeException(nameof(unit));
-            if (!float.IsFinite(gap) || gap < 0f || gap >= 1f) throw new ArgumentOutOfRangeException(nameof(gap));
+            if (!ChartRuntimeCompatibility.IsFinite(unit) || unit <= 0f) throw new ArgumentOutOfRangeException(nameof(unit));
+            if (!ChartRuntimeCompatibility.IsFinite(gap) || gap < 0f || gap >= 1f) throw new ArgumentOutOfRangeException(nameof(gap));
             if (symbol < PictorialSymbol.Block || symbol > PictorialSymbol.Hexagon)
                 throw new ArgumentOutOfRangeException(nameof(symbol));
             _symbol = symbol;
@@ -149,15 +157,24 @@ namespace JH
                 0f, column.Origin.Id);
 
             // 安全地重用同一段裁切缓冲来绘制各个符号。
+#if UNITY_2021_2_OR_NEWER
             Span<Vector2> polygon = stackalloc Vector2[12];
             Span<Vector2> buffer = stackalloc Vector2[12];
+#else
+            var polygon = _clipPolygon;
+            var buffer = _clipBuffer;
+#endif
             for (int index = begin; index < count; index++)
             {
                 // 尾端剩余小于完整符号时，保留轮廓的实际可见部分。
                 float bottom = (float)Math.Max(0d, (first - index) / (1d - _gap));
                 float top = (float)Math.Min(1d, (last - index) / (1d - _gap));
                 if (bottom >= top) continue;
+#if UNITY_2021_2_OR_NEWER
                 shape.AsSpan().CopyTo(polygon);
+#else
+                Array.Copy(shape, polygon, shape.Length);
+#endif
                 int corners = ChartPolygonClip.Clip(polygon, shape.Length, buffer, 0, (float)left, true);
                 corners = ChartPolygonClip.Clip(buffer, corners, polygon, 0, (float)right, false);
                 corners = ChartPolygonClip.Clip(polygon, corners, buffer, 1, bottom, true);

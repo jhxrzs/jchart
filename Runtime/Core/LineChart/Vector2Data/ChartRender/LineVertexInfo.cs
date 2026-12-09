@@ -238,10 +238,12 @@ namespace JH
         /// <summary>
         ///  获取左侧法线偏移后的顶点
         /// </summary>
+        /// <param name="lineWidth">当前折线的线宽。</param>
+        /// <returns>沿左侧偏移后可提交给 Canvas 的顶点。</returns>
         private UIVertex GetLeftVertex(float lineWidth)
         {
             if (LeftNormal == null) throw new Exception("左侧法线未计算");
-            var leftPos = GetLeftOffset(lineWidth)!.Value;
+            var leftPos = GetLeftOffset(lineWidth).Value;
             return new UIVertex()
             {
                 position = leftPos,
@@ -253,10 +255,12 @@ namespace JH
         /// <summary>
         ///  获取右侧法线偏移后的顶点
         /// </summary>
+        /// <param name="lineWidth">当前折线的线宽。</param>
+        /// <returns>沿右侧偏移后可提交给 Canvas 的顶点。</returns>
         private UIVertex GetRightVertex(float lineWidth)
         {
             if (RightNormal == null) throw new Exception("右侧法线未计算");
-            var rightPos = GetRightOffset(lineWidth)!.Value;
+            var rightPos = GetRightOffset(lineWidth).Value;
             return new UIVertex()
             {
                 position = rightPos,
@@ -268,11 +272,14 @@ namespace JH
         /// <summary>
         ///  获取角平分线的偏移点
         /// </summary>
+        /// <param name="lineWidth">当前折线的线宽。</param>
+        /// <returns>沿角平分线偏移后可提交给 Canvas 的顶点。</returns>
         private UIVertex GetAngleBisectorVertex(float lineWidth)
         {
             if (AngleDir == null) throw new Exception("夹角平分线未计算");
 
-            var bisectorPos = GetAngleBisectorOffset(lineWidth)!.Value;
+            // 使用已经计算的角平分线方向确定偏移位置。
+            var bisectorPos = GetAngleBisectorOffset(lineWidth).Value;
             return new UIVertex()
             {
                 position = bisectorPos,

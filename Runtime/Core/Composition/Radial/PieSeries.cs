@@ -51,7 +51,7 @@ namespace JH
             set
             {
                 // 始终保留可见的扇区厚度。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _innerRatio = Mathf.Clamp(value, 0f, 0.96f);
                 RequestRefresh();
             }
@@ -65,7 +65,7 @@ namespace JH
             set
             {
                 // 绘制时会为较小扇区进一步减小间距。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _gapAngle = Mathf.Clamp(value, 0f, 20f);
                 RequestRefresh();
             }
@@ -132,12 +132,18 @@ namespace JH
         private float GetSliceRadius(float inner, float outer, float relative)
         {
             // 面积模式按平方半径计算，圆环面积仍和实际数据成比例。
-            return _mode switch
+            switch (_mode)
             {
-                PieLayout.RoseRadius => Mathf.Lerp(inner, outer, relative),
-                PieLayout.RoseArea => Mathf.Sqrt(Mathf.Lerp(inner * inner, outer * outer, relative)),
-                _ => outer
-            };
+                // 半径模式沿实际幅值增加外径。
+                case PieLayout.RoseRadius:
+                    return Mathf.Lerp(inner, outer, relative);
+                // 面积模式对平方半径插值。
+                case PieLayout.RoseArea:
+                    return Mathf.Sqrt(Mathf.Lerp(inner * inner, outer * outer, relative));
+                // 普通饼图使用统一的外径。
+                default:
+                    return outer;
+            }
         }
     }
 }

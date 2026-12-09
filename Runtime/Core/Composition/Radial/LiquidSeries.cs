@@ -9,10 +9,10 @@ namespace JH
     public sealed class LiquidSeries<TPoint> : IndicatorSeries<TPoint> where TPoint : struct
     {
         /// <summary>容器边框和背景的低对比色。</summary>
-        private static readonly Color32 Vessel = new(76, 131, 172, 150);
+        private static readonly Color32 Vessel = new Color32(76, 131, 172, 150);
 
         /// <summary>实际读数使用的高对比文字颜色。</summary>
-        private static readonly Color32 TextColor = new(234, 249, 255, 255);
+        private static readonly Color32 TextColor = new Color32(234, 249, 255, 255);
 
         /// <summary>液面相对于有效半径的最大波高。</summary>
         private float _amplitude = 0.065f;
@@ -48,9 +48,9 @@ namespace JH
         public void SetWave(float amplitude, float period)
         {
             // 限制波形幅度，同时允许禁用动画保留静态波形。
-            if (!float.IsFinite(amplitude) || amplitude < 0f || amplitude > 0.25f)
+            if (!ChartRuntimeCompatibility.IsFinite(amplitude) || amplitude < 0f || amplitude > 0.25f)
                 throw new ArgumentOutOfRangeException(nameof(amplitude));
-            if (!float.IsFinite(period) || period < 0f) throw new ArgumentOutOfRangeException(nameof(period));
+            if (!ChartRuntimeCompatibility.IsFinite(period) || period < 0f) throw new ArgumentOutOfRangeException(nameof(period));
             _amplitude = amplitude;
             _period = period;
             RequestRefresh();

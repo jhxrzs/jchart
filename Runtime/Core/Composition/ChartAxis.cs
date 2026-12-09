@@ -73,7 +73,7 @@ namespace JH
         private IReadOnlyList<ChartCategory> _categoryView = Array.Empty<ChartCategory>();
 
         /// <summary>通过原始标识查询类目位置的索引。</summary>
-        private Dictionary<string, int> _categoryIndices = new(StringComparer.Ordinal);
+        private Dictionary<string, int> _categoryIndices = new Dictionary<string, int>(StringComparer.Ordinal);
 
         /// <summary>影响刻度文本的配置版本。</summary>
         internal int LabelVersion { get; private set; }
@@ -91,7 +91,7 @@ namespace JH
         public bool IsHorizontal => Side == ChartAxisSide.Bottom || Side == ChartAxisSide.Top;
 
         /// <summary>最近一次解析出的有效范围。</summary>
-        public Vector2 Range { get; private set; } = new(0f, 1f);
+        public Vector2 Range { get; private set; } = new Vector2(0f, 1f);
 
         /// <summary>手动范围，空值表示使用可见系列的范围。</summary>
         public Vector2? FixedRange
@@ -163,8 +163,9 @@ namespace JH
             {
                 // 保留业务身份与轴刻度位置的独立对应。
                 var category = categories[index];
-                if (string.IsNullOrWhiteSpace(category.Id) || !indices.TryAdd(category.Id, index))
+                if (string.IsNullOrWhiteSpace(category.Id) || indices.ContainsKey(category.Id))
                     throw new ArgumentException("类目标识为空或重复。", nameof(categories));
+                indices.Add(category.Id, index);
                 next[index] = category;
             }
 
@@ -257,7 +258,7 @@ namespace JH
         internal void ResolveRange()
         {
             // 类目范围为首尾数据各预留半个槽，保留配置好的空类目。
-            Vector2? categoryRange = _categories.Length == 0 ? null : new Vector2(-0.5f, _categories.Length - 0.5f);
+            Vector2? categoryRange = _categories.Length == 0 ? (Vector2?)(null) : new Vector2(-0.5f, _categories.Length - 0.5f);
 
             // 显式范围优先，空图也有可绘制的默认范围。
             Range = _fixedRange ?? categoryRange ?? _automaticRange ?? new Vector2(0f, 1f);
@@ -269,7 +270,7 @@ namespace JH
         private static bool IsFinite(Vector2 range)
         {
             // 与已有二维投影的有限值要求一致。
-            return float.IsFinite(range.x) && float.IsFinite(range.y);
+            return ChartRuntimeCompatibility.IsFinite(range.x) && ChartRuntimeCompatibility.IsFinite(range.y);
         }
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using UnityEngine;
 using System.Collections.Generic;
 
@@ -35,12 +34,12 @@ namespace JH
             // 数组已有连续内存，可以直接按索引读取采样点。
             if (origin is Vector2[] array)
             {
-                Sample(array.AsSpan(), threshold, result);
+                Sample(array, count, threshold, result);
                 return;
             }
 
             // 从池中租用连续缓冲，去掉采样内层循环的接口索引调用。
-            var buffer = ArrayPool<Vector2>.Shared.Rent(count);
+            var buffer = ChartArrayPool<Vector2>.Rent(count);
             try
             {
                 // 内置排序结果是 List，可一次性复制；自定义输入按索引读取。
@@ -51,12 +50,12 @@ namespace JH
                         buffer[index] = origin[index];
 
                 // 完成快照后才写输出，也支持以同一个列表进行原地采样。
-                Sample(buffer.AsSpan(0, count), threshold, result);
+                Sample(buffer, count, threshold, result);
             }
             finally
             {
                 // 每次刷新归还缓冲，多个图表可以轮流使用同一块内存。
-                ArrayPool<Vector2>.Shared.Return(buffer);
+                ChartArrayPool<Vector2>.Return(buffer);
             }
         }
 
@@ -64,13 +63,13 @@ namespace JH
         ///  在连续数据上按原有的桶边界和面积比较规则选取采样点。
         /// </summary>
         /// <param name="origin">按 X 排序的连续采样输入。</param>
+        /// <param name="n">工作数组中有效的原始点数。</param>
         /// <param name="threshold">输出点数。</param>
         /// <param name="result">复用的输出列表。</param>
-        private static void Sample(ReadOnlySpan<Vector2> origin, int threshold, List<Vector2> result)
+        private static void Sample(Vector2[] origin, int n, int threshold, List<Vector2> result)
         {
             // 清空输出并以输入长度确定桶的分布。
             result.Clear();
-            int n = origin.Length;
 
             // 去除首尾后按整数边界分桶，避免点数大时舍入到相邻桶。
             int innerCount = n - 2;

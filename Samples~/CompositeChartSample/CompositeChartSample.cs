@@ -10,22 +10,22 @@ using UnityEngine.UI;
 public sealed class CompositeChartSample : MonoBehaviour
 {
     /// <summary>卡片主背景。</summary>
-    private static readonly Color32 Card = new(19, 31, 45, 255);
+    private static readonly Color32 Card = new Color32(19, 31, 45, 255);
 
     /// <summary>显示强调标题的文字颜色。</summary>
-    private static readonly Color32 Text = new(230, 239, 249, 255);
+    private static readonly Color32 Text = new Color32(230, 239, 249, 255);
 
     /// <summary>正文与辅助提示色。</summary>
-    private static readonly Color32 Muted = new(158, 178, 199, 255);
+    private static readonly Color32 Muted = new Color32(158, 178, 199, 255);
 
     /// <summary>实际温度系列的颜色。</summary>
-    private static readonly Color32 Temperature = new(86, 221, 210, 255);
+    private static readonly Color32 Temperature = new Color32(86, 221, 210, 255);
 
     /// <summary>流量系列的颜色。</summary>
-    private static readonly Color32 Traffic = new(250, 185, 106, 255);
+    private static readonly Color32 Traffic = new Color32(250, 185, 106, 255);
 
     /// <summary>当天设定量柱形的颜色。</summary>
-    private static readonly Color32 Plan = new(99, 123, 232, 255);
+    private static readonly Color32 Plan = new Color32(99, 123, 232, 255);
 
     /// <summary>样例管理的复合绘图区。</summary>
     private PlotChart _chart;
@@ -61,7 +61,12 @@ public sealed class CompositeChartSample : MonoBehaviour
         scaler.referenceResolution = new Vector2(1440f, 900f);
 
         // 确保场景内的图例按钮收到标准 Unity 输入。
-        if (!FindAnyObjectByType<EventSystem>())
+#if UNITY_2022_2_OR_NEWER
+        var eventSystem = FindAnyObjectByType<EventSystem>();
+#else
+        var eventSystem = FindObjectOfType<EventSystem>();
+#endif
+        if (!eventSystem)
         {
             // 新建事件系统时给输入组件装入默认 UI 动作。
             var events = new GameObject("Chart events", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -115,9 +120,9 @@ public sealed class CompositeChartSample : MonoBehaviour
         var capacityGroup = new BarSeriesGroup(new ChartAxisBinding("day", "count"), widthRatio: 0.52f);
         var capacity = _chart.AddSeries(new BarSeries<Capacity>("capacity", "Planned capacity", capacityGroup,
             new CapacityMapper(), Plan, point => point.Id));
-        var temperature = _chart.AddSeries(new LineSeries<Reading>("temperature", "Temperature", new("day", "temp"),
+        var temperature = _chart.AddSeries(new LineSeries<Reading>("temperature", "Temperature", new ChartAxisBinding("day", "temp"),
             new TemperatureMapper(), Temperature, identify: point => point.Id));
-        var arrivals = _chart.AddSeries(new LineSeries<Vector2>("arrivals", "Arrivals", new("day", "count"),
+        var arrivals = _chart.AddSeries(new LineSeries<Vector2>("arrivals", "Arrivals", new ChartAxisBinding("day", "count"),
             new VectorMapper(), Traffic));
         temperature.Width = arrivals.Width = 3f;
 
@@ -320,7 +325,7 @@ public sealed class CompositeChartSample : MonoBehaviour
         {
             // 缺测记录保留原始身份，并在画面中表现为断点。
             axisPoint = new Vector2(point.Day, point.Value);
-            return float.IsFinite(point.Value);
+            return !float.IsNaN(point.Value) && !float.IsInfinity(point.Value);
         }
     }
 

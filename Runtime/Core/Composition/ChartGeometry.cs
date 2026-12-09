@@ -14,7 +14,7 @@ namespace JH
         private const int MaxVerticesPerBatch = 60000;
 
         /// <summary>按写入顺序复用的几何批次。</summary>
-        private readonly List<Batch> _batches = new();
+        private readonly List<Batch> _batches = new List<Batch>();
 
         /// <summary>本轮已写入的批次数。</summary>
         internal int BatchCount { get; private set; }
@@ -96,8 +96,8 @@ namespace JH
         public void AddSector(Vector2 center, float innerRadius, float outerRadius, float start, float sweep, Color32 color)
         {
             // 畸形范围或不可见扇区不会进入 Canvas 网格。
-            if (!float.IsFinite(innerRadius) || !float.IsFinite(outerRadius) || !float.IsFinite(start) ||
-                !float.IsFinite(sweep) || innerRadius < 0f || outerRadius <= innerRadius || sweep == 0f) return;
+            if (!ChartRuntimeCompatibility.IsFinite(innerRadius) || !ChartRuntimeCompatibility.IsFinite(outerRadius) || !ChartRuntimeCompatibility.IsFinite(start) ||
+                !ChartRuntimeCompatibility.IsFinite(sweep) || innerRadius < 0f || outerRadius <= innerRadius || sweep == 0f) return;
 
             // 曲线分段密度考虑半径和角度，并限制单个图元的最大成本。
             sweep = Mathf.Clamp(sweep, -360f, 360f);
@@ -206,10 +206,10 @@ namespace JH
         private sealed class Batch
         {
             /// <summary>按图元写入顺序排列的顶点。</summary>
-            internal readonly List<PackedVertex> Vertices = new();
+            internal readonly List<PackedVertex> Vertices = new List<PackedVertex>();
 
             /// <summary>用三角形表示的批次本地索引。</summary>
-            internal readonly List<ushort> Indices = new();
+            internal readonly List<ushort> Indices = new List<ushort>();
 
             /// <summary>延迟分配的 uGUI 兼容顶点缓冲。</summary>
             private List<UIVertex> _fallbackVertices;
@@ -230,7 +230,7 @@ namespace JH
             private float _depthMaximum;
 
             /// <summary>当前批次的局部包围盒，覆盖特效修改后的深度。</summary>
-            internal Bounds Bounds => new(
+            internal Bounds Bounds => new Bounds(
                 new Vector3((_minimum.x + _maximum.x) * 0.5f, (_minimum.y + _maximum.y) * 0.5f,
                     (_depthMinimum + _depthMaximum) * 0.5f),
                 new Vector3(_maximum.x - _minimum.x, _maximum.y - _minimum.y, _depthMaximum - _depthMinimum));
@@ -249,8 +249,8 @@ namespace JH
             internal void CopyTo(VertexHelper helper)
             {
                 // 只在编辑模式或存在网格特效时转换成 uGUI 的内存结构。
-                _fallbackVertices ??= new List<UIVertex>(Vertices.Count);
-                _fallbackIndices ??= new List<int>(Indices.Count);
+                if (_fallbackVertices is null) _fallbackVertices = new List<UIVertex>(Vertices.Count);
+                if (_fallbackIndices is null) _fallbackIndices = new List<int>(Indices.Count);
                 _fallbackVertices.Clear();
                 _fallbackIndices.Clear();
                 foreach (var vertex in Vertices) _fallbackVertices.Add(vertex.ToUiVertex());

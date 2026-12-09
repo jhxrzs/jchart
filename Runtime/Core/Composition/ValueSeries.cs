@@ -72,9 +72,9 @@ namespace JH
         /// <summary>没有显式颜色时使用的系列色。</summary>
         private static readonly Color32[] DefaultColors =
         {
-            new(81, 205, 194, 255), new(252, 175, 101, 255), new(113, 137, 242, 255),
-            new(241, 114, 149, 255), new(152, 210, 127, 255), new(111, 182, 248, 255),
-            new(201, 148, 231, 255), new(228, 219, 118, 255)
+            new Color32(81, 205, 194, 255), new Color32(252, 175, 101, 255), new Color32(113, 137, 242, 255),
+            new Color32(241, 114, 149, 255), new Color32(152, 210, 127, 255), new Color32(111, 182, 248, 255),
+            new Color32(201, 148, 231, 255), new Color32(228, 219, 118, 255)
         };
 
         /// <summary>将原始记录转换为具名数值并复用映射缓存。</summary>

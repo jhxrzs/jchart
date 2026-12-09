@@ -41,10 +41,10 @@ namespace JH
         [SerializeField] private Color color = Color.white;
 
         /// <summary>以类别位置为 X、幅值为 Y 的原始记录。</summary>
-        [SerializeField] private List<Vector2> points = new();
+        [SerializeField] private List<Vector2> points = new List<Vector2>();
 
         /// <summary>当前刷新用于合并相同类别的查询缓存。</summary>
-        internal readonly Dictionary<float, float> Values = new();
+        internal readonly Dictionary<float, float> Values = new Dictionary<float, float>();
 
         /// <summary>获取系列名称。</summary>
         public string Title => title;
@@ -84,7 +84,7 @@ namespace JH
             {
                 // 同一类别出现多次时采用最后一条有效记录。
                 var point = points[index];
-                if (float.IsFinite(point.x) && float.IsFinite(point.y)) Values[point.x] = point.y;
+                if (ChartRuntimeCompatibility.IsFinite(point.x) && ChartRuntimeCompatibility.IsFinite(point.y)) Values[point.x] = point.y;
             }
         }
     }

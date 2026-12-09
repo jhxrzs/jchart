@@ -9,10 +9,10 @@ namespace JH
     public sealed class ParallelSeries<TPoint> : DimensionSeries<TPoint> where TPoint : struct
     {
         /// <summary>平行指标轴的边框颜色。</summary>
-        private static readonly Color32 Grid = new(113, 149, 176, 185);
+        private static readonly Color32 Grid = new Color32(113, 149, 176, 185);
 
         /// <summary>指标名称和原始范围端点的文字颜色。</summary>
-        private static readonly Color32 LabelColor = new(176, 196, 216, 255);
+        private static readonly Color32 LabelColor = new Color32(176, 196, 216, 255);
 
         /// <summary>相同指标轴边界配置使用的底部标签。</summary>
         private readonly string[] _lower;

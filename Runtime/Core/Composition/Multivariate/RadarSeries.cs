@@ -8,10 +8,10 @@ namespace JH
     public sealed class RadarSeries<TPoint> : DimensionSeries<TPoint> where TPoint : struct
     {
         /// <summary>雷达参考网格的颜色。</summary>
-        private static readonly Color32 Grid = new(98, 128, 164, 122);
+        private static readonly Color32 Grid = new Color32(98, 128, 164, 122);
 
         /// <summary>雷达指标标签的颜色。</summary>
-        private static readonly Color32 LabelColor = new(179, 198, 220, 255);
+        private static readonly Color32 LabelColor = new Color32(179, 198, 220, 255);
 
         /// <summary>绘制的等比例轮廓数量。</summary>
         private int _levels = 5;

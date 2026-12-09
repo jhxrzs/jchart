@@ -28,16 +28,16 @@ namespace JH
         private readonly Func<TPoint, long> _identify;
 
         /// <summary>乱序输入使用的索引缓冲。</summary>
-        private readonly List<int> _indices = new();
+        private readonly List<int> _indices = new List<int>();
 
         /// <summary>包含原始来源和缺测信息的轴值。</summary>
-        private readonly List<PreparedPoint> _points = new();
+        private readonly List<PreparedPoint> _points = new List<PreparedPoint>();
 
         /// <summary>保留峰谷和原始来源的显示点缓冲。</summary>
-        private readonly List<PreparedPoint> _sampled = new();
+        private readonly List<PreparedPoint> _sampled = new List<PreparedPoint>();
 
         /// <summary>横轴视窗覆盖的连续源片段及交界点。</summary>
-        private readonly List<PreparedPoint> _windowPoints = new();
+        private readonly List<PreparedPoint> _windowPoints = new List<PreparedPoint>();
 
         /// <summary>保留当前数据版本与横轴范围已经生成的显示点顺序。</summary>
         private List<PreparedPoint> _drawPoints;
@@ -49,10 +49,10 @@ namespace JH
         private int _maxDisplayPoints = DefaultDisplayPoints;
 
         /// <summary>已显示画面可以命中的线段。</summary>
-        private List<VisibleSegment> _displayed = new();
+        private List<VisibleSegment> _displayed = new List<VisibleSegment>();
 
         /// <summary>下一轮图形可命中的线段。</summary>
-        private List<VisibleSegment> _pending = new();
+        private List<VisibleSegment> _pending = new List<VisibleSegment>();
 
         /// <summary>最近一次画面使用的二维轴范围，缺少有效轴时为空。</summary>
         private ChartProjection? _displayedProjection;
@@ -96,7 +96,7 @@ namespace JH
             set
             {
                 // 非有限值无法生成有效描边。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _width = Mathf.Max(0f, value);
                 RequestRefresh();
             }
@@ -177,7 +177,7 @@ namespace JH
                 // 映射拒收或有限性失败可以在画面中产生断点。
                 int index = reordered ? _indices[offset] : offset;
                 var sample = Data[index];
-                if (!_mapper.TryMap(in sample, out var value) || !float.IsFinite(value.x) || !float.IsFinite(value.y))
+                if (!_mapper.TryMap(in sample, out var value) || !ChartRuntimeCompatibility.IsFinite(value.x) || !ChartRuntimeCompatibility.IsFinite(value.y))
                 {
                     // 显式配置跨缺测连线时保留之前的有效段。
                     breakBefore |= !_connectAcrossMissing;
@@ -250,7 +250,7 @@ namespace JH
             graphic.CommitFrame();
             (_displayed, _pending) = (_pending, _displayed);
             _displayedDirection = direction;
-            _displayedProjection = hasProjection ? projection : null;
+            _displayedProjection = hasProjection ? projection : (ChartProjection?)null;
         }
 
         /// <summary>返回可见线段附近的一条业务记录。</summary>

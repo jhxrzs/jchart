@@ -10,7 +10,7 @@ namespace JH
         /// <summary>
         ///  复用折线的排序和坐标缓冲。
         /// </summary>
-        private readonly Vector2LineDataPreparer _preparer = new();
+        private readonly Vector2LineDataPreparer _preparer = new Vector2LineDataPreparer();
 
         /// <summary>
         ///  最近一次准备完成的折线数据。

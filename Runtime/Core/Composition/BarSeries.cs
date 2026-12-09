@@ -21,10 +21,10 @@ namespace JH
     public sealed class BarSeries<TPoint> : BarLayoutSeries<TPoint> where TPoint : struct
     {
         /// <summary>提交以后可用于拾取的柱形。</summary>
-        private List<VisibleColumn> _visible = new();
+        private List<VisibleColumn> _visible = new List<VisibleColumn>();
 
         /// <summary>当前构建中的柱形拾取数据。</summary>
-        private List<VisibleColumn> _pending = new();
+        private List<VisibleColumn> _pending = new List<VisibleColumn>();
 
         /// <summary>创建可以绑定到公共绘图区的柱形系列。</summary>
         /// <param name="id">图表内唯一的系列标识。</param>

@@ -11,7 +11,7 @@ namespace JH
         private readonly Transform _parent;
 
         /// <summary>可以被不同绘制状态重用的文字组件。</summary>
-        private readonly List<TextMeshProUGUI> _items = new();
+        private readonly List<TextMeshProUGUI> _items = new List<TextMeshProUGUI>();
 
         /// <summary>当前绘制提交中的标签数量。</summary>
         private int _count;

@@ -53,13 +53,13 @@ namespace JH
         private readonly IPolarMapper<TPoint> _mapper;
 
         /// <summary>经校验并保留缺测断点的绘图数据。</summary>
-        private readonly List<Reading> _prepared = new();
+        private readonly List<Reading> _prepared = new List<Reading>();
 
         /// <summary>已经提交的可拾取径向几何。</summary>
-        private List<Marker> _shown = new();
+        private List<Marker> _shown = new List<Marker>();
 
         /// <summary>本轮正在构建的呈现位置。</summary>
-        private List<Marker> _pending = new();
+        private List<Marker> _pending = new List<Marker>();
 
         /// <summary>原始有效记录的最大径向值。</summary>
         private float _maximum;
@@ -80,7 +80,7 @@ namespace JH
         private Color _color = new Color32(104, 218, 211, 255);
 
         /// <summary>范围端点与极轴文字的颜色。</summary>
-        private static readonly Color32 GridColor = new(105, 140, 177, 135);
+        private static readonly Color32 GridColor = new Color32(105, 140, 177, 135);
 
         /// <summary>用固定上限代替数据范围，空值使用有效最大值。</summary>
         public float? FixedMaximum
@@ -90,7 +90,7 @@ namespace JH
             set
             {
                 // 上限必须足以形成有效的圆形尺度。
-                if (value.HasValue && (!float.IsFinite(value.Value) || value.Value <= 0f))
+                if (value.HasValue && (!ChartRuntimeCompatibility.IsFinite(value.Value) || value.Value <= 0f))
                     throw new ArgumentOutOfRangeException(nameof(value));
                 _fixedMaximum = value;
                 RequestRefresh();
@@ -135,8 +135,8 @@ namespace JH
             {
                 // 无效方向或负距离切断当前连线。
                 var point = Data[index];
-                if (!_mapper.TryMap(in point, out var value) || !float.IsFinite(value.Angle) ||
-                    !float.IsFinite(value.Radius) || value.Radius < 0f)
+                if (!_mapper.TryMap(in point, out var value) || !ChartRuntimeCompatibility.IsFinite(value.Angle) ||
+                    !ChartRuntimeCompatibility.IsFinite(value.Radius) || value.Radius < 0f)
                 {
                     // 保留缺测对下一有效记录的影响。
                     begins = true;

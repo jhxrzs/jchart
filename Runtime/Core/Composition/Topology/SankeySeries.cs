@@ -26,13 +26,13 @@ namespace JH
         private bool[] _accepted = Array.Empty<bool>();
 
         /// <summary>按图层的列号组织现有节点。</summary>
-        private readonly List<List<int>> _columns = new();
+        private readonly List<List<int>> _columns = new List<List<int>>();
 
         /// <summary>准备阶段复用的深度优先遍历栈。</summary>
-        private readonly Stack<(int Node, int Cursor)> _stack = new();
+        private readonly Stack<(int Node, int Cursor)> _stack = new Stack<(int Node, int Cursor)>();
 
         /// <summary>准备有向无环图的层级队列。</summary>
-        private readonly Queue<int> _ready = new();
+        private readonly Queue<int> _ready = new Queue<int>();
 
         /// <summary>某节点参与显示的实际流入总量。</summary>
         private double[] _inputs = Array.Empty<double>();
@@ -44,10 +44,10 @@ namespace JH
         private float[] _verticalOrder = Array.Empty<float>();
 
         /// <summary>按起点与对侧位置排序的有效关系。</summary>
-        private readonly List<int> _sourceOrder = new();
+        private readonly List<int> _sourceOrder = new List<int>();
 
         /// <summary>按终点与对侧位置排序的有效关系。</summary>
-        private readonly List<int> _targetOrder = new();
+        private readonly List<int> _targetOrder = new List<int>();
 
         /// <summary>各流带在起点矩形内部的底边位置。</summary>
         private float[] _linkStart = Array.Empty<float>();
@@ -347,7 +347,7 @@ namespace JH
             }
 
             // 完全由孤立节点组成的画面不使用流量尺度。
-            return double.IsFinite(scale) ? scale : 0d;
+            return ChartRuntimeCompatibility.IsFinite(scale) ? scale : 0d;
         }
 
         /// <summary>在各列中安排实际节点及曲线的两个侧边。</summary>

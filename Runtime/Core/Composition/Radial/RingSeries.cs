@@ -25,7 +25,7 @@ namespace JH
             set
             {
                 // 只有正数目标能表达可解释的进度比例。
-                if (!float.IsFinite(value) || value <= 0f) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value) || value <= 0f) throw new ArgumentOutOfRangeException(nameof(value));
                 _maximum = value;
                 RequestRefresh();
             }
@@ -39,7 +39,7 @@ namespace JH
             set
             {
                 // 保留可绘制的圆环厚度。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _holeRatio = Mathf.Clamp(value, 0f, 0.9f);
                 RequestRefresh();
             }

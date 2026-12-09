@@ -45,7 +45,7 @@ namespace JH
         [ReadOnly]
         [LabelText("排序后的数据列表")]
 #endif
-        private List<TPoint> sortedData = new();
+        private List<TPoint> sortedData = new List<TPoint>();
 
         /// <summary>
         ///  缓存的排序列表需要重新计算。
@@ -96,7 +96,7 @@ namespace JH
         /// <summary>
         ///  读取实时排序列表，已保存的视图也能读到最新数据。
         /// </summary>
-        public IReadOnlyList<TPoint> SortedData => _view ??= new SortedView(this);
+        public IReadOnlyList<TPoint> SortedData => _view ?? (_view = new SortedView(this));
 
         /// <summary>
         ///  读取当前绘制使用的排序缓存。

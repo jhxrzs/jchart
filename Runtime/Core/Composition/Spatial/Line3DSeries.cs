@@ -37,7 +37,7 @@ namespace JH
         public void SetStyle(Color32 color, float width, bool showMarkers)
         {
             // 有效的宽度独立于当前业务轴跨度和观察角度。
-            if (!float.IsFinite(width) || width < 1f || width > 32f) throw new ArgumentOutOfRangeException(nameof(width));
+            if (!ChartRuntimeCompatibility.IsFinite(width) || width < 1f || width > 32f) throw new ArgumentOutOfRangeException(nameof(width));
             _color = color;
             _width = width;
             _markers = showMarkers;

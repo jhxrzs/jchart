@@ -9,13 +9,13 @@ namespace JH
     public abstract class SpatialSeries<TPoint> : PointSeries<TPoint>, IChartSpatialView where TPoint : struct
     {
         /// <summary>当前图种所用的观察者配置。</summary>
-        private ChartView3D _view = new(-29f, -26f, true);
+        private ChartView3D _view = new ChartView3D(-29f, -26f, true);
 
         /// <summary>复用当前系列的空间拓扑与投影工作区。</summary>
-        private readonly ChartSpatialGeometry _world = new();
+        private readonly ChartSpatialGeometry _world = new ChartSpatialGeometry();
 
         /// <summary>已经实际提交的表面及原始来源。</summary>
-        private readonly ChartAreaHits _areas = new();
+        private readonly ChartAreaHits _areas = new ChartAreaHits();
 
         /// <summary>与系列图层共同释放的文字池。</summary>
         private ChartLabels _labels;

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 #if ODIN_INSPECTOR
 using Sirenix.OdinInspector;
 #endif
@@ -140,7 +140,7 @@ namespace JH
                 return;
 
             // 复用预览列表，各点的逻辑顺序与图表数据保持一致。
-            realData ??= new List<TPoint>(data.Count);
+            if (realData is null) realData = new List<TPoint>(data.Count);
             realData.Clear();
             realData.AddRange(data);
 

@@ -9,10 +9,10 @@ namespace JH
     public sealed class Bar3DSeries<TPoint> : CartesianSeries3D<TPoint> where TPoint : struct
     {
         /// <summary>同一空间柱槽中最后一个有效值的位置。</summary>
-        private readonly Dictionary<(float X, float Z), int> _last = new();
+        private readonly Dictionary<(float X, float Z), int> _last = new Dictionary<(float X, float Z), int>();
 
         /// <summary>用于求横向有效柱槽最短间距的排序缓冲。</summary>
-        private readonly List<float> _coordinates = new();
+        private readonly List<float> _coordinates = new List<float>();
 
         /// <summary>X 轴上最小的正类目间距。</summary>
         private double _stepX;
@@ -21,7 +21,7 @@ namespace JH
         private double _stepZ;
 
         /// <summary>柱底长宽各自采用的最大规范化尺寸。</summary>
-        private Vector2 _size = new(0.18f, 0.18f);
+        private Vector2 _size = new Vector2(0.18f, 0.18f);
 
         /// <summary>未被源记录覆盖时使用的柱体颜色。</summary>
         private readonly Color32 _color;
@@ -47,7 +47,7 @@ namespace JH
         public void SetFootprint(Vector2 size)
         {
             // 最终宽度还由可用柱槽间距和实际裁剪窗口决定。
-            if (!float.IsFinite(size.x) || !float.IsFinite(size.y) || size.x <= 0f || size.y <= 0f ||
+            if (!ChartRuntimeCompatibility.IsFinite(size.x) || !ChartRuntimeCompatibility.IsFinite(size.y) || size.x <= 0f || size.y <= 0f ||
                 size.x > 1f || size.y > 1f) throw new ArgumentOutOfRangeException(nameof(size));
             _size = size;
             RequestRefresh();

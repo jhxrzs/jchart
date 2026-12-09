@@ -27,6 +27,14 @@ namespace JH
     /// <typeparam name="TPoint">原始业务记录类型。</typeparam>
     public sealed partial class LineSeries<TPoint> where TPoint : struct
     {
+#if !UNITY_2021_2_OR_NEWER
+        /// <summary>旧版 Unity 用于裁剪输入的可复用顶点缓冲。</summary>
+        private readonly Vector2[] _clipPolygon = new Vector2[10];
+
+        /// <summary>旧版 Unity 用于接收裁剪结果的可复用顶点缓冲。</summary>
+        private readonly Vector2[] _clipBuffer = new Vector2[10];
+#endif
+
         /// <summary>当前需要绘制的连接方式。</summary>
         private ChartLineInterpolation _interpolation;
 
@@ -58,7 +66,7 @@ namespace JH
         public void SetArea(Color32 color, float baseline = 0f)
         {
             // 基线独立于原始数据、显示范围及折线颜色。
-            if (!float.IsFinite(baseline)) throw new ArgumentOutOfRangeException(nameof(baseline));
+            if (!ChartRuntimeCompatibility.IsFinite(baseline)) throw new ArgumentOutOfRangeException(nameof(baseline));
             if (_fill.Equals(color) && _baseline == baseline) return;
             _fill = color;
             _baseline = baseline;
@@ -170,7 +178,7 @@ namespace JH
                 double t = step / (double)steps;
                 double t2 = t * t;
                 double t3 = t2 * t;
-                double blend = Math.Clamp(3d * t2 - 2d * t3 + first * (t3 - 2d * t2 + t) + last * (t3 - t2), 0d, 1d);
+                double blend = ChartRuntimeCompatibility.Clamp(3d * t2 - 2d * t3 + first * (t3 - 2d * t2 + t) + last * (t3 - t2), 0d, 1d);
                 var next = step == steps ? b : new Vector2((float)(a.x + dx * t), (float)(a.y + dy * blend));
                 DrawPiece(geometry, in projection, in pair, previous, next, (step - 1f) / steps, (float)t);
                 previous = next;
@@ -262,8 +270,13 @@ namespace JH
         {
             // 不为垂直边和贴合基线的区域准备退化图形。
             if (a.x == b.x || a.y == baseline && b.y == baseline) return;
+#if UNITY_2021_2_OR_NEWER
             Span<Vector2> polygon = stackalloc Vector2[10];
             Span<Vector2> buffer = stackalloc Vector2[10];
+#else
+            var polygon = _clipPolygon;
+            var buffer = _clipBuffer;
+#endif
             polygon[0] = a;
             polygon[1] = b;
             polygon[2] = new Vector2(b.x, baseline);

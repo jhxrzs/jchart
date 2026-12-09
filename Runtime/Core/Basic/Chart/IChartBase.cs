@@ -42,7 +42,7 @@ namespace JH
         {
             // 保留编辑器中组件还未绑定到图表时的空结果。
             return chartBase is Component component && component
-                ? component.GetComponentInParent<IChartRoot>(true)
+                ? component.FindParentChart()
                 : null;
         }
 
@@ -59,6 +59,28 @@ namespace JH
             // 从当前图表空间读取第一个候选项，跳过嵌套图表。
             var components = chartBase.FindChartRoot().FindOwnedChartComponents<TFind>(includeInactive);
             return components.Length > 0 ? components[0] : default;
+        }
+
+        /// <summary>查找自身或最近祖先上的图表根，包括禁用节点。</summary>
+        /// <param name="component">从哪个组件所在的节点开始查找。</param>
+        /// <returns>最近的图表根，未绑定时返回空。</returns>
+        internal static IChartRoot FindParentChart(this Component component)
+        {
+#if UNITY_2021_3_OR_NEWER
+            // 新版 Unity 可直接沿父级查找并包含禁用对象。
+            return component.GetComponentInParent<IChartRoot>(true);
+#else
+            // 旧版 Unity 的父级查找缺少包含禁用对象的参数。
+            for (var node = component.transform; node; node = node.parent)
+            {
+                // 按由近到远的顺序取第一个图表根。
+                var chart = node.GetComponent<IChartRoot>();
+                if (chart != null) return chart;
+            }
+
+            // 当前对象不属于图表层级。
+            return null;
+#endif
         }
 
         /// <summary>保留仍由当前图表拥有的绑定，迁移后重新解析。</summary>
@@ -85,7 +107,7 @@ namespace JH
         internal static TFind[] FindOwnedChartComponents<TFind>(this IChartRoot owner, bool includeInactive = false)
         {
             // 支持尚未在 Unity 层级中绑定的图表。
-            if (owner is not Component root || !root) return Array.Empty<TFind>();
+            if (!(owner is Component root) || !root) return Array.Empty<TFind>();
 
             // 只在发现或重新绑定时扫描，按原层级顺序压缩结果。
             var components = root.GetComponentsInChildren<TFind>(includeInactive);
@@ -93,7 +115,7 @@ namespace JH
             foreach (var candidate in components)
             {
                 // 子图表及其子节点由各自最近的图表根管理。
-                if (candidate is Component child && child.GetComponentInParent<IChartRoot>(true) == owner)
+                if (candidate is Component child && child.FindParentChart() == owner)
                     components[count++] = candidate;
             }
 
@@ -124,7 +146,7 @@ namespace JH
             }
 
             // 用最近图表判断数据类型，保留嵌套图表之间的隔离。
-            return comp.GetComponentInParent<IChartRoot>(true) as IChart<TPoint>;
+            return comp.FindParentChart() as IChart<TPoint>;
         }
 
 
@@ -151,7 +173,7 @@ namespace JH
             if (chart is TFind tChart) return tChart;
 
             // 如果chartBase是Component类型，获取其子组件
-            if (chart is not Component)
+            if (!(chart is Component))
             {
                 Debug.LogWarning($"当前图表组件不是Component类型，无法获取类型为{typeof(TFind).Name}的组件");
                 return default;
@@ -181,7 +203,7 @@ namespace JH
             }
 
             // 如果chartBase是Component类型，获取其子组件
-            if (chart is not Component)
+            if (!(chart is Component))
             {
                 Debug.LogWarning($"当前图表组件不是Component类型，无法获取类型为{typeof(TFind).Name}的组件");
                 return null;
@@ -194,6 +216,7 @@ namespace JH
         /// <summary>
         ///  设置Render的RectTransform强制为和父物体一起缩放一样大
         /// </summary>
+        /// <param name="comp">需要同步矩形的图表组件。</param>
         public static void SetRectTransform(this IChartBase comp)
         {
             if (comp == null)
@@ -202,7 +225,8 @@ namespace JH
                 return;
             }
 
-            if (comp is not Component component)
+            // 只有 Unity 组件可以从当前层级读取矩形。
+            if (!(comp is Component component))
             {
                 Debug.LogWarning("当前图表组件不是Component类型，无法设置RectTransform");
                 return;

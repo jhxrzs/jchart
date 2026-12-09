@@ -10,10 +10,10 @@ namespace JH
     public abstract class CartesianSeries3D<TPoint> : SpatialSeries<TPoint> where TPoint : struct
     {
         /// <summary>在缺少业务值时保留可用的三轴边界。</summary>
-        private static readonly ChartRange3D DefaultRange = new(-Vector3.one, Vector3.one);
+        private static readonly ChartRange3D DefaultRange = new ChartRange3D(-Vector3.one, Vector3.one);
 
         /// <summary>显示布局参考和轴顶标注的颜色。</summary>
-        private static readonly Color32 Guide = new(141, 177, 204, 193);
+        private static readonly Color32 Guide = new Color32(141, 177, 204, 193);
 
         /// <summary>从业务记录读取实际三维坐标的规则。</summary>
         private readonly IChartPoint3DMapper<TPoint> _mapper;
@@ -34,7 +34,7 @@ namespace JH
         private string _z = "Z";
 
         /// <summary>在准备阶段保留源数据和相邻关系的顺序。</summary>
-        private protected List<Mapped> MappedPoints { get; } = new();
+        private protected List<Mapped> MappedPoints { get; } = new List<Mapped>();
 
         /// <summary>实际的三轴范围，固定值优先于数据推导结果。</summary>
         protected ChartRange3D Range => _fixed ?? _automatic;
@@ -191,7 +191,7 @@ namespace JH
             double span = (double)max - min;
             double gap = span > 0d ? span * ratio : Math.Max(0.5d, Math.Abs(min) * 0.055d);
             double endpoint = lower ? min - gap : max + gap;
-            return (float)Math.Clamp(endpoint, -(double)float.MaxValue, float.MaxValue);
+            return (float)ChartRuntimeCompatibility.Clamp(endpoint, -(double)float.MaxValue, float.MaxValue);
         }
 
         /// <summary>从已经解析的轴范围取得可读端点文字。</summary>

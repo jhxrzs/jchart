@@ -17,7 +17,7 @@ namespace JH
         private readonly ReadOnlyCollection<TPoint> _dataView;
 
         /// <summary>读取批量输入时复用的暂存区。</summary>
-        private readonly List<TPoint> _pending = new();
+        private readonly List<TPoint> _pending = new List<TPoint>();
 
         /// <summary>当前是否正在读取或执行一次批量写入。</summary>
         private bool _applyingBatch;

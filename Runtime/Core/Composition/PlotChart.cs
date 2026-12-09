@@ -27,19 +27,19 @@ namespace JH
         [SerializeField, Min(1)] private int targetRenderFrameRate = DefaultFrameRate;
 
         /// <summary>图层外圈留给刻度和布局的边距。</summary>
-        [SerializeField] private PlotMargins plotPadding = new(56f, 56f, 24f, 36f);
+        [SerializeField] private PlotMargins plotPadding = new PlotMargins(56f, 56f, 24f, 36f);
 
         /// <summary>按绘制次序保存已经注册的系列。</summary>
-        private readonly List<ChartSeries> _series = new();
+        private readonly List<ChartSeries> _series = new List<ChartSeries>();
 
         /// <summary>统一管理系列标识并保证其在绘图区内唯一。</summary>
-        private readonly Dictionary<string, ChartSeries> _seriesById = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, ChartSeries> _seriesById = new Dictionary<string, ChartSeries>(StringComparer.Ordinal);
 
         /// <summary>按轴标识查找绘图区中注册的坐标轴。</summary>
-        private readonly Dictionary<string, ChartAxis> _axes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, ChartAxis> _axes = new Dictionary<string, ChartAxis>(StringComparer.Ordinal);
 
         /// <summary>按照所用系列的顺序记录本轮共用布局。</summary>
-        private readonly List<IChartSeriesLayout> _activeLayouts = new();
+        private readonly List<IChartSeriesLayout> _activeLayouts = new List<IChartSeriesLayout>();
 
         /// <summary>供外部枚举的系列只读视图。</summary>
         private IReadOnlyList<ChartSeries> _seriesView;
@@ -77,7 +77,7 @@ namespace JH
         public Rect PlotRect { get; private set; }
 
         /// <summary>读取按绘制次序排列的系列。</summary>
-        public IReadOnlyList<ChartSeries> Series => _seriesView ??= _series.AsReadOnly();
+        public IReadOnlyList<ChartSeries> Series => _seriesView ?? (_seriesView = _series.AsReadOnly());
 
         /// <summary>获取当前绘图区的轴集合。</summary>
         public IEnumerable<ChartAxis> Axes => _axes.Values;
@@ -96,7 +96,7 @@ namespace JH
         }
 
         /// <summary>绑定当前绘图区的刷新回调。</summary>
-        private ChartRefreshScheduler Scheduler => _scheduler ??= new(() => TargetRenderFrameRate, Submit, NextPhase());
+        private ChartRefreshScheduler Scheduler => _scheduler ?? (_scheduler = new ChartRefreshScheduler(() => TargetRenderFrameRate, Submit, NextPhase()));
 
         /// <summary>为每个新绘图区分配稳定的周期位置。</summary>
         /// <returns>当前绘图区在刷新间隔内的相对位置。</returns>
@@ -130,7 +130,8 @@ namespace JH
         {
             // 先核对修改时机，再解除轴配置的所属关系。
             EnsureStructureWritable();
-            if (id == null || !_axes.Remove(id, out var axis)) return false;
+            if (id == null || !_axes.TryGetValue(id, out var axis)) return false;
+            _axes.Remove(id);
             axis.Detach();
             RequestPlotRefresh();
             return true;
@@ -183,7 +184,8 @@ namespace JH
         {
             // 保证准备与提交期间读取的系列集合完整。
             EnsureStructureWritable();
-            if (id == null || !_seriesById.Remove(id, out var series)) return false;
+            if (id == null || !_seriesById.TryGetValue(id, out var series)) return false;
+            _seriesById.Remove(id);
 
             // 在释放图层之前移除公开系列中的成员。
             _series.Remove(series);
@@ -300,8 +302,8 @@ namespace JH
         {
             // 图形能到达四条边的实际端点，右边和上边也参与命中。
             hit = default;
-            if (PlotRect.width <= 0f || PlotRect.height <= 0f || radius < 0f || !float.IsFinite(radius) ||
-                !float.IsFinite(localPoint.x) || !float.IsFinite(localPoint.y) ||
+            if (PlotRect.width <= 0f || PlotRect.height <= 0f || radius < 0f || !ChartRuntimeCompatibility.IsFinite(radius) ||
+                !ChartRuntimeCompatibility.IsFinite(localPoint.x) || !ChartRuntimeCompatibility.IsFinite(localPoint.y) ||
                 localPoint.x < PlotRect.xMin || localPoint.x > PlotRect.xMax ||
                 localPoint.y < PlotRect.yMin || localPoint.y > PlotRect.yMax) return false;
 
@@ -494,7 +496,7 @@ namespace JH
             if (_axes.Count != 0)
             {
                 // 无轴的图种不需要创建轴图层。
-                _axisLayer ??= new ChartAxisLayer(this);
+                if (_axisLayer is null) _axisLayer = new ChartAxisLayer(this);
             }
 
             // 最后一根轴被移除时同时清空之前的轴标签和网格。

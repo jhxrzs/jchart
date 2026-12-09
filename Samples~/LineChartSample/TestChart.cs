@@ -13,6 +13,7 @@ public class TestChart : MonoBehaviour
     private int _sampleIndex;
     private float _timeUntilSample;
 
+    /// <summary>构建并显示示例的初始滚动曲线窗口。</summary>
     private void Start()
     {
         chart.Clear();
@@ -23,7 +24,7 @@ public class TestChart : MonoBehaviour
         chart.AddPoints(points);
         _sampleIndex = points.Length - 1;
         _timeUntilSample = SampleInterval;
-        ShowLatest(points[^1]);
+        ShowLatest(points[points.Length - 1]);
     }
 
     private void Update()
@@ -57,8 +58,17 @@ public class TestChart : MonoBehaviour
             latestValue.text = point.y.ToString("0.00", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>在示例没有显式绑定图表时补齐场景引用。</summary>
     private void OnValidate()
     {
-        if (!chart) chart = FindAnyObjectByType<Vector2LineChart>();
+        // 优先保留场景内已经序列化的图表引用。
+        if (chart) return;
+
+        // 选择编辑器版本提供的场景查找接口。
+#if UNITY_2022_2_OR_NEWER
+        chart = FindAnyObjectByType<Vector2LineChart>();
+#else
+        chart = FindObjectOfType<Vector2LineChart>();
+#endif
     }
 }

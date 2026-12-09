@@ -12,22 +12,22 @@ using UnityEngine.UI;
 public sealed partial class ChartGallerySample : MonoBehaviour
 {
     /// <summary>画廊窗口底色。</summary>
-    private static readonly Color32 Background = new(13, 19, 29, 255);
+    private static readonly Color32 Background = new Color32(13, 19, 29, 255);
 
     /// <summary>主展示卡片使用的颜色。</summary>
-    private static readonly Color32 Panel = new(21, 32, 47, 255);
+    private static readonly Color32 Panel = new Color32(21, 32, 47, 255);
 
     /// <summary>标题与选中项文字。</summary>
-    private static readonly Color32 Foreground = new(230, 240, 249, 255);
+    private static readonly Color32 Foreground = new Color32(230, 240, 249, 255);
 
     /// <summary>帮助和详情文字。</summary>
-    private static readonly Color32 Muted = new(159, 182, 205, 255);
+    private static readonly Color32 Muted = new Color32(159, 182, 205, 255);
 
     /// <summary>图种页及其显示顺序。</summary>
-    private readonly List<GalleryPage> _pages = new();
+    private readonly List<GalleryPage> _pages = new List<GalleryPage>();
 
     /// <summary>各页按钮的背景，用于选中态更新。</summary>
-    private readonly List<Image> _buttons = new();
+    private readonly List<Image> _buttons = new List<Image>();
 
     /// <summary>当前图种的布局区域。</summary>
     private RectTransform _plotHost;
@@ -83,7 +83,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
     public bool Select(string id)
     {
         // 页面身份对自动验收和普通按钮都保持稳定。
-        int index = _pages.FindIndex(page => page.Id == id);
+        int index = _pages.FindIndex(candidate => candidate.Id == id);
         if (index < 0) return false;
         if (index == _current) return true;
 
@@ -148,7 +148,7 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         if (_plot.TryHitScreen(Mouse.current.position.ReadValue(), null, 11f, out var hit))
         {
             // 同一原始记录也可能命中不同维度或拥有更新后的显示值。
-            if (_lastHit is { } previous && hit.SeriesId == previous.SeriesId && hit.Label == previous.Label &&
+            if (_lastHit is ChartHit previous && hit.SeriesId == previous.SeriesId && hit.Label == previous.Label &&
                 hit.RecordId == previous.RecordId && hit.DepthValue.Equals(previous.DepthValue) &&
                 hit.Value.Equals(previous.Value)) return;
             _lastHit = hit;
@@ -193,7 +193,12 @@ public sealed partial class ChartGallerySample : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
 
         // 使用标准 Input System 事件接收导航点击和滚轮。
-        if (!FindAnyObjectByType<EventSystem>())
+#if UNITY_2022_2_OR_NEWER
+        var eventSystem = FindAnyObjectByType<EventSystem>();
+#else
+        var eventSystem = FindObjectOfType<EventSystem>();
+#endif
+        if (!eventSystem)
         {
             // 样例完整场景自带唯一的事件系统。
             var events = new GameObject("Gallery events", typeof(EventSystem), typeof(InputSystemUIInputModule));

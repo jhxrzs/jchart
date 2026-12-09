@@ -26,7 +26,7 @@ public sealed partial class ChartGallerySample
         // 固定范围使不同的连接方式可以直接比较。
         chart.AddAxis(new ChartAxis("time", ChartAxisSide.Bottom) { FixedRange = new Vector2(0, 22), TickCount = 6 });
         chart.AddAxis(new ChartAxis("height", ChartAxisSide.Left) { FixedRange = new Vector2(-4, 8), TickCount = 7 });
-        var series = chart.AddSeries(new LineSeries<Vector2>("signal", "Sensor output", new("time", "height"),
+        var series = chart.AddSeries(new LineSeries<Vector2>("signal", "Sensor output", new ChartAxisBinding("time", "height"),
             new CanvasLineAdapter(), new Color32(113, 231, 214, 255), identify: sample => 2900 + (long)sample.x)
         {
             Width = 3.5f,

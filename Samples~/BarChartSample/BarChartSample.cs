@@ -127,8 +127,8 @@ public sealed class BarChartSample : MonoBehaviour
         for (int index = 0; index < CategoryLabels.Length; index++)
         {
             // 为两个系列使用不同相位，保持类别位置固定。
-            float gridVariation = index is 0 or 4 ? 0f : Mathf.Sin(_phase + index * 0.67f) * 5f;
-            float batteryVariation = index is 0 or 4 ? 0f : Mathf.Sin(_phase * 0.8f + index * 0.94f) * 4f;
+            float gridVariation = (index == 0 || index == 4) ? 0f : Mathf.Sin(_phase + index * 0.67f) * 5f;
+            float batteryVariation = (index == 0 || index == 4) ? 0f : Mathf.Sin(_phase * 0.8f + index * 0.94f) * 4f;
             _grid[index] = new Vector2(index, GridProfile[index] + gridVariation);
             _battery[index] = new Vector2(index, BatteryProfile[index] + batteryVariation);
         }

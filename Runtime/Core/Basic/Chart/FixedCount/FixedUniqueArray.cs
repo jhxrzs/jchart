@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -221,7 +220,7 @@ namespace JH
             EnsureWritable();
             int count = Count;
             if (count == 0) return 0;
-            var remove = ArrayPool<bool>.Shared.Rent(count);
+            var remove = ChartArrayPool<bool>.Rent(count);
             _compacting = true;
             try
             {
@@ -271,7 +270,7 @@ namespace JH
             {
                 // 无论确认是否成功，下次都能继续修改并复用缓冲区。
                 _compacting = false;
-                ArrayPool<bool>.Shared.Return(remove);
+                ChartArrayPool<bool>.Return(remove);
             }
         }
 
@@ -490,7 +489,7 @@ namespace JH
             public int GetHashCode(Key obj)
             {
                 // 与 HashSet 的空值规则保持一致。
-                return obj.Value is null ? 0 : _comparer.GetHashCode(obj.Value);
+                return (object)obj.Value == null ? 0 : _comparer.GetHashCode(obj.Value);
             }
         }
     }

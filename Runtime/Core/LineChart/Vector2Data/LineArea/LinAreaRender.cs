@@ -16,7 +16,7 @@ namespace JH
         /// <summary>
         ///  运行时直接提交给 Canvas 的填充网格。
         /// </summary>
-        private readonly ChartMesh _areaMesh = new();
+        private readonly ChartMesh _areaMesh = new ChartMesh();
 
         /// <summary>
         ///  获取线渲染器
@@ -87,7 +87,8 @@ namespace JH
             // 清除旧几何，至少有两个可见点时才构建填充区域。
             vh.Clear();
             var lineRender = LineRender;
-            if (!lineRender || lineRender.NoWidthVertexList is not { Count: >= 2 } vertices) return;
+            var vertices = lineRender ? lineRender.NoWidthVertexList : null;
+            if (vertices == null || vertices.Count < 2) return;
 
             // 逐个数据点处理
             for (var i = 0; i < vertices.Count; i++)

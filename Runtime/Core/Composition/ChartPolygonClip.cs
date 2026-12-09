@@ -14,8 +14,11 @@ namespace JH
         /// <param name="limit">位于同一坐标系的边界。</param>
         /// <param name="greater">选择保留大于边界的一侧。</param>
         /// <returns>新凸轮廓的有效顶点数。</returns>
-        internal static int Clip(ReadOnlySpan<Vector2> input, int count, Span<Vector2> output, int axis, float limit,
-            bool greater)
+#if UNITY_2021_2_OR_NEWER
+        internal static int Clip(ReadOnlySpan<Vector2> input, int count, Span<Vector2> output, int axis, float limit, bool greater)
+#else
+        internal static int Clip(Vector2[] input, int count, Vector2[] output, int axis, float limit, bool greater)
+#endif
         {
             // 已经没有面积的轮廓不必继续查找交点。
             if (count < 3) return 0;

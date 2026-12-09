@@ -8,22 +8,22 @@ namespace JH
     internal sealed class ChartAxisLayer
     {
         /// <summary>轴线和刻度使用的低对比度颜色。</summary>
-        private static readonly Color32 AxisColor = new(111, 141, 166, 255);
+        private static readonly Color32 AxisColor = new Color32(111, 141, 166, 255);
 
         /// <summary>参考网格线使用的颜色。</summary>
-        private static readonly Color32 GridColor = new(82, 113, 142, 73);
+        private static readonly Color32 GridColor = new Color32(82, 113, 142, 73);
 
         /// <summary>刻度文字使用的颜色。</summary>
-        private static readonly Color32 LabelColor = new(171, 192, 211, 255);
+        private static readonly Color32 LabelColor = new Color32(171, 192, 211, 255);
 
         /// <summary>轴线与网格使用的几何图层。</summary>
         private readonly ChartGeometryGraphic _graphic;
 
         /// <summary>按可见刻度复用的文本组件。</summary>
-        private readonly List<TickLabel> _labels = new();
+        private readonly List<TickLabel> _labels = new List<TickLabel>();
 
         /// <summary>最近一次已提交的轴和样式数值。</summary>
-        private readonly List<AxisStamp> _lastAxes = new();
+        private readonly List<AxisStamp> _lastAxes = new List<AxisStamp>();
 
         /// <summary>已经提交网格的绘图区。</summary>
         private Rect _lastPlot;
@@ -260,20 +260,26 @@ namespace JH
 
                 // 从绘图区一侧向外扩展文字的矩形。
                 var rect = Text.rectTransform;
-                rect.pivot = axis.Side switch
+                switch (axis.Side)
                 {
-                    ChartAxisSide.Left => new Vector2(1f, 0.5f),
-                    ChartAxisSide.Right => new Vector2(0f, 0.5f),
-                    ChartAxisSide.Top => new Vector2(0.5f, 0f),
-                    _ => new Vector2(0.5f, 1f)
-                };
+                    // 左右轴向两侧展开，文本对齐到最近的刻度。
+                    case ChartAxisSide.Left:
+                        rect.pivot = new Vector2(1f, 0.5f);
+                        Text.alignment = TextAlignmentOptions.Right;
+                        break;
+                    case ChartAxisSide.Right:
+                        rect.pivot = new Vector2(0f, 0.5f);
+                        Text.alignment = TextAlignmentOptions.Left;
+                        break;
+                    // 水平轴在刻度正上方或正下方居中。
+                    default:
+                        rect.pivot = new Vector2(0.5f, axis.Side == ChartAxisSide.Top ? 0f : 1f);
+                        Text.alignment = TextAlignmentOptions.Center;
+                        break;
+                }
+
+                // 在轴的位置显示已经准备好的刻度文本。
                 rect.anchoredPosition = position;
-                Text.alignment = axis.Side switch
-                {
-                    ChartAxisSide.Left => TextAlignmentOptions.Right,
-                    ChartAxisSide.Right => TextAlignmentOptions.Left,
-                    _ => TextAlignmentOptions.Center
-                };
 
                 // 未被这帧使用过的旧标签可以重新启用。
                 Text.gameObject.SetActive(true);

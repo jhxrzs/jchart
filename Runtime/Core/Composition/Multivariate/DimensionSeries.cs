@@ -19,7 +19,7 @@ namespace JH
         public ChartDimension(string label, Vector2 range)
         {
             // 每个维度可以选择自己的有限数值范围。
-            if (!float.IsFinite(range.x) || !float.IsFinite(range.y)) throw new ArgumentOutOfRangeException(nameof(range));
+            if (!ChartRuntimeCompatibility.IsFinite(range.x) || !ChartRuntimeCompatibility.IsFinite(range.y)) throw new ArgumentOutOfRangeException(nameof(range));
             Label = label;
             Range = range;
         }
@@ -87,22 +87,22 @@ namespace JH
         private readonly IDimensionMapper<TPoint> _mapper;
 
         /// <summary>有完整维度值的记录与元数据。</summary>
-        private readonly List<Record> _records = new();
+        private readonly List<Record> _records = new List<Record>();
 
         /// <summary>与记录索引对应的连续原始值缓冲。</summary>
-        private readonly List<float> _values = new();
+        private readonly List<float> _values = new List<float>();
 
         /// <summary>当前显示记录及原始值的位置。</summary>
-        private List<Record> _visible = new();
+        private List<Record> _visible = new List<Record>();
 
         /// <summary>待提交的记录与原始值位置。</summary>
-        private List<Record> _pending = new();
+        private List<Record> _pending = new List<Record>();
 
         /// <summary>当前画面使用的实际顶点与原始值。</summary>
-        private List<MetricPoint> _displayedPoints = new();
+        private List<MetricPoint> _displayedPoints = new List<MetricPoint>();
 
         /// <summary>正在构建的顶点与原始值。</summary>
-        private List<MetricPoint> _pendingPoints = new();
+        private List<MetricPoint> _pendingPoints = new List<MetricPoint>();
 
         /// <summary>普通记录使用的颜色。</summary>
         private Color _lineColor = new Color32(101, 210, 204, 240);
@@ -140,7 +140,7 @@ namespace JH
             set
             {
                 // 透明度只能落在有效范围。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _fillOpacity = Mathf.Clamp01(value);
                 RequestRefresh();
             }
@@ -193,7 +193,7 @@ namespace JH
                 {
                     // 发现无效维度时回退本条记录的临时读值。
                     float metric = value.Values[dimension];
-                    if (!float.IsFinite(metric)) break;
+                    if (!ChartRuntimeCompatibility.IsFinite(metric)) break;
                     _values.Add(metric);
                 }
 

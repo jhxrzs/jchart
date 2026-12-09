@@ -14,7 +14,7 @@ namespace JH
         private readonly bool _positiveOnly;
 
         /// <summary>当前用于布局的已准备记录。</summary>
-        private readonly List<ChartValuePoint> _values = new();
+        private readonly List<ChartValuePoint> _values = new List<ChartValuePoint>();
 
         /// <summary>按写入顺序提供源数据解释。</summary>
         internal IReadOnlyList<ChartValuePoint> Values => _values;
@@ -39,7 +39,7 @@ namespace JH
             {
                 // 不同图种保留相同的原始位置语义，可选择指定数值领域。
                 var point = source[index];
-                if (_mapper.TryMap(in point, out var mapped) && float.IsFinite(mapped.Value) &&
+                if (_mapper.TryMap(in point, out var mapped) && ChartRuntimeCompatibility.IsFinite(mapped.Value) &&
                     (!_positiveOnly || mapped.Value > 0f)) _values.Add(new ChartValuePoint(index, mapped));
             }
         }

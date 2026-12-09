@@ -1,14 +1,15 @@
 {
   "name": "com.jh.jchart",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "JH_Chart",
   "description": "unity\u4e2d\u4f7f\u7528\u7684\u56fe\u8868\u63d2\u4ef6\u3002",
-  "unity": "6000.0",
+  "unity": "2019.4",
   "license": "MIT",
   "dependencies": {
     "com.cysharp.unitask": "2.5.10",
-    "com.unity.inputsystem": "1.14.0",
-    "com.unity.ugui": "2.0.0"
+    "com.unity.inputsystem": "1.7.0",
+    "com.unity.ugui": "1.0.0",
+    "com.unity.textmeshpro": "2.1.6"
   },
   "samples": [
     {

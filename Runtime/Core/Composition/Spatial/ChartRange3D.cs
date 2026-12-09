@@ -31,7 +31,7 @@ namespace JH
         internal static bool Finite(Vector3 point)
         {
             // 任何一个无效分量都会使三维位置缺失。
-            return float.IsFinite(point.x) && float.IsFinite(point.y) && float.IsFinite(point.z);
+            return ChartRuntimeCompatibility.IsFinite(point.x) && ChartRuntimeCompatibility.IsFinite(point.y) && ChartRuntimeCompatibility.IsFinite(point.z);
         }
 
         /// <summary>检查源记录是否处在当前的实际空间中。</summary>
@@ -112,7 +112,7 @@ namespace JH
         private static float Unit(double value, float min, float max)
         {
             // 观察空间采用围绕原点的单位长度。
-            return (float)Math.Clamp((value - min) / ((double)max - min) - 0.5d, -0.5d, 0.5d);
+            return (float)ChartRuntimeCompatibility.Clamp((value - min) / ((double)max - min) - 0.5d, -0.5d, 0.5d);
         }
     }
 

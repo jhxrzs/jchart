@@ -11,21 +11,21 @@ namespace JH
         /// <summary>
         ///  排序器
         /// </summary>
-        public IComparer<TPoint> Comparer { get; }
+        IComparer<TPoint> Comparer { get; }
 
         /// <summary>
         ///  按照Y值排序后的数据列表
         /// </summary>
-        public IReadOnlyList<TPoint> SortedData { get; }
+        IReadOnlyList<TPoint> SortedData { get; }
 
         /// <summary>
         ///  获取数据的最小值
         /// </summary>
-        public TPoint Min { get; }
+        TPoint Min { get; }
 
         /// <summary>
         ///  获取数据的最大值
         /// </summary>
-        public TPoint Max { get; }
+        TPoint Max { get; }
     }
 }

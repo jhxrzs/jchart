@@ -30,7 +30,7 @@ public sealed partial class ChartGallerySample
         foreach (var series in _plot.Series)
         {
             // 每个空间页独立演示一套可编辑的观察配置。
-            if (series is not IChartSpatialView view) continue;
+            if (!(series is IChartSpatialView view)) continue;
             _spatial = view;
             break;
         }

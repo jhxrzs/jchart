@@ -7,8 +7,16 @@ namespace JH
     /// <summary>
     ///  鼠标悬停在折线图上的组件
     /// </summary>
-    public class LineChartMouseHover : BasicGraphicRender<Vector2>, IPointerEnterHandler, IPointerMoveHandler, IPointerExitHandler
+    public class LineChartMouseHover : BasicGraphicRender<Vector2>, IPointerEnterHandler, IPointerExitHandler
+#if UNITY_2021_3_OR_NEWER
+        , IPointerMoveHandler
+#endif
     {
+#if !UNITY_2021_3_OR_NEWER
+        /// <summary>旧版 uGUI 在悬停期间持续更新的事件对象。</summary>
+        private PointerEventData _activePointer;
+#endif
+
         [SerializeField] private float sampleTolerance = 0.02f;
         [SerializeField] [HideInInspector] private Vector2LineRender lineRender;
         [SerializeField] [HideInInspector] private BoundaryHandler boundaryHandler;
@@ -61,7 +69,7 @@ namespace JH
         {
             // Unity 对象销毁后，接口引用仍可能存在到下一帧。
             return sample is Component component && component &&
-                component.GetComponentInParent<IChartRoot>(true) == owner;
+                component.FindParentChart() == owner;
         }
 
         /// <summary>
@@ -76,6 +84,11 @@ namespace JH
                 if (_hasSample) ShowSample(false);
                 return;
             }
+
+#if !UNITY_2021_3_OR_NEWER
+            // 旧版事件系统没有移动回调，读取输入模块在同一对象上更新的指针状态。
+            if (_activePointer != null) OnPointerMove(_activePointer);
+#endif
 
             // 支持在运行时安装到采用任意原始记录类型的折线图上。
             var owner = this.FindChartRoot();
@@ -110,17 +123,18 @@ namespace JH
         private LineVertexInfo? Sample(float x)
         {
             // 至少有两个可见点时才可以沿折线取样。
-            if (!lineRender || lineRender.NoWidthVertexList is not { Count: >= 2 } vertices) return null;
+            var vertices = lineRender ? lineRender.NoWidthVertexList : null;
+            if (vertices == null || vertices.Count < 2) return null;
 
             // 指针落在线段范围外时，只在容差内返回端点。
             var first = vertices[0];
-            var last = vertices[^1];
+            var last = vertices[vertices.Count - 1];
             float direction = first.UV.x <= last.UV.x ? 1f : -1f;
             float orderedX = x * direction;
             if (orderedX <= first.UV.x * direction)
-                return first.UV.x * direction - orderedX <= sampleTolerance ? first : null;
+                return first.UV.x * direction - orderedX <= sampleTolerance ? first : (LineVertexInfo?)null;
             if (orderedX >= last.UV.x * direction)
-                return orderedX - last.UV.x * direction <= sampleTolerance ? last : null;
+                return orderedX - last.UV.x * direction <= sampleTolerance ? last : (LineVertexInfo?)null;
 
             // 用二分查找定位指针所在的线段。
             int left = 0;
@@ -145,10 +159,10 @@ namespace JH
                 Color = Color.Lerp(a.Color, b.Color, t),
                 LeftDir = a.LeftDir.HasValue && b.LeftDir.HasValue
                     ? Vector2.Lerp(a.LeftDir.Value, b.LeftDir.Value, t)
-                    : null,
+                    : (Vector2?)null,
                 RightDir = a.RightDir.HasValue && b.RightDir.HasValue
                     ? Vector2.Lerp(a.RightDir.Value, b.RightDir.Value, t)
-                    : null
+                    : (Vector2?)null
             };
         }
 
@@ -157,24 +171,40 @@ namespace JH
             vh.Clear();
         }
 
+        /// <summary>开始跟踪进入绘图区的指针。</summary>
+        /// <param name="eventData">事件系统分派的指针状态。</param>
         public void OnPointerEnter(PointerEventData eventData)
         {
+            // 指针对象可由同一输入模块持续更新。
             if (eventData == null) return;
+#if !UNITY_2021_3_OR_NEWER
+            _activePointer = eventData;
+#endif
 
+            // 进入时立即保存已经可读的位置。
             _isEnter = true;
             OnPointerMove(eventData);
         }
 
+        /// <summary>保存当前指针对应的屏幕位置和事件相机。</summary>
+        /// <param name="eventData">输入模块当前更新的指针状态。</param>
         public void OnPointerMove(PointerEventData eventData)
         {
+            // 本帧的采样与同一组坐标和相机匹配。
             _pointerPosition = eventData.position;
             _eventCamera = eventData.enterEventCamera;
         }
 
+        /// <summary>停止采样并隐藏已显示的悬停指示。</summary>
+        /// <param name="eventData">离开事件或禁用时传入的空值。</param>
         public void OnPointerExit(PointerEventData eventData)
         {
+            // 清理当前输入对象与上次命中。
             _isEnter = false;
             _eventCamera = null;
+#if !UNITY_2021_3_OR_NEWER
+            _activePointer = null;
+#endif
             ShowSample(false);
         }
 

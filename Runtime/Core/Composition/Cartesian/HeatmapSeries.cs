@@ -56,13 +56,13 @@ namespace JH
         private readonly IHeatmapMapper<TPoint> _mapper;
 
         /// <summary>有效单元和原始记录索引。</summary>
-        private readonly List<Cell> _cells = new();
+        private readonly List<Cell> _cells = new List<Cell>();
 
         /// <summary>当前实际可见的热力单元。</summary>
-        private List<VisibleCell> _visible = new();
+        private List<VisibleCell> _visible = new List<VisibleCell>();
 
         /// <summary>正在构建的热力拾取区域。</summary>
-        private List<VisibleCell> _pending = new();
+        private List<VisibleCell> _pending = new List<VisibleCell>();
 
         /// <summary>单元中心的实际二维最小值。</summary>
         private Vector2 _minimum;
@@ -102,7 +102,7 @@ namespace JH
             set
             {
                 // 两端都必须有限，允许反向配色。
-                if (value.HasValue && (!float.IsFinite(value.Value.x) || !float.IsFinite(value.Value.y)))
+                if (value.HasValue && (!ChartRuntimeCompatibility.IsFinite(value.Value.x) || !ChartRuntimeCompatibility.IsFinite(value.Value.y)))
                     throw new ArgumentOutOfRangeException(nameof(value));
                 _fixedIntensityRange = value;
                 RequestRefresh();
@@ -117,7 +117,7 @@ namespace JH
             set
             {
                 // 只允许在两个方向都能形成真实单元。
-                if (!float.IsFinite(value.x) || !float.IsFinite(value.y) || value.x <= 0f || value.y <= 0f)
+                if (!ChartRuntimeCompatibility.IsFinite(value.x) || !ChartRuntimeCompatibility.IsFinite(value.y) || value.x <= 0f || value.y <= 0f)
                     throw new ArgumentOutOfRangeException(nameof(value));
                 _cellSize = value;
                 RequestRefresh();
@@ -132,7 +132,7 @@ namespace JH
             set
             {
                 // 保留正面积的格子显示区域。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _gap = Mathf.Clamp(value, 0f, 0.9f);
                 RequestRefresh();
             }
@@ -185,8 +185,8 @@ namespace JH
             {
                 // 无效位置或缺失强度不产生实际颜色单元。
                 var point = Data[index];
-                if (!_mapper.TryMap(in point, out var value) || !float.IsFinite(value.Center.x) ||
-                    !float.IsFinite(value.Center.y) || !float.IsFinite(value.Intensity)) continue;
+                if (!_mapper.TryMap(in point, out var value) || !ChartRuntimeCompatibility.IsFinite(value.Center.x) ||
+                    !ChartRuntimeCompatibility.IsFinite(value.Center.y) || !ChartRuntimeCompatibility.IsFinite(value.Intensity)) continue;
                 if (_cells.Count == 0)
                 {
                     // 第一条有效记录同时初始化布局和颜色范围。

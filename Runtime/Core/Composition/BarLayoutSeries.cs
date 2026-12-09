@@ -18,10 +18,10 @@ namespace JH
         private readonly Func<TPoint, long> _identify;
 
         /// <summary>按类别身份索引的原始记录和值。</summary>
-        private readonly Dictionary<string, BarValue> _values = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, BarValue> _values = new Dictionary<string, BarValue>(StringComparer.Ordinal);
 
         /// <summary>当前布局为本系列分配的柱段。</summary>
-        private protected List<BarColumn> Columns { get; } = new();
+        private protected List<BarColumn> Columns { get; } = new List<BarColumn>();
 
         /// <summary>区分该系列的数值方向与类目方向。</summary>
         private protected BarSeriesGroup Group => _group;
@@ -75,7 +75,7 @@ namespace JH
             {
                 // 缺测或无效值不参与柱槽布局。
                 var point = Data[index];
-                if (_mapper.TryMap(in point, out var key, out float value) && key != null && float.IsFinite(value))
+                if (_mapper.TryMap(in point, out var key, out float value) && key != null && ChartRuntimeCompatibility.IsFinite(value))
                     _values[key] = new BarValue(value, index, _identify?.Invoke(point));
             }
         }

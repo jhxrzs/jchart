@@ -66,8 +66,8 @@ namespace JH
         ///  数据处理器列表
         /// </summary>
         public IProcessor<TPoint>[] Processors =>
-            _sortedProcessors ??= this.FindOwnedChartComponents<IProcessor<TPoint>>()
-                .OrderBy(processor => processor.Priority).ToArray();
+            _sortedProcessors ?? (_sortedProcessors = this.FindOwnedChartComponents<IProcessor<TPoint>>()
+                .OrderBy(processor => processor.Priority).ToArray());
 
         /// <summary>
         ///  重新发现运行时添加、移动或移除的图表组件，并按当前数据刷新。

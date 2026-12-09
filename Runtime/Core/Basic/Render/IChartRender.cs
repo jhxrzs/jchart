@@ -8,11 +8,11 @@
         /// <summary>
         ///  渲染优先级，数值越小，渲染越靠前
         /// </summary>
-        public int Priority { get;  }
+        int Priority { get;  }
         
         /// <summary>
         ///  渲染
         /// </summary>
-        public void Render();
+        void Render();
     }
 }

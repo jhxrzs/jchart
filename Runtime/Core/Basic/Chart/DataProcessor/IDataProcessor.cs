@@ -12,12 +12,13 @@ namespace JH
         /// <summary>
         ///  数据处理器列表
         /// </summary>
-        public IProcessor<TPoint>[]  Processors { get; }
+        IProcessor<TPoint>[]  Processors { get; }
 
         /// <summary>
         ///  获取指定类型的处理器
         /// </summary>
         /// <typeparam name="TProcessor">指定数据处理器类型</typeparam>
-        public TProcessor GetProcessor<TProcessor>() where TProcessor : class, IProcessor<TPoint>;
+        /// <returns>当前图表中与指定类型匹配的处理器。</returns>
+        TProcessor GetProcessor<TProcessor>() where TProcessor : class, IProcessor<TPoint>;
     }
 }

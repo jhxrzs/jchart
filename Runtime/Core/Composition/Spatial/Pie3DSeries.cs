@@ -41,10 +41,10 @@ namespace JH
         public void SetShape(float thickness, float hole, float gapDegrees = 2.3f, bool showLabels = true)
         {
             // 实际角距不能吞完小份额，绘制时还会限制到该份额角宽的一部分。
-            if (!float.IsFinite(thickness) || thickness <= 0f || thickness > 0.75f)
+            if (!ChartRuntimeCompatibility.IsFinite(thickness) || thickness <= 0f || thickness > 0.75f)
                 throw new ArgumentOutOfRangeException(nameof(thickness));
-            if (!float.IsFinite(hole) || hole < 0f || hole >= 0.91f) throw new ArgumentOutOfRangeException(nameof(hole));
-            if (!float.IsFinite(gapDegrees) || gapDegrees < 0f || gapDegrees > 30f)
+            if (!ChartRuntimeCompatibility.IsFinite(hole) || hole < 0f || hole >= 0.91f) throw new ArgumentOutOfRangeException(nameof(hole));
+            if (!ChartRuntimeCompatibility.IsFinite(gapDegrees) || gapDegrees < 0f || gapDegrees > 30f)
                 throw new ArgumentOutOfRangeException(nameof(gapDegrees));
             _thickness = thickness;
             _hole = hole;

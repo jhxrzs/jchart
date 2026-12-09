@@ -7,10 +7,10 @@ namespace JH
     internal sealed class ChartAreaHits
     {
         /// <summary>当前实际画面采用的面片及来源。</summary>
-        private List<Area> _displayed = new();
+        private List<Area> _displayed = new List<Area>();
 
         /// <summary>本轮正在写入的面片。</summary>
-        private List<Area> _pending = new();
+        private List<Area> _pending = new List<Area>();
 
         /// <summary>开始布置本次画面的有效区域。</summary>
         internal void Begin()
@@ -107,7 +107,7 @@ namespace JH
         internal bool TryHit(Vector2 point, out ChartHit hit)
         {
             // 非有限的指针位置不属于任何已绘制的局部面片。
-            if (!float.IsFinite(point.x) || !float.IsFinite(point.y))
+            if (!ChartRuntimeCompatibility.IsFinite(point.x) || !ChartRuntimeCompatibility.IsFinite(point.y))
             {
                 // 保持无命中的输出与正常空白区域一致。
                 hit = default;

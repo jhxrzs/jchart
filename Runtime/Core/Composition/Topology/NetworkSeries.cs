@@ -16,31 +16,31 @@ namespace JH
         private readonly INetworkMapper<TNode, TLink> _mapper;
 
         /// <summary>原始关系的独立有序集合。</summary>
-        private readonly List<TLink> _links = new();
+        private readonly List<TLink> _links = new List<TLink>();
 
         /// <summary>调用方可以持续读取的关系列表视图。</summary>
         private readonly ReadOnlyCollection<TLink> _linkView;
 
         /// <summary>读取一次批量关系时使用的独立暂存。</summary>
-        private readonly List<TLink> _pending = new();
+        private readonly List<TLink> _pending = new List<TLink>();
 
         /// <summary>禁止枚举源关系期间重新写入当前关系。</summary>
         private bool _reading;
 
         /// <summary>按稳定端点身份映射到当前图的稠密索引。</summary>
-        private readonly Dictionary<string, int> _indices = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _indices = new Dictionary<string, int>(StringComparer.Ordinal);
 
         /// <summary>可见图面使用的只读业务关系来源。</summary>
         public IReadOnlyList<TLink> Links => _linkView;
 
         /// <summary>经过解析后的节点，使用稠密索引供布局访问。</summary>
-        private protected List<Vertex> Vertices { get; } = new();
+        private protected List<Vertex> Vertices { get; } = new List<Vertex>();
 
         /// <summary>通过端点和权重校验的关系集合。</summary>
-        private protected List<Edge> Connections { get; } = new();
+        private protected List<Edge> Connections { get; } = new List<Edge>();
 
         /// <summary>与实际提交图形使用相同几何的拾取面片。</summary>
-        private protected ChartAreaHits Areas { get; } = new();
+        private protected ChartAreaHits Areas { get; } = new ChartAreaHits();
 
         /// <summary>复用当前网络图的文字组。</summary>
         private protected ChartLabels Labels { get; private set; }
@@ -129,7 +129,7 @@ namespace JH
             {
                 // 同一对节点可以保存多条独立的业务关系。
                 var raw = _links[index];
-                if (!_mapper.TryMapLink(in raw, out var link) || !float.IsFinite(link.Weight) || link.Weight <= 0f ||
+                if (!_mapper.TryMapLink(in raw, out var link) || !ChartRuntimeCompatibility.IsFinite(link.Weight) || link.Weight <= 0f ||
                     link.From == null || link.To == null || !_indices.TryGetValue(link.From, out int from) ||
                     !_indices.TryGetValue(link.To, out int to)) continue;
                 var label = link.Label ?? Vertices[from].Value.Label + " → " + Vertices[to].Value.Label;

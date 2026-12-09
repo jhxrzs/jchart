@@ -9,10 +9,10 @@ namespace JH
     public sealed class FunnelSeries<TPoint> : ValueSeries<TPoint> where TPoint : struct
     {
         /// <summary>呈现顺序里的正数业务阶段。</summary>
-        private readonly List<ChartValuePoint> _stages = new();
+        private readonly List<ChartValuePoint> _stages = new List<ChartValuePoint>();
 
         /// <summary>与当前梯形画面对应的交互面片。</summary>
-        private readonly ChartAreaHits _areas = new();
+        private readonly ChartAreaHits _areas = new ChartAreaHits();
 
         /// <summary>输出当前阶段名称的文字池。</summary>
         private ChartLabels _labels;
@@ -42,9 +42,9 @@ namespace JH
         public void SetShape(float neckRatio, float gap)
         {
             // 有效的窄边和距离在布局时还会受绘图区空间约束。
-            if (!float.IsFinite(neckRatio) || neckRatio < 0f || neckRatio > 1f)
+            if (!ChartRuntimeCompatibility.IsFinite(neckRatio) || neckRatio < 0f || neckRatio > 1f)
                 throw new ArgumentOutOfRangeException(nameof(neckRatio));
-            if (!float.IsFinite(gap) || gap < 0f) throw new ArgumentOutOfRangeException(nameof(gap));
+            if (!ChartRuntimeCompatibility.IsFinite(gap) || gap < 0f) throw new ArgumentOutOfRangeException(nameof(gap));
             _neckRatio = neckRatio;
             _gap = gap;
             RequestRefresh();

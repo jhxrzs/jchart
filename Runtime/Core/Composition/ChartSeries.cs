@@ -101,7 +101,7 @@ namespace JH
         private ChartLabels _layerLabels;
 
         /// <summary>使用每次挂载专属的标签图层。</summary>
-        private protected ChartLabels LayerLabels => _layerLabels ??= new ChartLabels(Graphic.transform);
+        private protected ChartLabels LayerLabels => _layerLabels ?? (_layerLabels = new ChartLabels(Graphic.transform));
 
         /// <summary>下次准备时是否需要重新计算原始数据。</summary>
         private bool _dataDirty = true;

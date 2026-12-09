@@ -74,13 +74,13 @@ namespace JH
         private readonly IScatterPointMapper<TPoint> _mapper;
 
         /// <summary>有效的散点数值与原始索引。</summary>
-        private readonly List<Sample> _samples = new();
+        private readonly List<Sample> _samples = new List<Sample>();
 
         /// <summary>当前画面的可拾取标记。</summary>
-        private List<MarkerHit> _visible = new();
+        private List<MarkerHit> _visible = new List<MarkerHit>();
 
         /// <summary>当前构造中的拾取区域。</summary>
-        private List<MarkerHit> _pending = new();
+        private List<MarkerHit> _pending = new List<MarkerHit>();
 
         /// <summary>两轴的最小有效值。</summary>
         private Vector2 _minimum;
@@ -121,7 +121,7 @@ namespace JH
             set
             {
                 // 零可用于只展示带有单点尺寸的数据。
-                if (!float.IsFinite(value) || value < 0f) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value) || value < 0f) throw new ArgumentOutOfRangeException(nameof(value));
                 _markerRadius = value;
                 RequestRefresh();
             }
@@ -148,7 +148,7 @@ namespace JH
             set
             {
                 // 无光环时保留空闲图表的按需刷新策略。
-                if (!float.IsFinite(value) || value < 0f) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value) || value < 0f) throw new ArgumentOutOfRangeException(nameof(value));
                 _pulsePeriod = value;
                 RequestRefresh();
             }
@@ -183,8 +183,8 @@ namespace JH
             {
                 // 任何不可投影的轴值都保留在原始存储中。
                 var point = Data[index];
-                if (!_mapper.TryMap(in point, out var value) || !float.IsFinite(value.Position.x) ||
-                    !float.IsFinite(value.Position.y)) continue;
+                if (!_mapper.TryMap(in point, out var value) || !ChartRuntimeCompatibility.IsFinite(value.Position.x) ||
+                    !ChartRuntimeCompatibility.IsFinite(value.Position.y)) continue;
 
                 // 位置决定自动轴范围，标记大小只参与实际画面。
                 if (_samples.Count == 0) _minimum = _maximum = value.Position;
@@ -228,7 +228,7 @@ namespace JH
                     // 点数据可覆盖单系列默认大小、颜色及交互名称。
                     var value = point.Value;
                     if (!projection.Contains(value.Position)) continue;
-                    float radius = float.IsFinite(value.Radius) && value.Radius > 0f ? value.Radius : _markerRadius;
+                    float radius = ChartRuntimeCompatibility.IsFinite(value.Radius) && value.Radius > 0f ? value.Radius : _markerRadius;
                     if (radius <= 0f) continue;
                     var center = projection.Project(value.Position);
                     Color32 color = value.Color ?? _color;
@@ -261,12 +261,22 @@ namespace JH
                 // 不同标记用对应几何的距离度量处理鼠标容差。
                 var marker = _visible[index];
                 var local = localPoint - marker.Center;
-                float edge = marker.Shape switch
+                float edge;
+                switch (marker.Shape)
                 {
-                    ScatterMarker.Square => Mathf.Max(Mathf.Abs(local.x), Mathf.Abs(local.y)),
-                    ScatterMarker.Diamond => Mathf.Abs(local.x) + Mathf.Abs(local.y),
-                    _ => local.magnitude
-                };
+                    // 方形边界由最大的坐标分量决定。
+                    case ScatterMarker.Square:
+                        edge = Mathf.Max(Mathf.Abs(local.x), Mathf.Abs(local.y));
+                        break;
+                    // 菱形边界由两个坐标分量的绝对值之和决定。
+                    case ScatterMarker.Diamond:
+                        edge = Mathf.Abs(local.x) + Mathf.Abs(local.y);
+                        break;
+                    // 默认圆形使用到中心的欧氏距离。
+                    default:
+                        edge = local.magnitude;
+                        break;
+                }
                 float distance = Mathf.Max(0f, edge - marker.Radius);
                 if (distance > radius || found && distance >= hit.Distance) continue;
 

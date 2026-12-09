@@ -9,10 +9,10 @@ namespace JH
     public abstract class RadialValueSeries<TPoint> : ValueSeries<TPoint> where TPoint : struct
     {
         /// <summary>已经显示并能够命中的扇区。</summary>
-        private List<SectorHit> _displayed = new();
+        private List<SectorHit> _displayed = new List<SectorHit>();
 
         /// <summary>正在准备的新命中区域。</summary>
-        private List<SectorHit> _pending = new();
+        private List<SectorHit> _pending = new List<SectorHit>();
 
         /// <summary>已提交画面的共同中心。</summary>
         private Vector2 _center;
@@ -34,7 +34,7 @@ namespace JH
             set
             {
                 // 调整半径仅需要更新图层几何。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _outerRatio = Mathf.Clamp01(value);
                 RequestRefresh();
             }
@@ -48,7 +48,7 @@ namespace JH
             set
             {
                 // 归一化可避免连续旋转时向三角函数传入无界值。
-                if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (!ChartRuntimeCompatibility.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
                 _start = Mathf.Repeat(value, 360f);
                 RequestRefresh();
             }

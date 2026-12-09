@@ -17,7 +17,7 @@ namespace JH
         public const int MaximumAdditionalSeries = 15;
 
         /// <summary>附加系列的 Inspector 配置，主系列沿用图表数据接口。</summary>
-        [SerializeField] private List<BarChartSeries> additionalSeries = new();
+        [SerializeField] private List<BarChartSeries> additionalSeries = new List<BarChartSeries>();
 
         /// <summary>对应整数类别位置的可选显示文本。</summary>
         [SerializeField] private string[] categoryLabels = Array.Empty<string>();
@@ -32,16 +32,16 @@ namespace JH
         protected override int CapacityLimit => MaximumBarCount / SeriesCount;
 
         /// <summary>缓存主系列用于当前绘制的有限值。</summary>
-        private readonly Dictionary<float, float> _primaryValues = new();
+        private readonly Dictionary<float, float> _primaryValues = new Dictionary<float, float>();
 
         /// <summary>复用类别并集查找，去掉来自多个系列的同类别位置。</summary>
-        private readonly HashSet<float> _categorySet = new();
+        private readonly HashSet<float> _categorySet = new HashSet<float>();
 
         /// <summary>本轮按位置排序的类别。</summary>
-        private readonly List<float> _categoryPositions = new();
+        private readonly List<float> _categoryPositions = new List<float>();
 
         /// <summary>本轮准备完成的柱段数据。</summary>
-        private readonly List<BarSegment> _segments = new();
+        private readonly List<BarSegment> _segments = new List<BarSegment>();
 
         /// <summary>取得本轮可绘制的柱段。</summary>
         internal IReadOnlyList<BarSegment> Segments => _segments;
@@ -107,7 +107,7 @@ namespace JH
             // 创建缺失槽位，所有系列使用同一图表容量。
             while (additionalSeries.Count < index)
                 additionalSeries.Add(new BarChartSeries());
-            var series = additionalSeries[index - 1] ??= new BarChartSeries();
+            var series = additionalSeries[index - 1] ?? (additionalSeries[index - 1] = new BarChartSeries());
             series.SetPoints(title, color, points ?? Array.Empty<Vector2>(), MaxSize);
 
             // 让同一批次中的系列更新合并为一次渲染。
@@ -146,7 +146,7 @@ namespace JH
             {
                 // 非有限值不会被投影进网格或参与轴范围计算。
                 var point = data[index];
-                if (!float.IsFinite(point.x) || !float.IsFinite(point.y)) continue;
+                if (!ChartRuntimeCompatibility.IsFinite(point.x) || !ChartRuntimeCompatibility.IsFinite(point.y)) continue;
                 _primaryValues[point.x] = point.y;
                 _categorySet.Add(point.x);
             }
@@ -270,7 +270,7 @@ namespace JH
         /// <summary>将双精度计算结果限制在投影支持的坐标范围。</summary>
         /// <param name="value">柱段或类别的数值边界。</param>
         /// <returns>有限单精度坐标。</returns>
-        internal static float ClampCoordinate(double value) => (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
+        internal static float ClampCoordinate(double value) => (float)ChartRuntimeCompatibility.Clamp(value, -float.MaxValue, float.MaxValue);
 
         /// <summary>渲染器使用的单个柱段布局。</summary>
         internal readonly struct BarSegment

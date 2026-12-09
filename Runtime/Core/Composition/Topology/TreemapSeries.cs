@@ -13,25 +13,25 @@ namespace JH
         private const float Header = 23f;
 
         /// <summary>顶层与内部标签文字。</summary>
-        private static readonly Color32 LabelColor = new(231, 244, 251, 255);
+        private static readonly Color32 LabelColor = new Color32(231, 244, 251, 255);
 
         /// <summary>将原始数据库记录映射为层级节点。</summary>
         private readonly ITreemapMapper<TPoint> _mapper;
 
         /// <summary>按稳定身份保存准备完成的树节点。</summary>
-        private readonly Dictionary<string, Node> _nodes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Node> _nodes = new Dictionary<string, Node>(StringComparer.Ordinal);
 
         /// <summary>允许并排展示的可达树根。</summary>
-        private readonly List<Node> _roots = new();
+        private readonly List<Node> _roots = new List<Node>();
 
         /// <summary>保存从根可到达的广度优先顺序。</summary>
-        private readonly List<Node> _ordered = new();
+        private readonly List<Node> _ordered = new List<Node>();
 
         /// <summary>实际交互中可以从前向后读取的矩形。</summary>
-        private readonly ChartAreaHits _areas = new();
+        private readonly ChartAreaHits _areas = new ChartAreaHits();
 
         /// <summary>用显式栈遍历层级以支持深树。</summary>
-        private readonly List<Placement> _pending = new();
+        private readonly List<Placement> _pending = new List<Placement>();
 
         /// <summary>与当前树图形共用生命周期的文字。</summary>
         private ChartLabels _labels;
@@ -87,7 +87,7 @@ namespace JH
                 // 空键和非法源权重不能成为显示记录。
                 var raw = Data[index];
                 if (_mapper.TryMap(in raw, out var value) && !string.IsNullOrWhiteSpace(value.Id) &&
-                    float.IsFinite(value.Weight) && value.Weight >= 0f)
+                    ChartRuntimeCompatibility.IsFinite(value.Weight) && value.Weight >= 0f)
                     _nodes[value.Id] = new Node(index, value);
             }
 
@@ -318,7 +318,7 @@ namespace JH
             internal readonly TreemapValue Value;
 
             /// <summary>通过唯一父身份连接的直接子代。</summary>
-            internal readonly List<Node> Children = new();
+            internal readonly List<Node> Children = new List<Node>();
 
             /// <summary>该节点或其所有叶子节点的总权重。</summary>
             internal double Weight;

@@ -42,7 +42,7 @@ namespace JH
             // 极细阶段仍至少保留理论高度的大部分。
             if (measure < PyramidStageMeasure.Height || measure > PyramidStageMeasure.Volume)
                 throw new ArgumentOutOfRangeException(nameof(measure));
-            if (!float.IsFinite(gap) || gap < 0f || gap > 0.15f) throw new ArgumentOutOfRangeException(nameof(gap));
+            if (!ChartRuntimeCompatibility.IsFinite(gap) || gap < 0f || gap > 0.15f) throw new ArgumentOutOfRangeException(nameof(gap));
             _measure = measure;
             _gap = gap;
             RequestRefresh();
@@ -89,7 +89,7 @@ namespace JH
         private float Fraction(double ratio)
         {
             // 相似棱锥体积与高度的立方成正比。
-            double unit = Math.Clamp(ratio, 0d, 1d);
+            double unit = ChartRuntimeCompatibility.Clamp(ratio, 0d, 1d);
             return (float)(_measure == PyramidStageMeasure.Volume ? Math.Pow(unit, 1d / 3d) : unit);
         }
     }

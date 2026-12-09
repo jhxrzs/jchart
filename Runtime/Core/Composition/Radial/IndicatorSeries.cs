@@ -11,7 +11,7 @@ namespace JH
     public abstract class IndicatorSeries<TPoint> : ValueSeries<TPoint> where TPoint : struct
     {
         /// <summary>读数映射使用的有效范围。</summary>
-        private Vector2 _range = new(0f, 100f);
+        private Vector2 _range = new Vector2(0f, 100f);
 
         /// <summary>当前有效记录对应的可读数值。</summary>
         private string _valueText;
@@ -20,7 +20,7 @@ namespace JH
         private ChartLabels _labels;
 
         /// <summary>与成功提交的指示图形配套的命中面片。</summary>
-        private protected ChartAreaHits Areas { get; } = new();
+        private protected ChartAreaHits Areas { get; } = new ChartAreaHits();
 
         /// <summary>最近一条可映射的监测记录。</summary>
         protected ChartValuePoint? Current { get; private set; }
@@ -33,7 +33,7 @@ namespace JH
             set
             {
                 // 保留可解释的方向和至少两个可区分端点。
-                if (!float.IsFinite(value.x) || !float.IsFinite(value.y) || value.x >= value.y)
+                if (!ChartRuntimeCompatibility.IsFinite(value.x) || !ChartRuntimeCompatibility.IsFinite(value.y) || value.x >= value.y)
                     throw new ArgumentOutOfRangeException(nameof(value));
                 if (_range.Equals(value)) return;
                 _range = value;
@@ -67,7 +67,7 @@ namespace JH
             // 保留原始索引和元数据，静态文字不在每次动画中转换。
             base.PrepareData();
             int count = Values.Count;
-            Current = count > 0 ? Values[count - 1] : null;
+            Current = count > 0 ? Values[count - 1] : (ChartValuePoint?)null;
             _valueText = Current.HasValue ? Current.Value.Data.Value.ToString("0.##", CultureInfo.InvariantCulture) : "–";
         }
 
@@ -77,7 +77,7 @@ namespace JH
         protected float GetRatio(float value)
         {
             // 用双精度差值防止极端的有限端点相减时溢出。
-            return (float)Math.Clamp(((double)value - _range.x) / ((double)_range.y - _range.x), 0d, 1d);
+            return (float)ChartRuntimeCompatibility.Clamp(((double)value - _range.x) / ((double)_range.y - _range.x), 0d, 1d);
         }
 
         /// <summary>构建记录本身和归一化读数的交互结果。</summary>
