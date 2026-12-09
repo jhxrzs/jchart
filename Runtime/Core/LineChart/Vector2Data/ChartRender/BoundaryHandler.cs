@@ -52,7 +52,7 @@ namespace JH
         private Component _chartRoot;
 
         /// <summary>
-        ///  获取与原始点类型无关的图表根。
+        ///  当前边界组件所属的图表。
         /// </summary>
         private IChartRoot ChartRoot =>
             (_chartRoot ? _chartRoot : _chartRoot = this.FindChartRoot() as Component) as IChartRoot;

@@ -13,7 +13,7 @@ namespace JH
         /// <summary>每次提交读取的目标频率。</summary>
         private readonly Func<int> _getFrameRate;
 
-        /// <summary>当前图表完成准备并提交画面的入口。</summary>
+        /// <summary>到达刷新时间时调用，用于更新图表画面。</summary>
         private readonly Action _submit;
 
         /// <summary>可选的全局刷新周期内错峰位置。</summary>

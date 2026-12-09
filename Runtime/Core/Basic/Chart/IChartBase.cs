@@ -11,12 +11,12 @@ namespace JH
     }
 
     /// <summary>
-    ///  标识图表在 Unity 层级中的根组件，供子组件查找所属图表并请求刷新。
+    ///  图表实现此接口，子组件通过它请求刷新。
     /// </summary>
     public interface IChartRoot : IChartBase
     {
         /// <summary>
-        ///  请求所属图表刷新。
+        ///  请求刷新图表。
         /// </summary>
         void Refresh();
     }

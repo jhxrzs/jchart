@@ -39,7 +39,7 @@ namespace JH
     }
 
     /// <summary>
-    ///  在图表与折线、坐标轴之间提供统一的读取入口。
+    ///  折线渲染器和坐标轴通过此接口读取同一批折线坐标和轴范围。
     /// </summary>
     internal interface ILinePlotSource
     {

@@ -25,7 +25,7 @@ namespace JH
             this.SetRectTransform();
             base.OnValidate();
 
-            // 渲染组件的坐标类型无需与原始数据类型一致。
+            // 找到所属图表后请求刷新。
             this.FindChartRoot()?.Refresh();
         }
 #endif

@@ -22,7 +22,7 @@ namespace JH
             // 图表根保留自己的布局，其他组件延展到父物体。
             if (GetComponent<IChartRoot>() == null) this.SetRectTransform();
 
-            // 用与数据类型无关的图表入口触发刷新。
+            // 组件参数变更后，请求所属图表刷新。
             RefreshChart();
         }
 
@@ -31,7 +31,7 @@ namespace JH
         /// </summary>
         protected void RefreshChart()
         {
-            // 坐标轴和交互组件可以挂在任意数据类型的图表上。
+            // 沿父级找到最近的图表，再请求刷新。
             this.FindChartRoot()?.Refresh();
         }
     }
