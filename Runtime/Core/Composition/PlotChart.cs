@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace JH
 {
@@ -52,6 +55,11 @@ namespace JH
 
         /// <summary>是否需要重绘包括可复用系列在内的全部图层。</summary>
         private bool _forceSeriesPresentation = true;
+
+#if UNITY_EDITOR
+        /// <summary>编辑器正在等待当前回调结束后再提交画面。</summary>
+        private bool _editorRefreshQueued;
+#endif
 
         /// <summary>最近一次完成整图提交时图层采用的区域大小。</summary>
         private Vector2 _submittedSize;
@@ -220,8 +228,37 @@ namespace JH
             // 正在安装的图层随注册完成一起触发完整刷新。
             if (_destroying || _changingStructure) return;
             _fullRefreshRequested = true;
+
+#if UNITY_EDITOR
+            // 编辑器平常同步提交，回调期间产生的请求需要等当前提交返回。
+            if (!Application.isPlaying && _submitting)
+            {
+                // 同一帧产生的多个变更共用一次后续提交。
+                if (!_editorRefreshQueued)
+                {
+                    // 延后读取最终的系列数据和坐标轴状态。
+                    _editorRefreshQueued = true;
+                    EditorApplication.delayCall += SubmitAfterEditorCallback;
+                }
+
+                // 执行后续回调时才进入新一轮提交。
+                return;
+            }
+#endif
+
+            // 在正常阶段保留既有的即时预览或运行时调度。
             Scheduler.Request();
         }
+
+#if UNITY_EDITOR
+        /// <summary>处理编辑器提交回调中产生的后续刷新。</summary>
+        private void SubmitAfterEditorCallback()
+        {
+            // 已被其他请求消费、销毁或开始运行的预览无需重复绘制。
+            _editorRefreshQueued = false;
+            if (this && !Application.isPlaying && _fullRefreshRequested) Submit();
+        }
+#endif
 
         /// <summary>从屏幕位置查询已经显示的系列记录。</summary>
         /// <param name="screenPoint">屏幕上的像素位置。</param>
