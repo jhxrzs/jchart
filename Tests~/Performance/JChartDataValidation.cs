@@ -76,6 +76,9 @@ public sealed class JChartDataValidation : MonoBehaviour
         chart.Refresh();
         Check(chart.Data.Select(point => point.x).SequenceEqual(new[] { 1f, 3f }), "扩容不删除已有记录");
 
+        // 通过图表的公开入口验证环形窗口批量删除。
+        VerifyPredicateRemoval(chart);
+
         // 修改网格轴分割数，仅保留当前需要的唯一实例。
         var axisType = typeof(BasicDividingLineRender);
         var axis = chart.GetComponentsInChildren<BasicDividingLineRender>().First(item => item.GetType() == axisType);
@@ -115,6 +118,69 @@ public sealed class JChartDataValidation : MonoBehaviour
         // 记录回归结果后退出。
         Debug.Log($"JCHART DATA DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>核对条件批删的顺序、索引和失败时的数据一致性。</summary>
+    /// <param name="chart">验证工程中的折线图。</param>
+    private void VerifyPredicateRemoval(Vector2LineChart chart)
+    {
+        // 插入超过容量的数据，使逻辑表头与物理数组起点错开。
+        SetField(typeof(FixedBasicChart<Vector2>), chart, "maxSize", 7);
+        chart.Clear();
+        chart.AddPoints(Enumerable.Range(0, 10).Select(index => new Vector2(index, index)));
+        chart.RemovePoints(point => point.x % 2 == 0);
+        Check(chart.Data.Select(point => point.x).SequenceEqual(new[] { 3f, 5f, 7f, 9f }),
+            "环形窗口批量删除后保留幸存项的顺序");
+
+        // 用相同 X 写入新值并移除另一项，验证去重索引仍指向正确槽位。
+        chart.AddPoint(new Vector2(7, 100));
+        chart.RemovePoint(new Vector2(5, -100));
+        Check(chart.Data.SequenceEqual(new[] { new Vector2(3, 3), new Vector2(7, 100), new Vector2(9, 9) }),
+            "批量删除后相同 X 替换及按键删除仍使用正确槽位");
+
+        // 条件在确认首项可删后抛出异常，图表应保留全部数据。
+        bool conditionFailed = false;
+        try
+        {
+            // 第二项才触发异常，以覆盖存在待删除项的情况。
+            chart.RemovePoints(point => point.x == 3f ? true : throw new FormatException());
+        }
+        catch (FormatException)
+        {
+            // 公开入口保留调用方收到的原异常类型。
+            conditionFailed = true;
+        }
+
+        // 条件尝试重入写操作时拦截，随后允许正常批量处理。
+        bool writeRejected = false;
+        try
+        {
+            // 按条件确认期间不能让回环窗口新增记录。
+            chart.RemovePoints(point =>
+            {
+                // 当前写入将改动正在确认的位置索引。
+                chart.AddPoint(new Vector2(11, 11));
+                return true;
+            });
+        }
+        catch (InvalidOperationException)
+        {
+            // 完成拦截后，下面继续核对窗口。
+            writeRejected = true;
+        }
+
+        // 无匹配时维持原样，全部删除后可以继续正常写入。
+        chart.RemovePoints(_ => false);
+        Check(conditionFailed && writeRejected && chart.Data.Select(point => point.x).SequenceEqual(new[] { 3f, 7f, 9f }),
+            "失败或未命中的条件批删保留原有数据");
+        chart.RemovePoints(_ => true);
+        chart.AddPoint(new Vector2(2, 4));
+        Check(chart.Data.SequenceEqual(new[] { new Vector2(2, 4) }), "删除整个窗口后可以从空列表继续写入");
+
+        // 恢复后续刻度回归使用的容量和数据。
+        SetField(typeof(FixedBasicChart<Vector2>), chart, "maxSize", 500);
+        chart.Clear();
+        chart.AddPoints(new[] { new Vector2(1, 0), new Vector2(3, 0) });
     }
 
     /// <summary>构建简单参考列表并逐次比较随机操作的完整状态。</summary>

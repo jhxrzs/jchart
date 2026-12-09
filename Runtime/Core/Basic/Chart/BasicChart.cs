@@ -252,10 +252,19 @@ namespace JH
         public void RemovePoints(Predicate<TPoint> predicate)
         {
             // 条件匹配在修改数据之前完成。
-            if (predicate == null || DataList == null) return;
+            var data = DataList;
+            if (predicate == null || data == null) return;
 
-            // 复用批量删除入口，让相邻匹配项也能全部移除。
-            RemovePoints(DataList.Where(point => predicate(point)));
+            // 自带的环形列表一次压缩并通知图层，外部容器继续使用原有删除入口。
+            if (data.GetType() == typeof(FixedUniqueArray<TPoint>))
+            {
+                // 批次确实改变数据时，处理器和渲染器只收到一次刷新。
+                if (((FixedUniqueArray<TPoint>)data).RemoveWhere(predicate) != 0) Refresh();
+                return;
+            }
+
+            // 先获取匹配快照，允许删除相邻匹配项。
+            RemovePoints(data.Where(point => predicate(point)));
         }
 
         /// <summary>

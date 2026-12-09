@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -18,12 +19,15 @@ namespace JH
         /// <summary>
         ///  根据元素直接查到它的环形位置。
         /// </summary>
-        private readonly Dictionary<Key, int> _positions;
+        private Dictionary<Key, int> _positions;
 
         /// <summary>
         ///  第一个逻辑元素的环形位置。
         /// </summary>
         private int _head;
+
+        /// <summary>当前是否正在确认条件删除及其新索引。</summary>
+        private bool _compacting;
 
         /// <summary>
         ///  列表最多可以保存的唯一元素数量。
@@ -70,6 +74,9 @@ namespace JH
         /// <param name="item">需要保存的元素。</param>
         public void Add(T item)
         {
+            // 条件删除确认过程中保留原数据和槽位。
+            EnsureWritable();
+
             // 命中去重索引时直接更新，保留原有逻辑顺序。
             if (TryReplace(item)) return;
 
@@ -93,6 +100,9 @@ namespace JH
         /// <returns>列表包含并移除了该元素时返回 true。</returns>
         public bool Remove(T item)
         {
+            // 条件删除确认过程中保留原数据和槽位。
+            EnsureWritable();
+
             // 通过元素索引定位，不扫描整个列表。
             int index = IndexOf(item);
             if (index < 0) return false;
@@ -121,6 +131,9 @@ namespace JH
         /// <param name="item">需要插入的元素。</param>
         public void Insert(int index, T item)
         {
+            // 条件删除确认过程中保留原数据和槽位。
+            EnsureWritable();
+
             // 插入可以使用当前末端的下一个位置。
             if ((uint)index > (uint)Count)
                 throw new ArgumentOutOfRangeException(nameof(index));
@@ -164,6 +177,9 @@ namespace JH
         /// <param name="index">待删除元素的逻辑索引。</param>
         public void RemoveAt(int index)
         {
+            // 条件删除确认过程中保留原数据和槽位。
+            EnsureWritable();
+
             // 删除前从查找表中移除当前元素。
             int slot = CheckedSlot(index);
             _positions.Remove(new Key(_array[slot]));
@@ -196,6 +212,76 @@ namespace JH
 #endif
         }
 
+        /// <summary>一次遍历确认匹配项并按原顺序压缩剩余元素。</summary>
+        /// <param name="predicate">判断元素是否需要删除的函数。</param>
+        /// <returns>删除的元素数量。</returns>
+        internal int RemoveWhere(Predicate<T> predicate)
+        {
+            // 即使条件再次调用当前列表，也只允许读取这一轮数据。
+            EnsureWritable();
+            int count = Count;
+            if (count == 0) return 0;
+            var remove = ArrayPool<bool>.Shared.Rent(count);
+            _compacting = true;
+            try
+            {
+                // 先完整求值，避免条件异常时留下部分删除结果。
+                int removed = 0;
+                for (int read = 0; read < count; read++)
+                {
+                    // 每项只调用一次条件，保持原始访问顺序。
+                    remove[read] = predicate(_array[Slot(read)]);
+                    if (remove[read]) removed++;
+                }
+
+                // 没有匹配项时保留原有索引和预览状态。
+                if (removed == 0) return 0;
+
+                // 先建立目标位置索引，比较器失败时原数据与索引均保持完整。
+                var positions = new Dictionary<Key, int>(count - removed, _positions.Comparer);
+                int write = 0;
+                for (int read = 0; read < count; read++)
+                {
+                    // 目标位置沿现有环形表头连续排列。
+                    if (remove[read]) continue;
+                    positions.Add(new Key(_array[Slot(read)]), Slot(write++));
+                }
+
+                // 写入只会向已读取的位置移动，回绕时也不会覆盖待复制元素。
+                write = 0;
+                for (int read = 0; read < count; read++)
+                {
+                    // 前缀已经位于目标槽时直接保留。
+                    if (remove[read]) continue;
+                    if (write != read) _array[Slot(write)] = _array[Slot(read)];
+                    write++;
+                }
+
+                // 释放不再使用的元素，最后发布索引与数量。
+                for (int index = write; index < count; index++) _array[Slot(index)] = default;
+                _positions = positions;
+                Count = write;
+                if (write == 0) _head = 0;
+#if UNITY_EDITOR
+                Version++;
+#endif
+                return removed;
+            }
+            finally
+            {
+                // 无论确认是否成功，下次都能继续修改并复用缓冲区。
+                _compacting = false;
+                ArrayPool<bool>.Shared.Return(remove);
+            }
+        }
+
+        /// <summary>拒绝条件及比较回调在删除确认期间重入修改。</summary>
+        private void EnsureWritable()
+        {
+            // 允许读取当前快照，写入必须在整批操作结束后进行。
+            if (_compacting) throw new InvalidOperationException("不能在批量删除条件中修改同一个列表。");
+        }
+
         /// <summary>
         ///  判断列表是否包含指定元素。
         /// </summary>
@@ -212,6 +298,9 @@ namespace JH
         /// </summary>
         public void Clear()
         {
+            // 条件删除确认过程中保留原数据和槽位。
+            EnsureWritable();
+
             // 只清理环形列表中尚在使用的两段。
             if (Count == 0) return;
             int firstLength = Math.Min(Count, MaxSize - _head);
@@ -276,6 +365,9 @@ namespace JH
             get => _array[CheckedSlot(index)];
             set
             {
+                // 条件删除确认过程中保留原数据和槽位。
+                EnsureWritable();
+
                 // 保留重复值更新已有位置的语义。
                 int slot = CheckedSlot(index);
                 if (TryReplace(value)) return;
