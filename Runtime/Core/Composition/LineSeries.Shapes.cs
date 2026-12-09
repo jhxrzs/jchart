@@ -145,12 +145,13 @@ namespace JH
                 return;
             }
 
-            // 在同一个有效连续段内读取两侧切线。
+            // 在同一个有效连续段内读取两侧切线，视窗边缘继续使用原有邻点。
             double slope = dy / dx;
-            double first = pair.First.BreakBefore ? 1d :
-                Tangent((double)a.x - points[index - 2].Value.x, (double)a.y - points[index - 2].Value.y, dx, slope);
-            double last = index + 1 >= points.Count || points[index + 1].BreakBefore ? 1d :
-                Tangent((double)points[index + 1].Value.x - b.x, (double)points[index + 1].Value.y - b.y, dx, slope);
+            Vector2? left = pair.First.BreakBefore ? AdjacentPoint(pair.First.Position, -1) : points[index - 2].Value;
+            Vector2? right = index + 1 >= points.Count || points[index + 1].BreakBefore ?
+                AdjacentPoint(pair.Last.Position, 1) : points[index + 1].Value;
+            double first = left.HasValue ? Tangent((double)a.x - left.Value.x, (double)a.y - left.Value.y, dx, slope) : 1d;
+            double last = right.HasValue ? Tangent((double)right.Value.x - b.x, (double)right.Value.y - b.y, dx, slope) : 1d;
             double length = first * first + last * last;
             if (length > 9d)
             {
@@ -174,6 +175,18 @@ namespace JH
                 DrawPiece(geometry, in projection, in pair, previous, next, (step - 1f) / steps, (float)t);
                 previous = next;
             }
+        }
+
+        /// <summary>取出同一原始连续路径中的相邻位置。</summary>
+        /// <param name="position">当前点在排序后序列中的位置。</param>
+        /// <param name="direction">前一个位置为 -1，后一个位置为 1。</param>
+        /// <returns>仍在同一连续区段时返回实际邻点，否则返回空。</returns>
+        private Vector2? AdjacentPoint(int position, int direction)
+        {
+            // 从原始路径找回视窗筛除的邻点，真实的缺测边界仍然结束插值。
+            int neighbor = position + direction;
+            if ((uint)neighbor >= (uint)_points.Count || _points[Math.Max(position, neighbor)].BreakBefore) return null;
+            return _points[neighbor].Value;
         }
 
         /// <summary>从相邻区间计算相对于当前边的切线权重。</summary>

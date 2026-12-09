@@ -194,7 +194,7 @@ namespace JH
                 }
 
                 // 首点和缺测后的首点各自开始新的连续段。
-                _points.Add(new PreparedPoint(index, _identify?.Invoke(sample), value, breakBefore));
+                _points.Add(new PreparedPoint(_points.Count, index, _identify?.Invoke(sample), value, breakBefore));
                 breakBefore = false;
             }
 
@@ -419,7 +419,7 @@ namespace JH
 
                 // 新片段的首点显式记录断点，避免连接两个分开的视窗交点。
                 if (!continuing)
-                    _windowPoints.Add(new PreparedPoint(previous.Index, previous.Id, previous.Value, true));
+                    _windowPoints.Add(new PreparedPoint(previous.Position, previous.Index, previous.Id, previous.Value, true));
                 _windowPoints.Add(current);
                 continuing = true;
             }
@@ -503,6 +503,9 @@ namespace JH
         /// <summary>准备层输出的有效折线点。</summary>
         private readonly struct PreparedPoint
         {
+            /// <summary>业务排序后的位置，用于找回视窗外的连续点。</summary>
+            internal readonly int Position;
+
             /// <summary>源记录在本次准备中的位置。</summary>
             internal readonly int Index;
 
@@ -516,13 +519,15 @@ namespace JH
             internal readonly bool BreakBefore;
 
             /// <summary>记录一个有效点及其原始来源。</summary>
+            /// <param name="position">排序后的有效数据位置。</param>
             /// <param name="index">源记录位置。</param>
             /// <param name="id">可选的业务标识。</param>
             /// <param name="value">映射得到的轴值。</param>
             /// <param name="breakBefore">是否在此点开始新片段。</param>
-            internal PreparedPoint(int index, long? id, Vector2 value, bool breakBefore)
+            internal PreparedPoint(int position, int index, long? id, Vector2 value, bool breakBefore)
             {
                 // 保留参与绘制和点击定位需要的信息。
+                Position = position;
                 Index = index;
                 Id = id;
                 Value = value;

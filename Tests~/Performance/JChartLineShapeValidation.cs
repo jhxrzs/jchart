@@ -79,10 +79,56 @@ public sealed class JChartLineShapeValidation : MonoBehaviour
         Check(top && bottom && clipped && !chart.TryHit(plot.center, 0f, out _),
             "面积图即使源描边离开视口仍保留真实裁切填充，且不会产生额外线段命中");
 
+        // 缩放不应改变窄窗内原有的平滑曲线切线。
+        yield return VerifyWindow(chart, series);
+
         // 输出用于判定本轮 Player 测试是否完成的状态。
         Destroy(host);
         Debug.Log($"JCHART LINE SHAPES DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>验证窄窗内的真实相交区间和视窗外邻点。</summary>
+    /// <param name="chart">当前折线形态验证图。</param>
+    /// <param name="series">参与绘制和拾取的折线实例。</param>
+    /// <returns>逐次等待全量、默认预算和反向视窗三轮提交。</returns>
+    private IEnumerator VerifyWindow(PlotChart chart, LineSeries<Vector2> series)
+    {
+        // 仅一条源线段穿过当前窗口，两端都位于可见范围外。
+        var readings = new Vector2[1000];
+        for (int index = 0; index < readings.Length; index++) readings[index] = new Vector2(index, 0f);
+        readings[500].y = 2f;
+        readings[501].y = readings[502].y = 8f;
+        var axis = chart.GetAxis("x");
+        axis.FixedRange = new Vector2(500.2f, 500.8f);
+        series.Width = 2f;
+        series.SetArea(Color.clear);
+        series.Interpolation = ChartLineInterpolation.Smooth;
+        series.MaxDisplayPoints = 0;
+        series.SetPoints(readings);
+        yield return new WaitForSecondsRealtime(0.14f);
+
+        // 取平滑采样的第五个顶点，此处与缺少邻点时的直线位置明显不同。
+        const float parameter = 5f / 9f;
+        const float height = 2f + 6f * (3f * parameter * parameter - 2f * parameter * parameter * parameter +
+            0.5f * parameter * (1f - parameter) * (1f - parameter));
+        var visible = chart.PlotRect;
+        float x = (500f + parameter - 500.2f) / (500.8f - 500.2f);
+        var point = visible.min + Vector2.Scale(visible.size, new Vector2(x, height / 10f));
+        bool full = chart.TryHit(point, 1f, out var reference);
+
+        // 改回默认点数预算，窄窗中的穿越线段和实际形态应与全量保持一致。
+        series.MaxDisplayPoints = 500;
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(full && chart.TryHit(point, 1f, out var limited) && reference.RecordId == limited.RecordId,
+            "默认预算保留两端在视窗外的平滑线段及视窗外邻点");
+
+        // 横轴反向只改变画面位置，读数和形态沿用同一个源区间。
+        axis.FixedRange = new Vector2(500.8f, 500.2f);
+        yield return new WaitForSecondsRealtime(0.14f);
+        point.x = visible.xMin + visible.width * (1f - x);
+        Check(chart.TryHit(point, 1f, out var reversed) && reference.RecordId == reversed.RecordId,
+            "反向窄窗维持平滑线段和源记录");
     }
 
     /// <summary>从固定范围取得真实局部测量位置。</summary>
