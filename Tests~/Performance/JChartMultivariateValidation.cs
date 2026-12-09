@@ -83,7 +83,29 @@ public sealed class JChartMultivariateValidation : MonoBehaviour
         Check(mesh && mesh.vertexCount == 12 && !chart.TryHit(local, 2f, out _),
             "清空平行坐标后仅保留真实参考轴");
 
-        // 回报四项实际行为的通过状态。
+        // 把曾经显示过标签的实例挂到新的绘图区，并确认复用数据也能恢复绘图。
+        var another = new GameObject("Reattached radar", typeof(RectTransform));
+        var target = (RectTransform)another.transform;
+        target.SetParent(canvas.transform, false);
+        target.sizeDelta = ((RectTransform)chart.transform).rect.size;
+        var destination = another.AddComponent<PlotChart>();
+        destination.AddSeries(radar);
+        yield return new WaitForSecondsRealtime(0.15f);
+        layer = destination.transform.Find("Radar");
+        mesh = layer.GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
+        Check(layer.GetComponentsInChildren<TextMeshProUGUI>().Length == 3 &&
+            mesh && mesh.vertexCount > 70 && destination.TryHit(destination.PlotRect.center, 0, out hit) && hit.RecordId == 410,
+            "雷达重挂新绘图区后重建标签并恢复几何和拾取");
+
+        // 同帧移除再重新加入时，延迟销毁的旧标签不会被新图层复用。
+        destination.RemoveSeries("radar");
+        destination.AddSeries(radar);
+        yield return new WaitForSecondsRealtime(0.15f);
+        Check(destination.GetComponentsInChildren<TextMeshProUGUI>().Length == 3,
+            "同帧重新挂载只保留当前图层拥有的标签");
+        Destroy(another);
+
+        // 回报实际行为的通过状态。
         Destroy(holder);
         Debug.Log($"JCHART MULTIVARIATE DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);

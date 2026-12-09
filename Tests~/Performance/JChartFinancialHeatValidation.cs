@@ -58,6 +58,13 @@ public sealed class JChartFinancialHeatValidation : MonoBehaviour
             axisY.Range == new Vector2(6f, 16f), "K 线有效范围包含完整影线与端部半槽，畸形记录不进入网格");
         Check(chart.TryHit(Local(chart.PlotRect, 0.5f, 0.4f), 1f, out var hit) && hit.RecordId == 102 &&
             hit.Label == "Doji" && hit.Value.y == 10f, "持平实体保持可见和可拾取");
+        // Unix 秒量级的单根 K 线也要保留可点击的实体宽度。
+        candles.SetPoints(new[] { new CandlestickValue(1700000000f, 2, 5, 1, 4, 104, "Unix") });
+        yield return new WaitForSecondsRealtime(0.16f);
+        mesh = GetMesh(chart, "OHLC");
+        Check(axisX.Range.x < axisX.Range.y && mesh && mesh.vertexCount == 8 &&
+            chart.TryHit(chart.PlotRect.center + Vector2.right * 10f, 1f, out hit) && hit.RecordId == 104,
+            "Unix 秒量级的单根 K 线保留实体和原始业务记录");
         chart.RemoveSeries("ohlc");
 
         // 独立网格的底部与顶部色阶值各自保留原始标识。

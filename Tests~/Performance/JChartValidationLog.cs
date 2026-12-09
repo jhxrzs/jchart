@@ -1,0 +1,24 @@
+using UnityEngine;
+
+/// <summary>收集各个 Player 验证模式发生的 Unity 运行时错误。</summary>
+internal static class JChartValidationLog
+{
+    /// <summary>在场景加载前订阅所有线程的运行时诊断。</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ObservePlayer()
+    {
+        // 给验证脚本提供独立于日志内容和系统语言的错误标记。
+        Application.logMessageReceivedThreaded += MarkFailure;
+    }
+
+    /// <summary>标识需要影响验证进程结论的日志类型。</summary>
+    /// <param name="message">Unity 提交的原始诊断。</param>
+    /// <param name="stackTrace">调用栈，由 Unity 保留在原始日志中。</param>
+    /// <param name="type">诊断级别。</param>
+    private static void MarkFailure(string message, string stackTrace, LogType type)
+    {
+        // 标记使用普通日志，避免递归记录同一条错误。
+        if (type is LogType.Error or LogType.Assert or LogType.Exception)
+            Debug.Log($"JCHART RUNTIME FAILURE [{type}] {message}");
+    }
+}

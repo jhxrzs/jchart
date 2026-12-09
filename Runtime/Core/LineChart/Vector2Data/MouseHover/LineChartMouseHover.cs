@@ -97,6 +97,7 @@ namespace JH
             ShowSample(samplePoint.HasValue);
             if (!samplePoint.HasValue) return;
 
+            // 每次通知时确认此前发现的监听器仍然属于本图。
             foreach (var sample in samples)
                 if (IsOwnedSample(sample, owner)) sample.OnSample(samplePoint.Value);
         }
@@ -183,6 +184,8 @@ namespace JH
             base.OnDisable();
         }
 
+        /// <summary>同步各接收者是否应当展示当前折线的悬停标记。</summary>
+        /// <param name="visible">是否已有实际可见采样点。</param>
         private void ShowSample(bool visible)
         {
             // 先同步所属图表，再判断状态是否仍和上次相同。

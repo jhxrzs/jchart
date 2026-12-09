@@ -172,6 +172,24 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.14f);
         Check(MeshVertices(batches[0]) == 4 && !batches[1].isActiveAndEnabled, "缩小数据会回收多余批次");
 
+        // 给 6000 个实际四边形依次安装可扩张顶点的两个 uGUI 特效。
+        large.SetPoints(data.Take(6001));
+        yield return new WaitForSecondsRealtime(0.14f);
+        var shadow = layer.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+        yield return new WaitForSecondsRealtime(0.14f);
+        VerifyBatches(layer, 72000, "大批次 Shadow 保留原始与阴影三角形");
+
+        // Outline 在 Shadow 输出后继续扩张，所有批次仍可提交给 Canvas。
+        var outline = layer.gameObject.AddComponent<UnityEngine.UI.Outline>();
+        yield return new WaitForSecondsRealtime(0.14f);
+        VerifyBatches(layer, 360000, "叠加 Outline 后按真实三角形数量分批");
+
+        // 移除特效恢复紧凑网格，额外的子批次退出当前画面。
+        Destroy(outline);
+        Destroy(shadow);
+        yield return new WaitForSecondsRealtime(0.14f);
+        VerifyBatches(layer, 24000, "移除大批次特效后恢复直接提交");
+
         // 验证图形可以独立使用绘图区尺寸，绕过笛卡尔轴绑定。
         Destroy(largeChart.gameObject);
         var independent = CreateChart(canvas.transform);
@@ -240,6 +258,17 @@ public sealed class JChartCompositionValidation : MonoBehaviour
     {
         // 根据公开的组件类型读取运行时渲染结果。
         return MeshVertices(chart.transform.Find(layer).GetComponent<ChartGeometryGraphic>());
+    }
+
+    /// <summary>核对同一图层所有活动批次已经提交的真实网格。</summary>
+    /// <param name="layer">拥有实际 Canvas 批次的图层。</param>
+    /// <param name="expected">全部活动批次应当提交的顶点总数。</param>
+    /// <param name="message">该项回归的具体行为。</param>
+    private void VerifyBatches(Transform layer, int expected, string message)
+    {
+        // 每个实际网格都应在 uGUI 限制内，总量也不能丢失。
+        var counts = layer.GetComponentsInChildren<ChartGeometryGraphic>().Select(MeshVertices).ToArray();
+        Check(counts.Sum() == expected && counts.All(count => count > 0 && count <= 60000), message);
     }
 
     /// <summary>获取此图层实际提交的顶点数量。</summary>

@@ -87,7 +87,7 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'JChartTimingProbe.cs') -Destination (Join-Path $package 'Runtime')
 
     # 基线只装入共享的运行代码，当前版本再装入功能用例。
-    $scripts = @('JChartEndToEnd.cs', 'Editor/JChartValidationEditor.cs')
+    $scripts = @('JChartEndToEnd.cs', 'JChartValidationLog.cs', 'Editor/JChartValidationEditor.cs')
     if (Test-Path -LiteralPath (Join-Path $package 'Runtime/Core/Composition/Radial/LiquidSeries.cs')) {
         # 可选压力对照在所有支持动态液位的版本使用同一个驱动。
         if (!$BenchmarkOnly -or $AnimationBenchmark) { $scripts += 'JChartAnimationValidation.cs' }
@@ -238,11 +238,12 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
             throw "测试超时，日志位于 $log"
         }
 
-        # 各个模式仍需独立成功标记，日志筛选允许新增图种使用自己的名称。
+        # 同时检查功能成功标记和运行期间由 Unity 报告的真实错误。
         $messages = Select-String -LiteralPath $log -Pattern '^JCHART ' |
             ForEach-Object Line
         $messages | Write-Output
-        if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion)) {
+        $runtimeFailures = $messages -match '^JCHART RUNTIME FAILURE '
+        if ($player.ExitCode -ne 0 -or !$messages -or !($messages -contains $test.Completion) -or $runtimeFailures) {
             throw "测试失败，日志位于 $log"
         }
     }

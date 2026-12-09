@@ -56,6 +56,11 @@ public sealed class JChartDataValidation : MonoBehaviour
         LttbUtility.LttbDownSample(Array.AsReadOnly(signal), 4, sampled);
         Check(sampled.SequenceEqual(expected), "通用只读列表的采样结果一致");
 
+        // 极大但有限的输入产生相同的峰谷索引。
+        const float scale = 1e22f;
+        LttbUtility.LttbDownSample(signal.Select(point => point * scale).ToArray(), 4, sampled);
+        Check(sampled.SequenceEqual(expected.Select(point => point * scale)), "极大有限值维持相同的 LTTB 峰谷");
+
         // 停止示例写入，使用当前图表检查容量和相等边界。
         yield return null;
         FindAnyObjectByType<TestChart>().enabled = false;
