@@ -217,6 +217,14 @@ public sealed class JChartCompositionValidation : MonoBehaviour
             positions.Length == 4 && restored.vertices.SequenceEqual(positions),
             "恢复直接提交时复用网格和顶点值");
 
+        // 自定义特效可改动局部深度，Mesh 的包围盒也必须覆盖新顶点。
+        fill.gameObject.AddComponent<JChartDepthEffect>();
+        yield return new WaitForSecondsRealtime(0.14f);
+        var depthMesh = fill.canvasRenderer.GetMesh();
+        Check(depthMesh && depthMesh.vertexCount == 6 && depthMesh.bounds.min.z == 2f &&
+            depthMesh.bounds.max.z == 4f && Array.Exists(depthMesh.vertices, vertex => vertex.z == 4f),
+            "自定义 uGUI 特效的局部深度和网格包围盒保持一致");
+
         // 将断言状态作为播放器的退出状态。
         Destroy(independent.gameObject);
         Debug.Log($"JCHART COMPOSITION DONE failed={_failed}");
@@ -431,6 +439,25 @@ public sealed class JChartCompositionValidation : MonoBehaviour
             category = point.Category;
             value = point.Value;
             return category != null;
+        }
+    }
+}
+
+/// <summary>将实际组合图层的部分顶点移出原始平面。</summary>
+public sealed class JChartDepthEffect : UnityEngine.UI.BaseMeshEffect
+{
+    /// <summary>用两种深度验证重新分批后的顶点位置与包围盒。</summary>
+    /// <param name="mesh">传入的 uGUI 原始顶点缓冲。</param>
+    public override void ModifyMesh(UnityEngine.UI.VertexHelper mesh)
+    {
+        // 只修改局部 Z，保留原始三角形及其他通道。
+        UIVertex vertex = default;
+        for (int index = 0; index < mesh.currentVertCount; index++)
+        {
+            // 至少有一个顶点同其余顶点处于不同的局部深度。
+            mesh.PopulateUIVertex(ref vertex, index);
+            vertex.position.z = index == 0 ? 2f : 4f;
+            mesh.SetUIVertex(vertex, index);
         }
     }
 }

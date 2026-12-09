@@ -160,9 +160,9 @@ namespace JH
                 // 三角形从头到尾由同一个 Canvas 批次持有。
                 var batch = GetBatch(3);
                 int first = batch.Vertices.Count;
-                batch.AddVertex(new PackedVertex(stream[index]));
-                batch.AddVertex(new PackedVertex(stream[index + 1]));
-                batch.AddVertex(new PackedVertex(stream[index + 2]));
+                batch.AddEffectVertex(stream[index]);
+                batch.AddEffectVertex(stream[index + 1]);
+                batch.AddEffectVertex(stream[index + 2]);
                 batch.AddTriangle(first, first + 1, first + 2);
             }
         }
@@ -223,8 +223,17 @@ namespace JH
             /// <summary>写入阶段累计的局部包围盒上界。</summary>
             private Vector2 _maximum;
 
-            /// <summary>当前批次在图层上的包围盒。</summary>
-            internal Bounds Bounds => new((_minimum + _maximum) * 0.5f, _maximum - _minimum);
+            /// <summary>网格特效写入的局部深度下界。</summary>
+            private float _depthMinimum;
+
+            /// <summary>网格特效写入的局部深度上界。</summary>
+            private float _depthMaximum;
+
+            /// <summary>当前批次的局部包围盒，覆盖特效修改后的深度。</summary>
+            internal Bounds Bounds => new(
+                new Vector3((_minimum.x + _maximum.x) * 0.5f, (_minimum.y + _maximum.y) * 0.5f,
+                    (_depthMinimum + _depthMaximum) * 0.5f),
+                new Vector3(_maximum.x - _minimum.x, _maximum.y - _minimum.y, _depthMaximum - _depthMinimum));
 
             /// <summary>准备从原点归属相同的新一批几何。</summary>
             internal void Clear()
@@ -232,6 +241,7 @@ namespace JH
                 // 复用容量，首个顶点同时设置包围盒。
                 Vertices.Clear();
                 Indices.Clear();
+                _depthMinimum = _depthMaximum = 0f;
             }
 
             /// <summary>使用 uGUI 的顶点辅助器提交兼容几何。</summary>
@@ -260,9 +270,27 @@ namespace JH
                 AddVertex(new PackedVertex(position, color, uv));
             }
 
+            /// <summary>追加网格特效输出的顶点并记录实际深度。</summary>
+            /// <param name="vertex">当前特效修改后生成的顶点。</param>
+            internal void AddEffectVertex(UIVertex vertex)
+            {
+                // 普通二维图元仍使用局部平面，特效写入的深度随实际顶点确定。
+                float depth = vertex.position.z;
+                if (Vertices.Count == 0) _depthMinimum = _depthMaximum = depth;
+                else
+                {
+                    // 批次边界覆盖同一特效输出的任意深度范围。
+                    _depthMinimum = Mathf.Min(_depthMinimum, depth);
+                    _depthMaximum = Mathf.Max(_depthMaximum, depth);
+                }
+
+                // 其他通道沿用普通图元的打包和 XY 边界计算。
+                AddVertex(new PackedVertex(vertex));
+            }
+
             /// <summary>追加一个已经确定所有通道的顶点。</summary>
             /// <param name="vertex">当前图层采用的顶点数据。</param>
-            internal void AddVertex(PackedVertex vertex)
+            private void AddVertex(PackedVertex vertex)
             {
                 // 在写入时累计包围盒，提交阶段无需再次访问全部顶点。
                 Vector2 position = vertex.Position;
