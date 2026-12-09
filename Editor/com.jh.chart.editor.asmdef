@@ -1,0 +1,6 @@
+{
+    "name": "com.jh.chart.editor",
+    "includePlatforms": [
+        "Editor"
+    ]
+}

@@ -347,6 +347,8 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
 
 在 Unity 的 Project 面板展开 **Packages → JH_Chart → Runtime → Core**，可以按图种找到具体系列。折线和柱图的预制体与对应系列存放在各自的图种目录。完整索引见[图表覆盖清单](Documentation~/ChartCoverage.md)。
 
+`Editor/` 为 Project 目录树里的图种和组合目录提供固定中文显示名。`Basic` 沿用原名，源码链接仍使用磁盘上的英文目录名。
+
 ```text
 Runtime/
   Core/Basic/                      图表接口、容量容器、数据处理器与渲染基类
