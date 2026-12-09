@@ -5,44 +5,70 @@ using UnityEngine;
 
 namespace JH
 {
-    /// <summary>在 Project 面板的目录树中绘制 JChart 图种的中文名称。</summary>
+    /// <summary>在 Project 面板的目录树中绘制 JChart 目录的固定中文名称。</summary>
     [InitializeOnLoad]
     internal static class ChartFolderLabels
     {
-        /// <summary>仅处理包内 Runtime/Core 的直接子目录。</summary>
+        /// <summary>固定中文目录相对于 Runtime/Core 的包路径。</summary>
         private const string CorePath = "Packages/com.jh.jchart/Runtime/Core/";
 
         /// <summary>目录树中 16 点图标及其右侧 2 点间距。</summary>
         private const float FolderIconAndSpacing = 18f;
 
-        /// <summary>原始目录名和固定的中文显示名，Basic 沿用原名。</summary>
+        /// <summary>图表族、具体图种和功能目录的固定中文显示名，Basic 沿用原名。</summary>
         private static readonly Dictionary<string, string> ChineseNameByFolder = new Dictionary<string, string>
         {
-            { "Bar3DChart", "3D 柱状图" },
-            { "BarChart", "柱状图" },
-            { "CalendarHeatmapChart", "日历热力图" },
-            { "CandlestickChart", "K 线图" },
+            { "Cartesian", "直角坐标图" },
+            { "Cartesian/BarChart", "柱状图" },
+            { "Cartesian/BarChart/Data", "数据与映射" },
+            { "Cartesian/BarChart/Layout", "柱图布局" },
+            { "Cartesian/BarChart/Prefabs", "预制体" },
+            { "Cartesian/CandlestickChart", "K 线图" },
+            { "Cartesian/GanttChart", "甘特图" },
+            { "Cartesian/LineChart", "折线图" },
+            { "Cartesian/LineChart/Axes", "坐标轴与范围" },
+            { "Cartesian/LineChart/Data", "数据与映射" },
+            { "Cartesian/LineChart/Interaction", "悬停交互" },
+            { "Cartesian/LineChart/Materials", "材质" },
+            { "Cartesian/LineChart/Prefabs", "预制体" },
+            { "Cartesian/LineChart/Rendering", "折线与面积渲染" },
+            { "Cartesian/LineChart/Shaders", "着色器" },
+            { "Cartesian/PictorialBarChart", "象形柱图" },
+            { "Cartesian/ScatterChart", "散点图" },
+            { "Cartesian/SingleAxisChart", "单轴图" },
             { "Composition", "图表组合" },
-            { "FunnelChart", "漏斗图" },
-            { "GanttChart", "甘特图" },
-            { "GaugeChart", "仪表盘" },
-            { "GraphChart", "关系图" },
-            { "HeatmapChart", "热力图" },
-            { "Line3DChart", "3D 折线图" },
-            { "LineChart", "折线图" },
-            { "LiquidChart", "水位图" },
-            { "ParallelCoordinatesChart", "平行坐标图" },
-            { "PictorialBarChart", "象形柱图" },
-            { "Pie3DChart", "3D 饼图" },
-            { "PieChart", "饼图" },
-            { "PolarChart", "极坐标图" },
-            { "Pyramid3DChart", "3D 金字塔图" },
-            { "RadarChart", "雷达图" },
-            { "RingChart", "环图" },
-            { "SankeyChart", "桑基图" },
-            { "ScatterChart", "散点图" },
-            { "SingleAxisChart", "单轴图" },
-            { "TreemapChart", "矩形树图" }
+            { "Composition/Axes", "坐标轴" },
+            { "Composition/Interaction", "交互与拾取" },
+            { "Composition/Layout", "布局与投影" },
+            { "Composition/Multivariate", "多维基础" },
+            { "Composition/Radial", "径向基础" },
+            { "Composition/Rendering", "几何与渲染" },
+            { "Composition/Series", "系列与数据" },
+            { "Composition/Spatial", "三维基础" },
+            { "Composition/Topology", "关系数据基础" },
+            { "Indicators", "仪表与漏斗" },
+            { "Indicators/FunnelChart", "漏斗图" },
+            { "Indicators/GaugeChart", "仪表盘" },
+            { "Indicators/LiquidChart", "水位图" },
+            { "Matrix", "热力图组" },
+            { "Matrix/CalendarHeatmapChart", "日历热力图" },
+            { "Matrix/HeatmapChart", "热力图" },
+            { "Multivariate", "多维图" },
+            { "Multivariate/ParallelCoordinatesChart", "平行坐标图" },
+            { "Multivariate/RadarChart", "雷达图" },
+            { "Radial", "径向图" },
+            { "Radial/PieChart", "饼图" },
+            { "Radial/PolarChart", "极坐标图" },
+            { "Radial/RingChart", "环图" },
+            { "Spatial", "三维图" },
+            { "Spatial/Bar3DChart", "3D 柱状图" },
+            { "Spatial/Line3DChart", "3D 折线图" },
+            { "Spatial/Pie3DChart", "3D 饼图" },
+            { "Spatial/Pyramid3DChart", "3D 金字塔图" },
+            { "Topology", "关系与层级图" },
+            { "Topology/GraphChart", "关系图" },
+            { "Topology/SankeyChart", "桑基图" },
+            { "Topology/TreemapChart", "矩形树图" }
         };
 
         /// <summary>以目录 GUID 定位已缓存的显示内容和树节点身份。</summary>

@@ -27,7 +27,7 @@ flowchart TB
 
 ## 主要边界
 
-运行时的底层接口和容器位于 `Runtime/Core/Basic`，绘图区和跨图种共用的能力位于 `Runtime/Core/Composition`。具体系列放在与两者并列的图种目录，例如 `LineChart`、`PieChart` 和 `SankeyChart`。各图种的源码入口见[图表覆盖清单](ChartCoverage.md)。
+运行时的底层接口和容器位于 `Runtime/Core/Basic`，绘图区和跨图种共用的能力位于 `Runtime/Core/Composition`。具体系列按图表族放在不同目录，例如 `Cartesian/LineChart`、`Radial/PieChart` 和 `Topology/SankeyChart`。各图种的源码入口见[图表覆盖清单](ChartCoverage.md)。
 
 | 组件 | 负责的内容 |
 | --- | --- |

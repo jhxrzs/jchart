@@ -5,7 +5,7 @@ using UnityEngine;
 namespace JH
 {
     /// <summary>
-    ///  折线图数据处理器，按X值排序
+    ///  按 X 坐标排序的二维数据处理器。
     /// </summary>
     [Serializable]
     public class SortByX : BasicSort<Vector2>, ISort<Vector2>

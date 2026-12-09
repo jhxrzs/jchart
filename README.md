@@ -72,7 +72,7 @@
 
 在 Package Manager 的 **Samples** 中导入 **BarChartSample**，打开同名场景并运行。示例提供两组有正有负的数据，可以切换并列、堆叠、百分比和横向显示，也可以暂停更新。
 
-将 [BarChart 预制体](Runtime/Core/BarChart/Prefabs/BarChart.prefab) 放进 Canvas 后，用 `(x, y)` 表示类别位置和幅值。主系列沿用 `AddPoint`、`AddPoints` 和 `Clear`。同一个 X 会更新原有主系列柱子，`Clear` 会清空所有系列。使用 `SetSeries` 从索引 1 开始设置附加系列。
+将 [BarChart 预制体](Runtime/Core/Cartesian/BarChart/Prefabs/BarChart.prefab) 放进 Canvas 后，用 `(x, y)` 表示类别位置和幅值。主系列沿用 `AddPoint`、`AddPoints` 和 `Clear`。同一个 X 会更新原有主系列柱子，`Clear` 会清空所有系列。使用 `SetSeries` 从索引 1 开始设置附加系列。
 
 ```csharp
 chart.SetCategoryLabels(new[] { "上午", "下午" });
@@ -92,7 +92,7 @@ chart.Layout = BarChartLayout.Stacked;
 ### 将折线图加入自己的场景
 
 1. 在场景中准备一个 uGUI `Canvas` 和一个 `EventSystem`。Canvas 上需要有 `GraphicRaycaster`，EventSystem 使用 `InputSystemUIInputModule` 接收鼠标事件。
-2. 将包里的 [折线图预制体](Runtime/Core/LineChart/Prefabs/折线图.prefab) 拖到 Canvas 下。在场景实例上调整根节点的 `RectTransform` 锚点和大小，设置图表占据的区域。
+2. 将包里的 [折线图预制体](Runtime/Core/Cartesian/LineChart/Prefabs/折线图.prefab) 拖到 Canvas 下。在场景实例上调整根节点的 `RectTransform` 锚点和大小，设置图表占据的区域。
 3. 创建 `ChartFeed.cs`，将组件挂到场景物体上，再把预制体根节点上的 `Vector2LineChart` 绑定到 `chart` 字段。
 
 ```csharp
@@ -147,7 +147,7 @@ public sealed class ChartFeed : MonoBehaviour
 | 网格线、坐标轴和悬停竖线材质 | `Minimum Screen Width (px)` | 网格线默认至少 `1.5` 屏幕像素，轴线和悬停竖线至少 `2` 屏幕像素。设为 `0` 时采用原始线宽 |
 | `LineChartMouseHover` | `sampleTolerance` | 曲线两端允许的悬停容差，以归一化 X 坐标计量 |
 
-折线颜色来自 `Vector2LineRender` 的 Graphic 颜色，渐变和虚线样式可以从 [图表材质](Runtime/Core/LineChart/Materials) 调整。要独立修改某个图表的材质，可以复制相应材质并分配给该实例。
+折线颜色来自 `Vector2LineRender` 的 Graphic 颜色，渐变和虚线样式可以从 [图表材质](Runtime/Core/Cartesian/LineChart/Materials) 调整。要独立修改某个图表的材质，可以复制相应材质并分配给该实例。
 
 持续写点时，图表在目标刷新时刻用最近的数据重绘。图表刷新依赖 Unity 的帧循环，每帧最多刷新一次，空闲时停止重建。该设置适用于当前图表实例，应用的目标帧率继续由 Unity 的全局设置控制。
 
@@ -202,14 +202,14 @@ flowchart TD
     I --> U["uGUI Canvas 提交"]
 ```
 
-- 数据先写入固定容量的环形列表，哈希索引直接定位重复 X。内置处理器在读取时更新排序和范围，供同一批数据的多个读取者共用。自定义处理器仍在数据操作时按优先级同步运行。[数据容器](Runtime/Core/Basic/Chart/FixedCount/FixedUniqueArray.cs) · [排序缓存](Runtime/Core/Basic/Chart/DataProcessor/Sort/BasicSort.cs)
-- UniTask 在 Unity 主线程的 `PreLateUpdate` 合并绘制请求。折线、渐变区域和悬停共用一次读取的布局与轴范围。连续调用 `Clear()` 和 `AddPoints()` 后，下一次绘制使用最后写入的数据。[图表调度](Runtime/Core/Basic/Chart/CartesianChart.cs) · [坐标映射](Runtime/Core/LineChart/Vector2Data/ChartRender/BoundaryHandler.cs)
-- 折线和填充各持有一个动态 Mesh，相邻线段共享边缘顶点，点数稳定时复用索引。运行时在 uGUI 的几何重建阶段提交。挂有 `Shadow`、`Outline` 等 `IMeshModifier` 的组件以及自定义渲染器子类继续使用 `VertexHelper`。[动态网格](Runtime/Core/LineChart/Vector2Data/ChartRender/ChartMesh.cs)
+- 数据先写入固定容量的环形列表，哈希索引直接定位重复 X。内置处理器在读取时更新排序和范围，供同一批数据的多个读取者共用。自定义处理器仍在数据操作时按优先级同步运行。[数据容器](Runtime/Core/Basic/Data/FixedUniqueArray.cs) · [排序缓存](Runtime/Core/Basic/Data/Sorting/BasicSort.cs)
+- UniTask 在 Unity 主线程的 `PreLateUpdate` 合并绘制请求。折线、渐变区域和悬停共用一次读取的布局与轴范围。连续调用 `Clear()` 和 `AddPoints()` 后，下一次绘制使用最后写入的数据。[图表调度](Runtime/Core/Basic/Chart/CartesianChart.cs) · [坐标映射](Runtime/Core/Cartesian/LineChart/Axes/BoundaryHandler.cs)
+- 折线和填充各持有一个动态 Mesh，相邻线段共享边缘顶点，点数稳定时复用索引。运行时在 uGUI 的几何重建阶段提交。挂有 `Shadow`、`Outline` 等 `IMeshModifier` 的组件以及自定义渲染器子类继续使用 `VertexHelper`。[动态网格](Runtime/Core/Cartesian/LineChart/Rendering/ChartMesh.cs)
 - 禁用图表会取消待处理的刷新，启用后按当前数据绘制。销毁渲染组件会释放它持有的 Mesh。要连同曲线、轴和悬停一起隐藏，可以停用挂有图表组件的 GameObject。
 
 ### 扩展悬停显示
 
-实现 [IMouseHoverSample](Runtime/Core/LineChart/Vector2Data/MouseHover/IMouseHoverSample.cs)，将组件挂在图表子层级并绑定自己的文本节点。内置图表会发现该组件。回调收到的是**实际绘制曲线**的采样结果，开启降采样时按显示线段插值。
+实现 [IMouseHoverSample](Runtime/Core/Cartesian/LineChart/Interaction/IMouseHoverSample.cs)，将组件挂在图表子层级并绑定自己的文本节点。内置图表会发现该组件。回调收到的是**实际绘制曲线**的采样结果，开启降采样时按显示线段插值。
 
 ```csharp
 using JH;
@@ -345,17 +345,22 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
 
 ## 仓库结构
 
-在 Unity 的 Project 面板展开 **Packages → JH_Chart → Runtime → Core**，可以按图种找到具体系列。折线和柱图的预制体与对应系列存放在各自的图种目录。完整索引见[图表覆盖清单](Documentation~/ChartCoverage.md)。
+在 Unity 的 Project 面板展开 **Packages → JH_Chart → Runtime → Core**，可以先展开图表族，再找到具体图种。折线和柱图的预制体与源码都在各自的图种目录。完整索引见[图表覆盖清单](Documentation~/ChartCoverage.md)。
 
-`Editor/` 为 Project 目录树里的图种和组合目录提供固定中文显示名。`Basic` 沿用原名，源码链接仍使用磁盘上的英文目录名。
+`Editor/` 为 Project 目录树里的图表族、图种和常用功能目录提供固定中文显示名。`Basic` 沿用原名，源码链接仍使用磁盘上的英文目录名。
 
 ```text
 Runtime/
-  Core/Basic/                      图表接口、容量容器、数据处理器与渲染基类
-  Core/Composition/                绘图区、坐标轴、网格、拾取与跨图种共享基类
-  Core/LineChart/                  折线图、坐标轴、悬停、材质、着色器和预制体
-  Core/BarChart/                   柱状图布局、系列、渲染和预制体
-  Core/PieChart/、Core/ScatterChart/ 等  各图种的专用系列及数据映射
+  Core/
+    Basic/                         基础接口、刷新调度、数据容器和排序
+    Composition/                   组合绘图区、坐标轴、布局、渲染和拾取
+    Cartesian/                     折线、柱状、K 线、散点、甘特、象形柱和单轴图
+    Radial/                        饼图、环图和极坐标图
+    Matrix/                        普通热力图和日历热力图
+    Multivariate/                  雷达图和平行坐标图
+    Indicators/                    仪表盘、水位图和漏斗图
+    Topology/                      关系图、桑基图和矩形树图
+    Spatial/                       3D 柱、3D 折线、3D 饼和 3D 金字塔图
   com.jh.chart.runtime.asmdef      运行时程序集定义
 Samples~/
   LineChartSample/                 实时滚动折线与渐变面积
