@@ -149,6 +149,15 @@ public sealed class ChartFeed : MonoBehaviour
 
 折线颜色来自 `Vector2LineRender` 的 Graphic 颜色，渐变和虚线样式可以从 [图表材质](Runtime/Core/Cartesian/LineChart/Materials) 调整。要独立修改某个图表的材质，可以复制相应材质并分配给该实例。
 
+### 边缘抗锯齿
+
+JChart 的折线和组合图边缘着色器基于 Unity 的 `UI/Default`。材质沿用 uGUI 的纹理、颜色、模板遮罩和矩形软裁切。内置材质默认开启边缘抗锯齿。
+
+- 单个材质可在 Inspector 勾选 **Disable Edge Antialiasing**。复制内置材质后再修改，便于单独控制使用该副本的图层。
+- 运行时用 `JH.ChartEdgeCoverage.Enabled = false;` 全局关闭，设回 `true` 后按各材质的设置绘制。
+
+开关选择同一着色器的普通或边缘覆盖编译变体。材质颜色、纹理缩放偏移和独立折线的 `_ChartEffectAmount` 都继续使用当前值。
+
 持续写点时，图表在目标刷新时刻用最近的数据重绘。图表刷新依赖 Unity 的帧循环，每帧最多刷新一次，空闲时停止重建。该设置适用于当前图表实例，应用的目标帧率继续由 Unity 的全局设置控制。
 
 曲线的描边以数据点坐标为中心向两侧展开。绘图区贴近遮罩边缘时，可以通过 `BoundaryHandler` 的 `top` 和 `bottom` 在矩形内部留空，默认预制体在上下各留一倍 `lineWidth`。如果加粗曲线，可同步增加边距。示例中的 `Signal panel outline` 用于绘制面板外框。

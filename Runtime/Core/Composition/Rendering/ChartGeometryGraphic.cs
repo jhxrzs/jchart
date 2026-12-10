@@ -10,6 +10,9 @@ namespace JH
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class ChartGeometryGraphic : MaskableGraphic
     {
+        /// <summary>声明组合图边缘顶点格式的着色器属性。</summary>
+        private static readonly int EdgeCoverageProperty = Shader.PropertyToID("_JChartGeometryEdgeCoverage");
+
         /// <summary>组合图使用的共享边缘抗锯齿材质。</summary>
         private static Material _edgeCoverageMaterial;
 
@@ -56,7 +59,7 @@ namespace JH
             {
                 // 子批次读取根图层决定的材质，普通图层共享包内资产。
                 var source = _source ? _source : this;
-                if (!source._drawEdgeCoverage) return base.defaultMaterial;
+                if (!source._drawEdgeCoverage || SystemInfo.graphicsShaderLevel < 30) return base.defaultMaterial;
 
                 // 首次绘制需要柔化的边缘时加载共享材质，并检查当前平台能否使用。
                 if (!_edgeCoverageMaterial)
@@ -66,14 +69,15 @@ namespace JH
             }
         }
 
-        /// <summary>当前图形是否同时使用默认材质和匹配的边缘顶点格式。</summary>
+        /// <summary>当前材质能否读取组合图的边缘顶点格式。</summary>
         private bool UsesEdgeCoverage
         {
             get
             {
-                // 自定义材质仍会收到原始图元的顶点通道。
+                // 复制的内置材质也可读取边缘参数，普通 UI 材质读取原始通道。
                 var activeMaterial = material;
-                return _edgeCoverageMaterial && activeMaterial == _edgeCoverageMaterial;
+                return activeMaterial && activeMaterial.HasProperty(EdgeCoverageProperty) &&
+                    SystemInfo.graphicsShaderLevel >= 30 && activeMaterial.shader.isSupported;
             }
         }
 
@@ -84,6 +88,9 @@ namespace JH
             get => _source ? _source.material : base.material;
             set => base.material = value;
         }
+
+        /// <summary>CanvasRenderer 采样的材质纹理，空材质纹理使用原生 Graphic 的白纹理。</summary>
+        public override Texture mainTexture => ChartEdgeCoverage.GetMainTexture(material, base.mainTexture);
 
         /// <summary>开始一次图层几何写入。</summary>
         /// <returns>由图层复用的写入缓冲。</returns>

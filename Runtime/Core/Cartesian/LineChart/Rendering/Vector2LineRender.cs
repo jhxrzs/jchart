@@ -39,6 +39,9 @@ namespace JH
         /// </summary>
         private BoundaryHandler BoundaryHandler => boundaryHandler;
 
+        /// <summary>CanvasRenderer 采样的折线材质纹理，未指定时使用 Graphic 的白纹理。</summary>
+        public override Texture mainTexture => ChartEdgeCoverage.GetMainTexture(material, base.mainTexture);
+
         /// <summary>由所有可见顶点共享的当前折线颜色。</summary>
         public override Color color
         {

@@ -94,6 +94,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         // 核查直接提交网格已绑定到可见 uGUI 渲染器。
         var render = chart.GetComponentInChildren<Vector2LineRender>();
         Check(render && render.NoWidthVertexList.Count >= 2 && MeshVisible(render, "_lineMesh"), "legacy line mesh");
+        if (render) VerifyEdgeCoverageSwitch(render.material);
 
         // 同一指针对象的位置变动覆盖新版回调和旧版输入模块复用路径。
         var hover = chart.GetComponentInChildren<LineChartMouseHover>();
@@ -135,6 +136,43 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         chart.AddPoints(new[] { new Vector2(0f, 0f), new Vector2(1f, 0.2f), new Vector2(2f, 0.6f) });
         yield return new WaitForSecondsRealtime(0.12f);
         Check(chart.Data.Count == 3 && render && MeshVisible(render, "_lineMesh"), "line redraw after clear");
+    }
+
+    /// <summary>检查跨版本的抗锯齿开关是否保留原生 UI 属性及折线进度。</summary>
+    /// <param name="lineMaterial">真实独立折线预制体使用的材质。</param>
+    private void VerifyEdgeCoverageSwitch(Material lineMaterial)
+    {
+        // 比较开关前后的材质引用、UI 属性和折线专用参数。
+        var geometryMaterial = Resources.Load<Material>("JChart/ChartGeometryEdgeCoverage");
+        var lineShader = lineMaterial.shader;
+        float amount = lineMaterial.GetFloat("_ChartEffectAmount");
+        Color tint = lineMaterial.GetColor("_Color");
+        var textureScale = lineMaterial.GetTextureScale("_MainTex");
+        var textureOffset = lineMaterial.GetTextureOffset("_MainTex");
+        bool wasEnabled = ChartEdgeCoverage.Enabled;
+        try
+        {
+            // 全局切换只选择编译变体，原始 Shader 和属性值仍可从同一材质读取。
+            ChartEdgeCoverage.Enabled = false;
+            bool disabled = !ChartEdgeCoverage.Enabled;
+            ChartEdgeCoverage.Enabled = true;
+            Check(disabled && ChartEdgeCoverage.Enabled && lineMaterial.shader == lineShader &&
+                lineMaterial.GetFloat("_ChartEffectAmount") == amount && lineMaterial.GetColor("_Color") == tint &&
+                lineMaterial.GetTextureScale("_MainTex") == textureScale &&
+                lineMaterial.GetTextureOffset("_MainTex") == textureOffset,
+                "edge coverage switch preserves stroke material properties");
+
+            // 两个内置 Shader 都保留 UI/Default 的 Sprite Atlas 兼容标记和模板属性。
+            Check(geometryMaterial && lineMaterial.GetTag("CanUseSpriteAtlas", false) == "True" &&
+                geometryMaterial.GetTag("CanUseSpriteAtlas", false) == "True" &&
+                geometryMaterial.HasProperty("_StencilReadMask") && geometryMaterial.HasProperty("_DisableEdgeCoverage") &&
+                lineMaterial.HasProperty("_DisableEdgeCoverage"), "edge coverage materials expose native UI controls");
+        }
+        finally
+        {
+            // 后续样例沿用原先的全局设置。
+            ChartEdgeCoverage.Enabled = wasEnabled;
+        }
     }
 
     /// <summary>核查柱图样例的真实数据与布局切换。</summary>
