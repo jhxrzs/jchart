@@ -12,7 +12,7 @@ namespace JH
     internal sealed class ChartMesh
     {
         /// <summary>
-        ///  当前网格按两个顶点对应一个数据点组织。
+        ///  普通描边截面每点使用两个顶点时可容纳的最大点数。
         /// </summary>
         internal const int MaxPointCount = ushort.MaxValue / 2;
 
@@ -32,7 +32,7 @@ namespace JH
         };
 
         /// <summary>
-        ///  索引由连续点对生成，包围盒由填充顶点时计算。
+        ///  网格索引由绘制拓扑生成，包围盒由写入的顶点计算。
         /// </summary>
         internal const MeshUpdateFlags UploadFlags =
             MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds;
@@ -53,7 +53,7 @@ namespace JH
         private Vertex[] _vertices = System.Array.Empty<Vertex>();
 
         /// <summary>
-        ///  点数变化时重新生成的索引缓冲。
+        ///  跨帧保留的三角形索引缓冲。
         /// </summary>
         private ushort[] _indices = System.Array.Empty<ushort>();
 

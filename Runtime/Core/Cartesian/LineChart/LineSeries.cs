@@ -639,7 +639,7 @@ namespace JH
             RequestRefresh();
         }
 
-        /// <summary>按选定图形风格绘制已经准备的数据路径。</summary>
+        /// <summary>按选定曲线形态生成可见描边片段并填充面积。</summary>
         /// <param name="geometry">当前画面的复用网格。</param>
         /// <param name="projection">已解析的双轴投影。</param>
         /// <param name="points">会出现在画面上的业务记录。</param>
@@ -818,7 +818,7 @@ namespace JH
             return 2d * neighborSlope / (neighborSlope + slope);
         }
 
-        /// <summary>把路径的一小段裁切显示并关联到正确的源区间。</summary>
+        /// <summary>记录裁剪后的描边片段及其源区间，并绘制这一段的面积。</summary>
         /// <param name="geometry">当前正在提交的 Canvas 几何。</param>
         /// <param name="projection">该图的轴投影。</param>
         /// <param name="pair">交互需要的源点组合及基线。</param>

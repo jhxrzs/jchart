@@ -101,7 +101,7 @@ public sealed class JChartMeshValidation : MonoBehaviour
             && line.materialForRendering.GetInt("_Stencil") > 0,
             "移除网格特效后恢复动态网格，并继承父级 Mask 材质");
 
-        // 用相同点数验证普通网格可以切换到带补面的拓扑。
+        // 验证急转能生成补面，并且能在不改变点数时翻转补面方向。
         yield return VerifySharpJoin(chart, line, lineMesh);
 
         // 更新被排队后销毁图表，检查两个运行时网格都释放。
