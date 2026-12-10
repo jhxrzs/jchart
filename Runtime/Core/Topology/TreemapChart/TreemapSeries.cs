@@ -182,7 +182,9 @@ namespace JH
 
             // 内部节点采用暗色底来区分聚合标题和实际叶区。
             if (!leaf) color = Color32.Lerp(color, new Color32(23, 42, 61, 255), 0.70f);
-            geometry.AddRect(box, color);
+            // 使用原记录身份取得图元的独立外观。
+            using (geometry.BeginElement(this, node.Value.RecordId, ChartElementRole.Cell))
+                geometry.AddRect(box, color);
             var amounts = new Vector2(ChartMagnitude.ToFloat(node.Weight), node.Value.Weight);
             _areas.AddRect(box, new ChartHit(Id, node.Index, amounts, 0f, node.Value.RecordId, node.Value.Label));
             float header = showLabel && !leaf ? Header : 0f;

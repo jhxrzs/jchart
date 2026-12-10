@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using JH;
 using TMPro;
@@ -30,6 +31,9 @@ public sealed class CompositeChartSample : MonoBehaviour
 
     /// <summary>标题、图例和运行时刻度使用的示例中文字体。</summary>
     [SerializeField] private TMP_FontAsset sampleFont;
+
+    /// <summary>从保存的编辑树编译得到的三个初始系列。</summary>
+    [SerializeField] private ChartDefinition authoredDefinition;
 
     /// <summary>用于设置绘图区标签字体的复用列表。</summary>
     private readonly List<TMP_Text> _plotLabels = new List<TMP_Text>();
@@ -136,52 +140,81 @@ public sealed class CompositeChartSample : MonoBehaviour
     /// <param name="toolbar">用于系列开关的父节点。</param>
     private void BindData(RectTransform toolbar)
     {
-        // 用星期 ID 对齐三个系列，左轴显示温度，右轴显示人数。
-        var days = new ChartAxis("day", ChartAxisSide.Bottom) { TickCount = 7 };
-        days.SetCategories(new[]
+        // 实际场景直接读取自己编译得到的配置。
+        if (authoredDefinition) _chart.ApplyDefinition(authoredDefinition);
+        else
         {
-            new ChartCategory("mon", "周一"), new ChartCategory("tue", "周二"),
-            new ChartCategory("wed", "周三"), new ChartCategory("thu", "周四"),
-            new ChartCategory("fri", "周五"), new ChartCategory("sat", "周六"),
-            new ChartCategory("sun", "周日")
-        });
-        _chart.AddAxis(days);
-        _chart.AddAxis(new ChartAxis("temp", ChartAxisSide.Left) { Formatter = value => $"{value:0.#}℃" });
-        _chart.AddAxis(new ChartAxis("count", ChartAxisSide.Right) { Formatter = value => $"{value:0} 人" });
-
-        // 创建三个独立系列，柱形先加入使折线可以清楚覆盖柱形。
-        var capacityGroup = new BarSeriesGroup(new ChartAxisBinding("day", "count"), widthRatio: 0.52f);
-        var capacity = _chart.AddSeries(new BarSeries<Capacity>("capacity", "计划运力", capacityGroup,
-            new CapacityMapper(), Plan, point => point.Id));
-        var temperature = _chart.AddSeries(new LineSeries<Reading>("temperature", "气温", new ChartAxisBinding("day", "temp"),
-            new TemperatureMapper(), Temperature, identify: point => point.Id));
-        var arrivals = _chart.AddSeries(new LineSeries<Vector2>("arrivals", "到站人数", new ChartAxisBinding("day", "count"),
-            new VectorMapper(), Traffic));
-        temperature.Width = arrivals.Width = 3f;
-
-        // 明确保留一次温度缺测，展示当前折线断点行为。
-        capacity.AddPoints(new[]
-        {
-            new Capacity(301, "mon", 820), new Capacity(302, "tue", 920), new Capacity(303, "wed", 850),
-            new Capacity(304, "thu", 1000), new Capacity(305, "fri", 1120), new Capacity(306, "sat", 1250),
-            new Capacity(307, "sun", 1080)
-        });
-        temperature.AddPoints(new[]
-        {
-            new Reading(101, 0, 17.2f), new Reading(102, 1, 20.4f), new Reading(103, 2, 21.6f),
-            new Reading(104, 3, float.NaN), new Reading(105, 4, 25.1f), new Reading(106, 5, 23.4f),
-            new Reading(107, 6, 20.3f)
-        });
-        arrivals.AddPoints(new[]
-        {
-            new Vector2(0, 610), new Vector2(1, 785), new Vector2(2, 720), new Vector2(3, 850),
-            new Vector2(4, 1005), new Vector2(5, 1160), new Vector2(6, 905)
-        });
+            // 通过代码创建的样例同样使用类型化定义安装。
+            var axes = new List<ChartAxisDefinition>();
+            var series = new List<ChartSeriesDefinition>();
+            CreateAuthoringData(axes.Add, series.Add);
+            var definition = ScriptableObject.CreateInstance<ChartDefinition>();
+            definition.SetContents(axes.ToArray(), series.ToArray());
+            _chart.ApplyDefinition(definition);
+            Destroy(definition);
+        }
 
         // 每个按钮操作自己的系列，轴范围按可见数据重新计算。
-        AddToggle(toolbar, temperature, Temperature, 0f);
-        AddToggle(toolbar, arrivals, Traffic, 158f);
-        AddToggle(toolbar, capacity, Plan, 316f);
+        AddToggle(toolbar, _chart.GetSeries("temperature"), Temperature, 0f);
+        AddToggle(toolbar, _chart.GetSeries("arrivals"), Traffic, 158f);
+        AddToggle(toolbar, _chart.GetSeries("capacity"), Plan, 316f);
+    }
+
+    /// <summary>将双轴、多系列组合图的初始数据交给搭图工具。</summary>
+    /// <param name="addAxis">接收每根横纵轴的操作。</param>
+    /// <param name="addSeries">按绘制顺序接收三组数据的操作。</param>
+    public static void CreateAuthoringData(Action<ChartAxisDefinition> addAxis, Action<ChartSeriesDefinition> addSeries)
+    {
+        // 三个系列共享星期类目，两个纵轴分别表示温度和客流。
+        var days = new[]
+        {
+            new ChartCategoryDefinition("mon", "周一"), new ChartCategoryDefinition("tue", "周二"),
+            new ChartCategoryDefinition("wed", "周三"), new ChartCategoryDefinition("thu", "周四"),
+            new ChartCategoryDefinition("fri", "周五"), new ChartCategoryDefinition("sat", "周六"),
+            new ChartCategoryDefinition("sun", "周日")
+        };
+        addAxis(new ChartAxisDefinition("day", ChartAxisSide.Bottom, tickCount: 7, categories: days));
+        addAxis(new ChartAxisDefinition("temp", ChartAxisSide.Left, numberFormat: "0.#'℃'"));
+        addAxis(new ChartAxisDefinition("count", ChartAxisSide.Right, numberFormat: "0' 人'"));
+
+        // 柱形先加入，后面的两个折线系列覆盖在柱形上。
+        var capacity = new BarSeriesDefinition();
+        capacity.SetIdentity("capacity", "计划运力");
+        capacity.SetLayout("day", "count", widthRatio: 0.52f);
+        capacity.SetRecords(Plan, new[]
+        {
+            new ChartBarRecord(301, "mon", 820), new ChartBarRecord(302, "tue", 920),
+            new ChartBarRecord(303, "wed", 850), new ChartBarRecord(304, "thu", 1000),
+            new ChartBarRecord(305, "fri", 1120), new ChartBarRecord(306, "sat", 1250),
+            new ChartBarRecord(307, "sun", 1080)
+        });
+        addSeries(capacity);
+
+        // 温度系列保留一次真实的缺测记录和两个独立可见的路径。
+        var temperature = new LineSeriesDefinition { HorizontalAxis = "day", VerticalAxis = "temp",
+            Color = Temperature, Width = 3f };
+        temperature.SetIdentity("temperature", "气温");
+        temperature.AddPoints(new[]
+        {
+            new LineRecord(101, new Vector2(0, 17.2f)), new LineRecord(102, new Vector2(1, 20.4f)),
+            new LineRecord(103, new Vector2(2, 21.6f)), new LineRecord(104, new Vector2(3, 0f), true),
+            new LineRecord(105, new Vector2(4, 25.1f)), new LineRecord(106, new Vector2(5, 23.4f)),
+            new LineRecord(107, new Vector2(6, 20.3f))
+        });
+        addSeries(temperature);
+
+        // 到站人数从同一星期类目读取，使用人数纵轴。
+        var arrivals = new LineSeriesDefinition { HorizontalAxis = "day", VerticalAxis = "count",
+            Color = Traffic, Width = 3f };
+        arrivals.SetIdentity("arrivals", "到站人数");
+        arrivals.AddPoints(new[]
+        {
+            new LineRecord(201, new Vector2(0, 610)), new LineRecord(202, new Vector2(1, 785)),
+            new LineRecord(203, new Vector2(2, 720)), new LineRecord(204, new Vector2(3, 850)),
+            new LineRecord(205, new Vector2(4, 1005)), new LineRecord(206, new Vector2(5, 1160)),
+            new LineRecord(207, new Vector2(6, 905))
+        });
+        addSeries(arrivals);
     }
 
     /// <summary>更新鼠标对应的业务记录说明。</summary>
@@ -296,102 +329,5 @@ public sealed class CompositeChartSample : MonoBehaviour
         label.alignment = TextAlignmentOptions.MidlineLeft;
         label.raycastTarget = false;
         return label;
-    }
-
-    /// <summary>传感器系统中的温度原始记录。</summary>
-    private readonly struct Reading
-    {
-        /// <summary>传感器记录标识。</summary>
-        internal readonly long Id;
-
-        /// <summary>样例中对应的日期位置。</summary>
-        internal readonly float Day;
-
-        /// <summary>实际温度值。</summary>
-        internal readonly float Value;
-
-        /// <summary>创建可交互的温度记录。</summary>
-        /// <param name="id">记录标识。</param>
-        /// <param name="day">日期位置。</param>
-        /// <param name="value">当天温度。</param>
-        internal Reading(long id, float day, float value)
-        {
-            // 业务模型保留需要在交互中展示的原始信息。
-            Id = id;
-            Day = day;
-            Value = value;
-        }
-    }
-
-    /// <summary>运输计划中的原始运力配置。</summary>
-    private readonly struct Capacity
-    {
-        /// <summary>计划记录标识。</summary>
-        internal readonly long Id;
-
-        /// <summary>计划对应的日期类别。</summary>
-        internal readonly string Day;
-
-        /// <summary>计划运送的人数。</summary>
-        internal readonly float Value;
-
-        /// <summary>创建一条计划配置。</summary>
-        /// <param name="id">记录标识。</param>
-        /// <param name="day">业务日期标识。</param>
-        /// <param name="value">计划运力。</param>
-        internal Capacity(long id, string day, float value)
-        {
-            // 保持业务类别和绘图位置独立。
-            Id = id;
-            Day = day;
-            Value = value;
-        }
-    }
-
-    /// <summary>将温度传感器点映射到日期和数值轴。</summary>
-    private sealed class TemperatureMapper : ILinePointMapper<Reading>
-    {
-        /// <summary>读取当天的轴值和温度。</summary>
-        /// <param name="point">原始温度记录。</param>
-        /// <param name="axisPoint">当前折线的轴坐标。</param>
-        /// <returns>当天读数可绘制时返回 true。</returns>
-        public bool TryMap(in Reading point, out Vector2 axisPoint)
-        {
-            // 缺测记录保留原始身份，并在画面中表现为断点。
-            axisPoint = new Vector2(point.Day, point.Value);
-            return !float.IsNaN(point.Value) && !float.IsInfinity(point.Value);
-        }
-    }
-
-    /// <summary>用 Vector2 的分量直接表示日期和人数。</summary>
-    private sealed class VectorMapper : ILinePointMapper<Vector2>
-    {
-        /// <summary>取得已经准备好的两根轴的值。</summary>
-        /// <param name="point">到达人数记录。</param>
-        /// <param name="axisPoint">对应的数值坐标。</param>
-        /// <returns>记录具有可用轴值时返回 true。</returns>
-        public bool TryMap(in Vector2 point, out Vector2 axisPoint)
-        {
-            // 数据有限性由系列准备层统一检查。
-            axisPoint = point;
-            return true;
-        }
-    }
-
-    /// <summary>为柱形提取业务日期身份与计划运力。</summary>
-    private sealed class CapacityMapper : IBarPointMapper<Capacity>
-    {
-        /// <summary>读取计划中的类别和值。</summary>
-        /// <param name="point">原始计划记录。</param>
-        /// <param name="category">日期标识。</param>
-        /// <param name="value">预计人数。</param>
-        /// <returns>计划具有有效类目时返回 true。</returns>
-        public bool TryMap(in Capacity point, out string category, out float value)
-        {
-            // 轴负责将该身份转换为当前绘制顺序的柱槽。
-            category = point.Day;
-            value = point.Value;
-            return category != null;
-        }
     }
 }

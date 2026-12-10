@@ -8,7 +8,7 @@ namespace JH
     /// <summary>
     ///  在一个绘图区图层内构造可重复使用的 UI 几何。
     /// </summary>
-    public sealed class ChartGeometry
+    public sealed partial class ChartGeometry
     {
         /// <summary>每块网格留给 uGUI 的安全顶点余量。</summary>
         private const int MaxVerticesPerBatch = 60000;
@@ -61,6 +61,8 @@ namespace JH
             // 每个批次在下次实际使用前清空自身缓冲。
             BatchCount = 0;
             HasEdgeCoverage = false;
+            HasBatchMaterials = false;
+            _elementAppearance = default;
         }
 
         /// <summary>向图层添加三角形。</summary>
@@ -435,20 +437,34 @@ namespace JH
         /// <returns>能够容纳当前图元的批次。</returns>
         private Batch GetBatch(int vertices)
         {
-            // 常见的小图在同一个 Graphic 内提交。
+            // 连续图形只有在材质相同并且剩余容量足够时才合并。
             var current = BatchCount > 0 ? _batches[BatchCount - 1] : null;
-            if (current != null && current.Vertices.Count + vertices <= MaxVerticesPerBatch) return current;
+            var material = _elementAppearance.Material;
+            if (current == null || current.Vertices.Count + vertices > MaxVerticesPerBatch ||
+                !ReferenceEquals(current.Material, material))
+            {
+                // 从连续批次缓存取出下一组，维持图形原有的覆盖顺序。
+                if (BatchCount == _batches.Count) _batches.Add(new Batch());
+                current = _batches[BatchCount++];
+                current.Clear();
+                current.Material = material;
+                if (material) HasBatchMaterials = true;
+            }
 
-            // 超过单 Graphic 限制时分批，同时保留之前创建的缓冲容量。
-            if (BatchCount == _batches.Count) _batches.Add(new Batch());
-            current = _batches[BatchCount++];
-            current.Clear();
+            // 颜色可以与前一个图元不同，并写入当前图元新增的顶点。
+            current.OverrideColor = _elementAppearance.Color;
             return current;
         }
 
         /// <summary>一个独立 uGUI Graphic 的几何缓冲。</summary>
         private sealed class Batch
         {
+            /// <summary>Canvas 提交这个批次时使用的独立材质。</summary>
+            internal Material Material { get; set; }
+
+            /// <summary>后续写入顶点时可选的覆盖颜色。</summary>
+            internal Color32? OverrideColor { get; set; }
+
             /// <summary>按图元写入顺序排列的顶点。</summary>
             internal readonly List<PackedVertex> Vertices = new List<PackedVertex>();
 
@@ -542,7 +558,7 @@ namespace JH
             internal void AddVertex(Vector2 position, Color32 color, Vector2 uv)
             {
                 // 基础图元与经过 uGUI 特效的顶点共用同一个批次入口。
-                AddVertex(new PackedVertex(position, color, uv));
+                AddVertex(new PackedVertex(position, OverrideColor ?? color, uv));
             }
 
             /// <summary>保存含有抗锯齿参数的原始图元顶点。</summary>
@@ -554,7 +570,7 @@ namespace JH
             {
                 // 保持位置及颜色，边缘参数与原有纹理坐标使用同一通道。
                 HasEdgeCoverage = true;
-                AddVertex(new PackedVertex(position, color, uv, edgeCoverage));
+                AddVertex(new PackedVertex(position, OverrideColor ?? color, uv, edgeCoverage));
             }
 
             /// <summary>追加网格特效输出的顶点并记录实际深度。</summary>

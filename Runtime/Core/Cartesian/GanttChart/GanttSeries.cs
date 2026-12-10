@@ -231,14 +231,18 @@ namespace JH
                 var b = new Vector2(x0, y + half);
                 var c = new Vector2(Mathf.Min(graph.xMax, x0 + half), y);
                 var d = new Vector2(x0, y - half);
-                geometry.AddQuad(a, b, c, d, task.Color);
+                // 使用原记录身份取得图元的独立外观。
+                using (geometry.BeginElement(this, task.RecordId, ChartElementRole.Interval))
+                    geometry.AddQuad(a, b, c, d, task.Color);
                 _areas.AddQuad(a, b, c, d, hit);
             }
             else if (x0 < x1)
             {
                 // 长区间可容纳外部标题，短区间仍保留原始数据拾取。
                 var bounds = Rect.MinMaxRect(x0, y - half, x1, y + half);
-                geometry.AddRect(bounds, task.Color);
+                // 使用原记录身份取得图元的独立外观。
+                using (geometry.BeginElement(this, task.RecordId, ChartElementRole.Interval))
+                    geometry.AddRect(bounds, task.Color);
                 _areas.AddRect(bounds, hit);
                 if (bounds.width >= 83f && row >= 24f)
                     _labels.Add(task.Label, bounds.center, 12f, new Color32(19, 35, 48, 255), bounds.width - 9f);

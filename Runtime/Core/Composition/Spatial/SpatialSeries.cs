@@ -71,7 +71,7 @@ namespace JH
                 // 让形状提供业务世界空间，统一组件完成投影和排序。
                 _world.Begin(_view, frame.PlotRect, _labels);
                 DrawWorld(_world);
-                _world.Write(geometry, _areas);
+                _world.Write(geometry, _areas, this);
             }
 
             // 网格切换后发布同一版已投影面积。

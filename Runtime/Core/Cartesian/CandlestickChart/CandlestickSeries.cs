@@ -165,7 +165,9 @@ namespace JH
             bool wick = projection.TryProjectSegment(new Vector2(value.X, value.Low),
                 new Vector2(value.X, value.High), out var bottom, out var top) &&
                 (top - bottom).sqrMagnitude >= 0.000001f;
-            if (wick) geometry.AddLine(bottom, top, 1.5f, color);
+            // 使用原记录身份取得图元的独立外观。
+            using (geometry.BeginElement(this, value.RecordId, ChartElementRole.Interval))
+                if (wick) geometry.AddLine(bottom, top, 1.5f, color);
 
             // 实体 X 边界在投影前保留双精度，避免窄蜡烛在时间戳上缩成一个值。
             Rect body = default;
@@ -178,13 +180,17 @@ namespace JH
                 {
                     // 普通蜡烛的可见实体由两轴裁剪交集组成。
                     body = Rect.MinMaxRect(x.x, y.x, x.y, y.y);
-                    geometry.AddRect(body, color);
+                    // 使用原记录身份取得图元的独立外观。
+                    using (geometry.BeginElement(this, value.RecordId, ChartElementRole.Interval))
+                        geometry.AddRect(body, color);
                     hasBody = true;
                 }
                 else if (value.Open == value.Close && x.y - x.x >= 0.001f)
                 {
                     // 十字星保留实际提交的横向描边。
-                    geometry.AddLine(new Vector2(x.x, y.x), new Vector2(x.y, y.x), 2f, color);
+                    // 使用原记录身份取得图元的独立外观。
+                    using (geometry.BeginElement(this, value.RecordId, ChartElementRole.Interval))
+                        geometry.AddLine(new Vector2(x.x, y.x), new Vector2(x.y, y.x), 2f, color);
                     body = Rect.MinMaxRect(x.x, y.x - 1f, x.y, y.x + 1f);
                     hasBody = true;
                 }

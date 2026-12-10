@@ -703,8 +703,13 @@ namespace JH
                 var endJoin = ChartStrokeJoin.Create(direction, outgoing, halfWidth);
 
                 // 先绘制线身再补外角，下一段共用当前计算出的接头。
-                geometry.AddStrokePiece(segment.Start, segment.End, in startJoin, in endJoin, _color);
-                geometry.AddStrokeBevel(segment.End, in endJoin, _color);
+                using (geometry.BeginElement(this, segment.First.Id, ChartElementRole.Segment,
+                    otherRecordId: segment.Second.Id.GetValueOrDefault()))
+                {
+                    // 接头小三角形随进入该接头的线段绘制。
+                    geometry.AddStrokePiece(segment.Start, segment.End, in startJoin, in endJoin, _color);
+                    geometry.AddStrokeBevel(segment.End, in endJoin, _color);
+                }
                 startJoin = endJoin;
             }
         }
@@ -830,7 +835,15 @@ namespace JH
             Vector2 b, float from, float to)
         {
             // 面积可与绘图区相交，即使它的描边位于整个视口之外。
-            if (_fill.a != 0 && a.x != b.x) DrawFill(geometry, in projection, a, b, pair.Baseline);
+            if (_fill.a != 0 && a.x != b.x)
+            {
+                // 同一个业务区间插值得到的所有片段共用自己的面积外观。
+                using (geometry.BeginElement(this, pair.First.Id, ChartElementRole.Area,
+                    otherRecordId: pair.Last.Id.GetValueOrDefault()))
+                    DrawFill(geometry, in projection, a, b, pair.Baseline);
+            }
+
+            // 描边继续按真实可见区间裁切。
             if (_width <= 0f || a.Equals(b)) return;
             if (!projection.TryProjectSegment(a, b, out var start, out var end,
                 out double enter, out double exit) || (end - start).sqrMagnitude < 0.000001f)

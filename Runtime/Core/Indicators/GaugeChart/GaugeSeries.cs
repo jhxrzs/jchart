@@ -74,19 +74,25 @@ namespace JH
             {
                 // 依次叠加范围色带、刻度和实际指针。
                 var center = plot.center;
-                geometry.AddSector(center, radius * 0.88f, radius, StartAngle, Sweep, Track);
+                // 以独立的轨道图元保存默认外观。
+                using (geometry.BeginElement(this, 0, ChartElementRole.Track))
+                    geometry.AddSector(center, radius * 0.88f, radius, StartAngle, Sweep, Track);
                 float previous = 0f;
+                int ordinal = 0;
                 foreach (var band in _bands)
                 {
                     // 区间之间共用端点，尾部仍能显示基础轨道。
-                    geometry.AddSector(center, radius * 0.88f, radius, StartAngle + Sweep * previous,
-                        Sweep * (band.EndRatio - previous), band.Color);
+                    using (geometry.BeginElement(this, 0, ChartElementRole.Sector, ordinal++))
+                        geometry.AddSector(center, radius * 0.88f, radius, StartAngle + Sweep * previous,
+                            Sweep * (band.EndRatio - previous), band.Color);
                     previous = band.EndRatio;
                 }
 
                 // 轨道刻度和中心读数在换算范围内共用相同角度尺度。
                 DrawTicks(geometry, labels, center, radius);
-                if (Current.HasValue) DrawPointer(geometry, center, radius, Current.Value);
+                // 按当前读数绑定此指示图元。
+                using (geometry.BeginElement(this, Current?.Data.RecordId, ChartElementRole.Indicator))
+                    if (Current.HasValue) DrawPointer(geometry, center, radius, Current.Value);
                 if (radius >= 50f)
                 {
                     // 中心区域可以同时显示实际读数和业务名称。

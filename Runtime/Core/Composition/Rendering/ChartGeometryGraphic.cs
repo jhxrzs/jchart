@@ -55,6 +55,15 @@ namespace JH
         /// <summary>在同一个多采样目标中绘制的原始网格批次。</summary>
         private readonly List<Mesh> _multisampleSources = new List<Mesh>();
 
+        /// <summary>附带材质覆盖时，按提交顺序复用各批使用的材质列表。</summary>
+        private List<Material> _multisampleMaterials;
+
+        /// <summary>前一次提交是否需要同步批次各自的 Canvas 材质。</summary>
+        private bool _hadBatchMaterials;
+
+        /// <summary>根图层设置的默认材质。</summary>
+        private Material LayerMaterial => base.material;
+
         /// <summary>是否由此组件负责根图层的抗锯齿和合成。</summary>
         protected override bool OwnsChartPresentation => !_source;
 
@@ -91,11 +100,18 @@ namespace JH
             }
         }
 
-        /// <summary>同一图层内的额外批次共用根组件的材质。</summary>
+        /// <summary>读取该批图元的材质，未覆盖时沿用根图层材质。</summary>
         public override Material material
         {
-            // 实例读取共同的基础材质，遮罩材质仍由每个 Graphic 各自管理。
-            get => _source ? _source.material : base.material;
+            get
+            {
+                // 每个批次仍独立应用自己在 Canvas 中所需的遮罩。
+                var source = _source ? _source : this;
+                var batchMaterial = (source._presentation ?? source._displayed).GetBatchMaterial(_batch);
+                return batchMaterial ? batchMaterial : source.LayerMaterial;
+            }
+
+            // 从脚本设置的材质是整个根图层的默认值。
             set => base.material = value;
         }
 
@@ -132,6 +148,11 @@ namespace JH
                     // 使用整个特效输出的实际三角形数确定安全批次。
                     PreparePresentation();
                     SyncOverflow();
+
+                    // 有覆盖或刚移除覆盖时，让所有活动批次同步各自的材质。
+                    bool hasBatchMaterials = _presentation.HasBatchMaterials;
+                    if (hasBatchMaterials || _hadBatchMaterials) SetMaterialDirty();
+                    _hadBatchMaterials = hasBatchMaterials;
                 }
                 finally
                 {
@@ -174,16 +195,27 @@ namespace JH
             // 根图形将分批网格合并到同一个多采样目标，保持跨批次边界与顺序。
             _multisampleSources.Clear();
             int count = geometry.BatchCount;
+            List<Material> batchMaterials = null;
             if (WantsChartMultisampling && count > 0)
             {
                 // 首批已提交，其余批次沿用对应子 Graphic 的可复用网格。
                 _multisampleSources.Add(_upload.UploadedMesh);
+                if (geometry.HasBatchMaterials)
+                {
+                    // 材质覆盖的批次与其网格使用完全相同的顺序。
+                    if (_multisampleMaterials == null) _multisampleMaterials = new List<Material>();
+                    batchMaterials = _multisampleMaterials;
+                    batchMaterials.Add(material);
+                }
+
+                // 每个子批次提交自身材质支持的顶点格式。
                 for (int i = 1; i < count; i++)
                 {
                     // 根与子批次使用完全相同的局部坐标。
                     var child = _overflow[i - 1];
-                    geometry.SubmitBatch(i, child._upload, child.canvasRenderer, UsesEdgeCoverage);
+                    geometry.SubmitBatch(i, child._upload, child.canvasRenderer, child.UsesEdgeCoverage);
                     _multisampleSources.Add(child._upload.UploadedMesh);
+                    batchMaterials?.Add(child.material);
                 }
             }
             else if (IsCompositingChartMesh)
@@ -193,17 +225,18 @@ namespace JH
                 {
                     // 根与子批次可能在同一重建队列的不同位置。
                     var child = _overflow[i - 1];
-                    geometry.SubmitBatch(i, child._upload, child.canvasRenderer, UsesEdgeCoverage);
+                    geometry.SubmitBatch(i, child._upload, child.canvasRenderer, child.UsesEdgeCoverage);
                 }
             }
 
             // 使用原根组件显示解析结果，子批次保留自身控制对象。
-            if (TryPresentChartMeshes(_multisampleSources))
+            if (TryPresentChartMeshes(_multisampleSources, batchMaterials))
             {
                 // 已在同一目标绘制过子批次，避免原 Canvas 重复叠加。
                 for (int i = 1; i < count; i++) _overflow[i - 1].canvasRenderer.SetMesh(null);
             }
             _multisampleSources.Clear();
+            batchMaterials?.Clear();
         }
 
         /// <summary>按 uGUI 组件顺序生成 Mesh 特效，再分配 Canvas 批次。</summary>
@@ -243,6 +276,7 @@ namespace JH
                     // 顶点流保留原始效果绘制顺序，并以实际顶点数约束提交。
                     _effectStream.Clear();
                     helper.GetUIVertexStream(_effectStream);
+                    _modified.SetEffectMaterial(_displayed.GetBatchMaterial(index));
                     _modified.AppendTriangleStream(_effectStream);
                 }
             }
@@ -292,7 +326,10 @@ namespace JH
         {
             // 所有批次使用完全相同的图层尺寸与原点。
             var child = new GameObject("Geometry batch", typeof(RectTransform));
+            child.hideFlags = gameObject.hideFlags;
             child.SetActive(false);
+
+            // 保持各批次在同一绘图区内使用同一投影。
             var rect = (RectTransform)child.transform;
             rect.SetParent(transform, false);
             rect.SetSiblingIndex(batch - 1);

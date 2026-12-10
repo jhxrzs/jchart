@@ -136,8 +136,9 @@ namespace JH
 
         /// <summary>用原 Graphic 合成同一绘制层的所有网格。</summary>
         /// <param name="sources">已生成的本地网格，按原绘制顺序排列。</param>
+        /// <param name="materials">为各批次指定的材质，空值表示使用同一张材质。</param>
         /// <returns>已经以解析纹理替换当前绘制时返回 true。</returns>
-        protected bool TryPresentChartMeshes(IReadOnlyList<Mesh> sources)
+        protected bool TryPresentChartMeshes(IReadOnlyList<Mesh> sources, IReadOnlyList<Material> materials = null)
         {
             // 直接绘制已经由调用方准备，设备或材质不适用时保留原网格。
             bool wasCompositing = IsCompositingChartMesh;
@@ -155,7 +156,7 @@ namespace JH
             {
                 // 限制资源在确实使用本地多采样的活动图层内。
                 if (_target == null) _target = new ChartMultisampleTarget();
-                if (_target.Render(sources, original, mainTexture, _screenScale, _pixelOffset))
+                if (_target.Render(sources, original, mainTexture, _screenScale, _pixelOffset, materials))
                 {
                     // 通过原 CanvasRenderer 提交，沿用深度、遮罩和射线检测。
                     canvasRenderer.SetMesh(_target.CompositeMesh);

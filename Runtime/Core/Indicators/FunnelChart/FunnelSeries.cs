@@ -109,7 +109,9 @@ namespace JH
 
                 // 同一组角点用于几何和拾取，较薄阶段省略文字。
                 var color = GetColor(point);
-                geometry.AddQuad(a, b, c, d, color);
+                // 使用原记录身份取得图元的独立外观。
+                using (geometry.BeginElement(this, point.Data.RecordId, ChartElementRole.Area))
+                    geometry.AddQuad(a, b, c, d, color);
                 _areas.AddQuad(a, b, c, d, new ChartHit(Id, point.Index, new Vector2(ratio, point.Data.Value),
                     0f, point.Data.RecordId, point.Data.Label));
                 if (row >= 19f)

@@ -12,7 +12,7 @@ namespace JH
     /// </summary>
     [RequireComponent(typeof(RectTransform))]
     [AddComponentMenu("JH Chart/Plot Chart")]
-    public sealed class PlotChart : MonoBehaviour, IChart
+    public sealed partial class PlotChart : MonoBehaviour, IChart
     {
         /// <summary>当前绘图区的默认目标刷新频率。</summary>
         private const int DefaultFrameRate = 30;
@@ -334,6 +334,11 @@ namespace JH
         {
             // 各系列共享左下角为原点的坐标基准。
             var layer = new GameObject(name, typeof(RectTransform));
+#if UNITY_EDITOR
+            // 预览图层由图表重建，编辑场景只保存搭图对象和配置。
+            if (!Application.IsPlaying(gameObject)) layer.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
+#endif
+            // 所有系列与标签使用相同的局部坐标系。
             var rect = (RectTransform)layer.transform;
             rect.SetParent(transform, false);
             rect.anchorMin = Vector2.zero;
@@ -355,8 +360,13 @@ namespace JH
         /// <summary>启用新一轮刷新周期。</summary>
         private void OnEnable()
         {
-            // 当前数据即使在禁用期间更新，也会在重新启用后绘制。
-            if (Application.isPlaying) Scheduler.Enable();
+            // 序列化的定义在第一次启用时安装，后续开关保留运行时数据。
+            if (Application.isPlaying)
+            {
+                // 启用调度后提交已经写入或建立的首帧数据。
+                Scheduler.Enable();
+                if (definition && !_definitionApplied) ApplyDefinition(definition);
+            }
             _forceSeriesPresentation = true;
             RequestPlotRefresh();
         }

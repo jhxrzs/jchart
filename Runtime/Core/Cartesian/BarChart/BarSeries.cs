@@ -43,7 +43,9 @@ namespace JH
                 {
                     // 超出视窗或无面积的柱子没有可见几何。
                     if (!projection.TryProjectRect(column.Start, column.End, out var rect)) continue;
-                    geometry.AddRect(rect, Color);
+                    // 使用原记录身份取得图元的独立外观。
+                    using (geometry.BeginElement(this, column.Origin.Id, ChartElementRole.Column))
+                        geometry.AddRect(rect, Color);
                     _pending.Add(new VisibleColumn(rect, column));
                 }
             }

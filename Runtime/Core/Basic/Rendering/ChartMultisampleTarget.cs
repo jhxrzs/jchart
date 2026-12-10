@@ -61,6 +61,18 @@ namespace JH
             return GetStyle(source.shader) >= 0;
         }
 
+        /// <summary>检查材质是否可以作为一批图元在离屏目标内绘制。</summary>
+        /// <param name="material">该批 Canvas 图形的原材质。</param>
+        /// <returns>离屏目标可以保留此材质的行为时返回 true。</returns>
+        private static bool CanCapture(Material material)
+        {
+            // 特殊混合、模板写入和显式禁用抗锯齿交给原 Canvas。
+            return Supports(material) && !material.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF") &&
+                (!material.HasProperty("_ColorMask") || material.GetFloat("_ColorMask") == 15f) &&
+                (!material.HasProperty("_StencilOp") || material.GetFloat("_StencilOp") == (float)StencilOp.Keep) &&
+                (!material.HasProperty("_StencilComp") || material.GetFloat("_StencilComp") == (float)CompareFunction.Always);
+        }
+
         /// <summary>读取源 Shader 的采样方式，避免每帧反复读取原生字符串。</summary>
         /// <param name="shader">待绘制的 Shader。</param>
         /// <returns>普通 UI、折线、面积的样式编号，不支持时返回负值。</returns>
@@ -88,19 +100,24 @@ namespace JH
         /// <param name="screenScale">图层局部坐标到屏幕的每轴像素倍率。</param>
         /// <param name="pixelOffset">图层原点相对于屏幕像素网格的小数偏移。</param>
         /// <returns>合成资源已成功绘制时返回 true。</returns>
+        /// <param name="materials">与网格依次对应的独立材质，空值表示使用图层材质。</param>
         internal bool Render(IReadOnlyList<Mesh> meshes, Material source, Texture texture, Vector2 screenScale,
-            Vector2 pixelOffset)
+            Vector2 pixelOffset, IReadOnlyList<Material> materials = null)
         {
             // 首次使用时加载打进 Player 的 Shader。
             if (meshes.Count == 0 || !CompositeMaterial) return false;
             var capture = GetMaterial(ref _capture, "JChart/PlotMultisampleCapture");
             if (!capture) return false;
 
-            // 自带模板写入或特殊颜色通道的材质继续交给原 Canvas。
-            if ((source.HasProperty("_ColorMask") && source.GetFloat("_ColorMask") != 15f) ||
-                (source.HasProperty("_StencilOp") && source.GetFloat("_StencilOp") != (float)StencilOp.Keep) ||
-                (source.HasProperty("_StencilComp") && source.GetFloat("_StencilComp") != (float)CompareFunction.Always))
-                return false;
+            // 含自定义材质的混合图层整体交给 Canvas，避免改变透明覆盖顺序。
+            if (!CanCapture(source)) return false;
+            if (materials != null)
+            {
+                // 申请离屏目标之前确认每个连续批次都能共享这个目标。
+                if (materials.Count != meshes.Count) return false;
+                foreach (var material in materials)
+                    if (!CanCapture(material)) return false;
+            }
 
             // 合并相同图层的分批几何，让透明形状和相邻色块共享同一次解析。
             var bounds = meshes[0].bounds;
@@ -139,16 +156,32 @@ namespace JH
             try
             {
                 // 以局部网格的包围盒为正交投影，裁切和排序仍由原 Canvas 完成。
-                PrepareProperties(source, texture);
                 float sx = 2f / (max.x - min.x);
                 float sy = 2f / (max.y - min.y);
-                _properties.SetVector("_PlotProjection", new Vector4(sx, sy, -1f - min.x * sx, -1f - min.y * sy));
+                var projection = new Vector4(sx, sy, -1f - min.x * sx, -1f - min.y * sy);
+                if (materials == null)
+                {
+                    // 同材质图层只需提交一次采样参数。
+                    PrepareProperties(source, texture);
+                    _properties.SetVector("_PlotProjection", projection);
+                }
+
+                // 完整图层绘制到同一个多采样目标。
                 _commands.SetRenderTarget(surface);
                 _commands.SetViewport(new Rect(0, 0, descriptor.width, descriptor.height));
                 _commands.ClearRenderTarget(false, true, Color.clear);
                 for (int i = 0; i < meshes.Count; i++)
                 {
-                    // 源网格不需要额外提交或重建。
+                    // 混合材质的各批次独立设置纹理和颜色，保留原绘制顺序。
+                    if (materials != null)
+                    {
+                        // 与 Canvas 直绘保持相同的材质纹理。
+                        var batchMaterial = materials[i];
+                        PrepareProperties(batchMaterial, ChartEdgeCoverage.GetMainTexture(batchMaterial, null));
+                        _properties.SetVector("_PlotProjection", projection);
+                    }
+
+                    // 复用已经交给 Canvas 的源网格。
                     _commands.DrawMesh(meshes[i], Matrix4x4.identity, capture, 0, 0, _properties);
                 }
 

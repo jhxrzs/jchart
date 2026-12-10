@@ -87,7 +87,9 @@ namespace JH
                 float progress = Mathf.Clamp01(point.Data.Value / _maximum);
 
                 // 背景轨道留在同一条圆环内，只有实际进度进入业务命中。
-                geometry.AddSector(center, inside, outside, StartAngle, 360f, _trackColor);
+                // 以独立的轨道图元保存默认外观。
+                using (geometry.BeginElement(this, point.Data.RecordId, ChartElementRole.Track))
+                    geometry.AddSector(center, inside, outside, StartAngle, 360f, _trackColor);
                 DrawValueSector(geometry, center, point, inside, outside, StartAngle, Direction * 360f * progress, progress);
             }
         }

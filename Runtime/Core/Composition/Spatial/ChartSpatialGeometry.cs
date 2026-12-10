@@ -76,7 +76,9 @@ namespace JH
         /// <param name="width">实际 Canvas 局部宽度。</param>
         /// <param name="color">描边颜色。</param>
         /// <param name="hit">与线段对应的可选拾取结果。</param>
-        public void AddLine(Vector3 a, Vector3 b, float width, Color32 color, ChartHit? hit = null)
+        /// <param name="otherRecordId">线段另一端独立的业务记录标识。</param>
+        public void AddLine(Vector3 a, Vector3 b, float width, Color32 color, ChartHit? hit = null,
+            long otherRecordId = 0)
         {
             // 将长段分割后按各个子区间排序，能保留多次深度遮挡变化。
             if (!ChartRuntimeCompatibility.IsFinite(width) || width <= 0f || color.a == 0 ||
@@ -93,7 +95,7 @@ namespace JH
                     // 用实际描边四角作为拾取边界。
                     var normal = new Vector2(-direction.y, direction.x).normalized * (width * 0.5f);
                     _faces.Add(new Face(from - normal, from + normal, next + normal, next - normal,
-                        (depth + current) * 0.5f, color, hit, true, _faces.Count));
+                        (depth + current) * 0.5f, color, hit, true, _faces.Count, ChartElementRole.Segment, otherRecordId));
                 }
 
                 // 下一小段从已经投影的端点继续。
@@ -147,24 +149,29 @@ namespace JH
         /// <summary>按从远到近的顺序提交真实面片和它们的命中区域。</summary>
         /// <param name="geometry">Canvas 网格组合器。</param>
         /// <param name="areas">当前显示帧的交互面积。</param>
-        internal void Write(ChartGeometry geometry, ChartAreaHits areas)
+        /// <param name="series">当前输出空间几何的业务系列。</param>
+        internal void Write(ChartGeometry geometry, ChartAreaHits areas, ChartSeries series)
         {
             // 等深度使用待绘制顺序作为稳定规则。
             _faces.Sort(CompareFaces);
             foreach (var face in _faces)
             {
-                // 几何与拾取都沿用已经计算的投影和表面排序。
-                if (face.Quad)
+                // 深度排序发生在材质批次划分之前，同一物体的散布面片仍保留相同外观。
+                using (geometry.BeginElement(series, face.Hit?.RecordId, face.Role, otherRecordId: face.OtherRecordId))
                 {
-                    // 保留四边形共同使用的绘制对角线。
-                    geometry.AddQuad(face.A, face.B, face.C, face.D, face.Color);
-                    if (face.Hit.HasValue) areas.AddQuad(face.A, face.B, face.C, face.D, face.Hit.Value);
-                }
-                else
-                {
-                    // 三角形按投影后的三个角进行判断。
-                    geometry.AddTriangle(face.A, face.B, face.C, face.Color);
-                    if (face.Hit.HasValue) areas.AddTriangle(face.A, face.B, face.C, face.Hit.Value);
+                    // 几何与拾取都沿用已经计算的投影和表面排序。
+                    if (face.Quad)
+                    {
+                        // 保留四边形共同使用的绘制对角线。
+                        geometry.AddQuad(face.A, face.B, face.C, face.D, face.Color);
+                        if (face.Hit.HasValue) areas.AddQuad(face.A, face.B, face.C, face.D, face.Hit.Value);
+                    }
+                    else
+                    {
+                        // 三角形按投影后的三个角进行判断。
+                        geometry.AddTriangle(face.A, face.B, face.C, face.Color);
+                        if (face.Hit.HasValue) areas.AddTriangle(face.A, face.B, face.C, face.Hit.Value);
+                    }
                 }
             }
         }
@@ -238,6 +245,12 @@ namespace JH
             /// <summary>面片是否由四个角组成。</summary>
             internal readonly bool Quad;
 
+            /// <summary>面片所属的物体或三维线段。</summary>
+            internal readonly ChartElementRole Role;
+
+            /// <summary>三维线段另一端的业务记录标识。</summary>
+            internal readonly long OtherRecordId;
+
             /// <summary>等深时所用的声明顺序。</summary>
             internal readonly int Order;
 
@@ -251,8 +264,10 @@ namespace JH
             /// <param name="hit">可选的业务记录。</param>
             /// <param name="quad">面片是否使用第四个角。</param>
             /// <param name="order">记录生成顺序。</param>
+            /// <param name="role">此投影面的图元用途。</param>
+            /// <param name="otherRecordId">三维线段另一端的业务标识。</param>
             internal Face(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float depth, Color32 color, ChartHit? hit,
-                bool quad, int order)
+                bool quad, int order, ChartElementRole role = ChartElementRole.SpatialItem, long otherRecordId = 0)
             {
                 // 顶点、排序和交互数据使用同一个记录。
                 A = a;
@@ -264,6 +279,10 @@ namespace JH
                 Hit = hit;
                 Quad = quad;
                 Order = order;
+
+                // 不相邻的面片仍可以找到同一个图元的外观。
+                Role = role;
+                OtherRecordId = otherRecordId;
             }
         }
     }

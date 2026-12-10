@@ -192,8 +192,16 @@ namespace JH
                 // 闭合与开放路径只在最后一段的连接方式上不同。
                 var a = _pendingPoints[first + axis].Position;
                 var b = _pendingPoints[first + (axis + 1) % _dimensions.Length].Position;
-                if (fill) geometry.AddTriangle(plot.center, a, b, area);
-                geometry.AddLine(a, b, 2f, color);
+                if (fill)
+                {
+                    // 同一个业务记录中的多个填充片段共享面积外观。
+                    using (geometry.BeginElement(this, record.Id, ChartElementRole.Area))
+                        geometry.AddTriangle(plot.center, a, b, area);
+                }
+
+                // 一条路径上的每个维度区间可以单独设置描边外观。
+                using (geometry.BeginElement(this, record.Id, ChartElementRole.Segment, axis))
+                    geometry.AddLine(a, b, 2f, color);
             }
 
             // 用显示索引重新记录当前源数据，和准备缓存解耦。

@@ -148,7 +148,7 @@ namespace JH
                         symbol = configured;
 
                     // 柱槽布局、间隔和尾端裁切继续使用系列共用的参数。
-                    DrawColumn(geometry, projection, column, horizontal, unit, Shapes[(int)symbol]);
+                    DrawColumn(geometry, projection, column, horizontal, unit, symbol);
                 }
             }
 
@@ -164,9 +164,9 @@ namespace JH
         /// <param name="column">来自公用布局的柱段及源数据。</param>
         /// <param name="horizontal">是否沿横向轴重复铺放。</param>
         /// <param name="unit">一个间隔的实际数值长度。</param>
-        /// <param name="shape">当前柱段使用的归一化符号轮廓。</param>
+        /// <param name="symbol">当前柱段共用的默认符号形状。</param>
         private void DrawColumn(ChartGeometry geometry, ChartProjection projection, BarColumn column, bool horizontal,
-            double unit, Vector2[] shape)
+            double unit, PictorialSymbol symbol)
         {
             // 将槽宽和值方向分开计算，堆叠负值时从起点向反方向展开。
             double category = horizontal ? column.Start.y : column.Start.x;
@@ -210,6 +210,13 @@ namespace JH
                 float bottom = (float)Math.Max(0d, (first - index) / (1d - _gap));
                 float top = (float)Math.Min(1d, (last - index) / (1d - _gap));
                 if (bottom >= top) continue;
+
+                // 单枚符号的轮廓和材质覆盖随记录及重复序号确定。
+                using (var element = geometry.BeginElement(this, column.Origin.Id, ChartElementRole.Symbol, index))
+                {
+                    // 当前业务记录未覆盖形状时沿用类目样式。
+                    int shapeIndex = element.Shape ?? (int)symbol;
+                    var shape = Shapes[(uint)shapeIndex < (uint)Shapes.Length ? shapeIndex : (int)symbol];
 #if NET_STANDARD_2_1
                 shape.AsSpan().CopyTo(polygon);
 #else
@@ -236,6 +243,7 @@ namespace JH
                     // 共享轮廓的实际渲染与命中区域。
                     geometry.AddTriangle(polygon[0], polygon[corner - 1], polygon[corner], Color);
                     _areas.AddTriangle(polygon[0], polygon[corner - 1], polygon[corner], hit);
+                }
                 }
             }
         }

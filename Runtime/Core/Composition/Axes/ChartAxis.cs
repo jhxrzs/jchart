@@ -44,7 +44,18 @@ namespace JH
         public string Id { get; }
 
         /// <summary>轴在绘图区边缘的位置。</summary>
-        public ChartAxisSide Side { get; }
+        public ChartAxisSide Side { get; private set; }
+
+        /// <summary>将同一根轴切换到绘图区的另一侧。</summary>
+        /// <param name="side">坐标轴需要显示的位置。</param>
+        public void SetSide(ChartAxisSide side)
+        {
+            // 柱形方向切换时保留类目、格式、范围及业务标识。
+            if (Side == side) return;
+            Side = side;
+            LabelVersion++;
+            _changed?.Invoke();
+        }
 
         /// <summary>轴是否沿水平方向展开。</summary>
         public bool IsHorizontal => Side == ChartAxisSide.Bottom || Side == ChartAxisSide.Top;

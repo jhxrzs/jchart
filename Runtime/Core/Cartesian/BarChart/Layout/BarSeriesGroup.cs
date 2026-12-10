@@ -14,13 +14,13 @@ namespace JH
         private readonly List<BarValue?> _values = new List<BarValue?>();
 
         /// <summary>柱形共享的两根轴。</summary>
-        public ChartAxisBinding Axes { get; }
+        public ChartAxisBinding Axes { get; private set; }
 
         /// <summary>决定柱形按组排列或进行堆叠。</summary>
-        public BarChartLayout Mode { get; }
+        public BarChartLayout Mode { get; private set; }
 
         /// <summary>决定类目和数值分别出现在哪个方向。</summary>
-        public BarChartOrientation Orientation { get; }
+        public BarChartOrientation Orientation { get; private set; }
 
         /// <summary>柱形组在一个类目槽内占用的比例。</summary>
         public float WidthRatio { get; }
@@ -36,10 +36,20 @@ namespace JH
             // 宽度不足或超出类目槽会让布局失去可见边界。
             if (!ChartRuntimeCompatibility.IsFinite(widthRatio) || widthRatio <= 0f || widthRatio > 1f)
                 throw new ArgumentOutOfRangeException(nameof(widthRatio));
+            SetLayout(axes, mode, orientation);
+            WidthRatio = widthRatio;
+        }
+
+        /// <summary>为同一组柱切换轴的绑定、排列模式和方向。</summary>
+        /// <param name="axes">下一轮布局要绑定的轴。</param>
+        /// <param name="mode">同类目下各系列的排列方式。</param>
+        /// <param name="orientation">柱形沿横轴或纵轴延伸。</param>
+        public void SetLayout(ChartAxisBinding axes, BarChartLayout mode, BarChartOrientation orientation)
+        {
+            // 保留系列和逐柱材质身份，由绘图区下一轮刷新重新分槽。
             Axes = axes;
             Mode = mode;
             Orientation = orientation;
-            WidthRatio = widthRatio;
         }
 
         /// <summary>在范围解析之前计算参与布局的全部柱段。</summary>

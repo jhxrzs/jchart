@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -118,6 +119,39 @@ namespace JH
             // 未实现交互的系列不参加指针拾取。
             hit = default;
             return false;
+        }
+
+        /// <summary>此系列正在覆盖的图元外观，首次覆盖时创建。</summary>
+        private Dictionary<ChartElementKey, ChartElementAppearance> _elementAppearances;
+
+        /// <summary>该系列是否需要完成逐图元的外观查找或编辑预览。</summary>
+        internal bool UsesElementScopes => _elementAppearances != null
+#if UNITY_EDITOR
+            || (Chart && Chart.HasElementObserver)
+#endif
+            ;
+
+        /// <summary>为这个系列保存编译生成的图元外观。</summary>
+        /// <param name="style">系列内一个稳定图元的外观。</param>
+        internal void AddElementAppearance(ChartElementStyle style)
+        {
+            // 空的覆盖沿用默认外观和原有绘图路径。
+            if (!style.Appearance.HasOverride) return;
+            if (_elementAppearances == null)
+                _elementAppearances = new Dictionary<ChartElementKey, ChartElementAppearance>();
+            if (_elementAppearances.ContainsKey(style.Key))
+                throw new InvalidOperationException($"系列 {Id} 的图元 {style.Key.RecordId} 外观重复。");
+            _elementAppearances.Add(style.Key, style.Appearance);
+        }
+
+        /// <summary>查找当前图元是否拥有独立外观。</summary>
+        /// <param name="key">按业务记录定位的图元。</param>
+        /// <returns>图元的覆盖外观，缺少设置时使用图种默认外观。</returns>
+        internal ChartElementAppearance ReadElementAppearance(ChartElementKey key)
+        {
+            // 不含覆盖时不分配查询结构。
+            return _elementAppearances != null && _elementAppearances.TryGetValue(key, out var appearance)
+                ? appearance : default;
         }
 
         /// <summary>标记原始数据或映射规则已经改变。</summary>
