@@ -22,11 +22,11 @@ namespace JH
 
 #if UNITY_EDITOR
         /// <summary>编辑预览按图元身份寻找真实绘制组件的回调。</summary>
-        private Func<ChartElementKey, bool, Color32, Graphic> _authoringGraphics;
+        private Func<ChartElementKey, ChartElementRendererKind, Color32, Graphic> _authoringGraphics;
 
         /// <summary>使用当前源层级中的原生图形绘制编辑预览。</summary>
         /// <param name="resolve">按身份、组件种类和默认颜色查找编辑图元的回调。</param>
-        public void BindAuthoringGraphics(Func<ChartElementKey, bool, Color32, Graphic> resolve)
+        public void BindAuthoringGraphics(Func<ChartElementKey, ChartElementRendererKind, Color32, Graphic> resolve)
         {
             // 下次投影时每个系列从同一个源对象读取原生组件。
             _authoringGraphics = resolve;
@@ -34,13 +34,13 @@ namespace JH
 
         /// <summary>定位用于直接显示该数据图元的实际编辑对象。</summary>
         /// <param name="key">正在准备的图元身份。</param>
-        /// <param name="usesImage">该图元需要使用标准矩形图像。</param>
-        /// <param name="color">自然布局为矩形图像计算的颜色。</param>
+        /// <param name="kind">负责实际绘制该图元的 Unity 组件种类。</param>
+        /// <param name="color">自然布局为原生组件计算的默认色。</param>
         /// <returns>已经由作者保存或预览生成的真实绘制组件。</returns>
-        internal Graphic ResolveAuthoringGraphic(ChartElementKey key, bool usesImage, Color32 color)
+        internal Graphic ResolveAuthoringGraphic(ChartElementKey key, ChartElementRendererKind kind, Color32 color)
         {
             // 进入 Play 后按保存的配置创建实际运行对象。
-            return Application.IsPlaying(gameObject) ? null : _authoringGraphics?.Invoke(key, usesImage, color);
+            return Application.IsPlaying(gameObject) ? null : _authoringGraphics?.Invoke(key, kind, color);
         }
 
         /// <summary>报告已投影到预览图表的图元身份和局部边界。</summary>

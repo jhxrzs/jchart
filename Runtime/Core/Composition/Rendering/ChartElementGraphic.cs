@@ -21,8 +21,8 @@ namespace JH
         /// <summary>当前区域是否携带着色器需要的边缘顶点属性。</summary>
         private bool _edgeCoverage;
 
-        /// <summary>该图元独立采样的纹理。</summary>
-        private Texture _texture;
+        /// <summary>当前轮廓是否采用整张绘图区取样的描边边缘格式。</summary>
+        private bool _plotStroke;
 
         /// <summary>构造扇区和折线轮廓时使用的默认边缘材质。</summary>
         private static Material _coverageMaterial;
@@ -30,20 +30,31 @@ namespace JH
         /// <summary>边缘材质用于判断顶点附加通道的属性。</summary>
         private static readonly int CoverageProperty = Shader.PropertyToID("_JChartGeometryEdgeCoverage");
 
+        /// <summary>整图描边材质支持的边缘参数属性。</summary>
+        private static readonly int StrokeCoverageProperty = Shader.PropertyToID("_JChartStrokeEdgeCoverage");
+
         /// <summary>在没有自定义材质时按实际轮廓类型取得绘制材质。</summary>
         public override Material defaultMaterial
         {
             get
             {
                 // 只有真正包含边缘参数的图元才使用图表材质。
-                if (!_edgeCoverage || SystemInfo.graphicsShaderLevel < 30) return base.defaultMaterial;
+                if (!_edgeCoverage || _plotStroke || SystemInfo.graphicsShaderLevel < 30) return base.defaultMaterial;
                 if (!_coverageMaterial) _coverageMaterial = Resources.Load<Material>("JChart/ChartGeometryEdgeCoverage");
                 return _coverageMaterial && _coverageMaterial.shader.isSupported ? _coverageMaterial : base.defaultMaterial;
             }
         }
 
         /// <summary>Canvas 实际用于绘制该图元的采样纹理。</summary>
-        public override Texture mainTexture => _texture ? _texture : ChartEdgeCoverage.GetMainTexture(material, base.mainTexture);
+        public override Texture mainTexture => ChartEdgeCoverage.GetMainTexture(material, base.mainTexture);
+
+        /// <summary>使直接切换材质时立即更新该图元自身的顶点通道。</summary>
+        public override void SetMaterialDirty()
+        {
+            // 材质可能切换到需要另一种纹理坐标的着色器。
+            base.SetMaterialDirty();
+            SetVerticesDirty();
+        }
 
         /// <summary>从新一帧图表投影取得这个组件需要绘制的几何。</summary>
         /// <param name="geometry">包含真实计算结果的系列几何。</param>
@@ -55,18 +66,36 @@ namespace JH
             _geometry = geometry;
             _index = index;
             _origin = origin;
-            var texture = geometry.GetBatchTexture(index);
-            bool coverage = geometry.HasViewEdgeCoverage(index);
+            geometry.GetEdgeFormat(index, out bool coverage, out bool plotStroke);
 
-            // 纹理或默认材质发生切换时同步当前 CanvasRenderer。
-            if (coverage != _edgeCoverage || _texture != texture)
+            // 轮廓格式改变时同步真正绘制它的 CanvasRenderer。
+            if (coverage != _edgeCoverage || _plotStroke != plotStroke)
             {
-                // 每个图元独立选择材质，其他图元和其材质属性不参与。
+                // 每个图元独立选择材质，其他图元的设置不参与。
                 _edgeCoverage = coverage;
-                _texture = texture;
+                _plotStroke = plotStroke;
+                EnableEdgeCoordinates();
                 SetMaterialDirty();
             }
-            SetVerticesDirty();
+            else SetVerticesDirty();
+        }
+
+        /// <summary>在移入其他 Canvas 后声明此图元使用的轮廓通道。</summary>
+        protected override void OnCanvasHierarchyChanged()
+        {
+            // 实际绘制对象在哪张 Canvas 上，边缘坐标就由哪张 Canvas 传给材质。
+            base.OnCanvasHierarchyChanged();
+            EnableEdgeCoordinates();
+        }
+
+        /// <summary>让当前 Canvas 将独立轮廓坐标传入材质。</summary>
+        private void EnableEdgeCoordinates()
+        {
+            // 坐标由原生 uGUI 顶点通道携带，不依赖额外网格上传。
+            if (!_edgeCoverage || !canvas) return;
+            var channels = canvas.additionalShaderChannels;
+            if ((channels & AdditionalCanvasShaderChannels.TexCoord1) == 0)
+                canvas.additionalShaderChannels = channels | AdditionalCanvasShaderChannels.TexCoord1;
         }
 
         /// <summary>清除退出当前可见范围的图元网格。</summary>
@@ -93,7 +122,8 @@ namespace JH
 
             // 自定义材质获得原始纹理通道，支持的材质额外读取边缘参数。
             var selected = material;
-            bool coverage = _edgeCoverage && selected && selected.HasProperty(CoverageProperty) &&
+            int property = _plotStroke ? StrokeCoverageProperty : CoverageProperty;
+            bool coverage = _edgeCoverage && selected && selected.HasProperty(property) &&
                 selected.shader.isSupported && SystemInfo.graphicsShaderLevel >= 30;
             _geometry.CopyView(_index, helper, _origin, color, coverage);
         }

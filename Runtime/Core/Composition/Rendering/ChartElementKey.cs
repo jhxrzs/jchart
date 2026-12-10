@@ -43,8 +43,9 @@ namespace JH
         /// <summary>同一图元按绘制顺序出现的面片序号。</summary>
         public int Part => part;
 
-        /// <summary>此身份是否对应坐标轴的轴线、网格或刻度。</summary>
-        public bool IsAxisElement => role == ChartElementRole.Axis || role == ChartElementRole.Grid || role == ChartElementRole.Tick;
+        /// <summary>此身份是否对应坐标轴的轴线、网格、刻度或刻度文字。</summary>
+        public bool IsAxisElement => role == ChartElementRole.Axis || role == ChartElementRole.Grid ||
+            role == ChartElementRole.Tick || role == ChartElementRole.AxisLabel;
 
         /// <summary>定位指定系列的一个图元。</summary>
         /// <param name="seriesId">拥有图元的系列标识。</param>

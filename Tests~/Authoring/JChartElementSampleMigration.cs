@@ -117,8 +117,9 @@ public static class JChartElementSampleMigration
     /// <returns>拥有标准 CanvasRenderer 的原生组件。</returns>
     private static Graphic FindGraphic(ChartElementAuthoring element)
     {
-        // 矩形走标准 Image，其他图形使用可以独立换材质的原生 Graphic。
-        return (Graphic)element.GetComponent<Image>() ?? element.GetComponent<ChartElementGraphic>();
+        // 各图元只从同一个对象读取实际提交画面的那个组件。
+        return (Graphic)element.GetComponent<Image>() ??
+            (Graphic)element.GetComponent<TMPro.TextMeshProUGUI>() ?? element.GetComponent<ChartElementGraphic>();
     }
 
     /// <summary>中止存在缺失组件、错误归属或保存失败的验收。</summary>

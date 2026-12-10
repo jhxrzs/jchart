@@ -117,7 +117,9 @@ namespace JH
                 _pending.Add(new Marker(point, position));
 
                 // 仅在没有竞争过多标签时显示业务名称。
-                if (Values.Count <= 8) LayerLabels.Add(point.Data.Label, position - outward * 22f, 12f, TextColor, 84f);
+                if (Values.Count <= 8)
+                    LayerLabels.Add(point.Data.Label, position - outward * 22f, 12f, TextColor, 84f,
+                        recordId: point.Data.RecordId);
             }
         }
 

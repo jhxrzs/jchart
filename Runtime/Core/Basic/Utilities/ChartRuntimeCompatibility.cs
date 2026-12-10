@@ -75,6 +75,16 @@ namespace JH
             return System.Math.Abs((double)bits.Value - magnitude);
         }
 
+        /// <summary>为一个原始数值坐标提供不受图表排序和投影影响的身份。</summary>
+        /// <param name="value">在轴上使用的原始数值。</param>
+        /// <returns>按单精度数据的实际位表示生成的图元编号。</returns>
+        internal static long CoordinateId(float value)
+        {
+            // 正负零属于同一个图表坐标，所有编号为非零正整数。
+            var bits = new FloatBits { Value = value == 0f ? 0f : value };
+            return (long)(uint)bits.Bits + 1L;
+        }
+
         /// <summary>同一个单精度数的浮点和整数位表示。</summary>
         [StructLayout(LayoutKind.Explicit)]
         private struct FloatBits

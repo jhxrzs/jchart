@@ -311,7 +311,7 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
         chart.Clear();
         chart.AddPoints(new[] { new Vector2(0f, 1.5f), new Vector2(1f, 1.5f) });
         yield return new WaitForSecondsRealtime(0.12f);
-        var unpaddedMesh = line.canvasRenderer.GetMesh();
+        var unpaddedMesh = JChartElementMeshProbe.Snapshot(line.transform, ChartElementRole.Segment);
         float unpaddedY = unpaddedMesh ? unpaddedMesh.bounds.max.y : float.NaN;
 
         // 预留一倍线宽，覆盖描边允许的最大连接偏移。
@@ -319,7 +319,7 @@ public sealed class JChartGridWidthValidation : MonoBehaviour
         top.SetValue(boundary, margin);
         chart.Refresh();
         yield return new WaitForSecondsRealtime(0.12f);
-        var paddedMesh = line.canvasRenderer.GetMesh();
+        var paddedMesh = JChartElementMeshProbe.Snapshot(line.transform, ChartElementRole.Segment);
         float paddedY = paddedMesh ? paddedMesh.bounds.max.y : float.NaN;
         float height = line.rectTransform.rect.height;
         Check(unpaddedY > height && paddedY <= height,

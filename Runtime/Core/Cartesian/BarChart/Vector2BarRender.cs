@@ -2,7 +2,6 @@
 using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace JH
 {
@@ -106,18 +105,15 @@ namespace JH
             _horizontal = Chart is Vector2BarChart chart && chart.Orientation == BarChartOrientation.Horizontal;
         }
 
-        /// <summary>
-        ///  用 uGUI 的顶点辅助器提交零基线和正负柱子。
-        /// </summary>
-        /// <param name="vertices">接收矩形顶点及三角形的辅助器。</param>
-        protected override void OnPopulateMesh(VertexHelper vertices)
+        /// <summary>发布零基线及各个数据柱的原生 Image 布局。</summary>
+        /// <param name="geometry">按图元顺序写入的独立几何缓冲。</param>
+        protected override void WriteElements(ChartGeometry geometry)
         {
-            // 每次重建清除旧矩形，等待有效投影和柱子数据。
-            vertices.Clear();
+            // 没有有效类别时发布空布局，清除本帧看不到的柱子。
             if (!boundaryHandler || !(Chart is Vector2BarChart chart) || chart.CategoryPositions.Count == 0) return;
 
-            // 零基线先绘制，后续柱段可以自然覆盖基线。
-            DrawZeroLine(vertices);
+            // 零基线是单独的 Image，先于各数据柱显示。
+            DrawZeroLine(geometry);
 
             // 主系列使用 Graphic 的颜色，负值颜色可独立配置。
             Color32 positive = color;
@@ -138,13 +134,19 @@ namespace JH
                 var a = Project(near, segment.Start);
                 var b = Project(far, segment.End);
                 Color32 fill = segment.Fill.HasValue ? (Color32)segment.Fill.Value : segment.End < 0f ? negative : positive;
-                AddRectangle(vertices, Vector2.Min(a, b), Vector2.Max(a, b), fill);
+                var lower = Vector2.Min(a, b);
+                var upper = Vector2.Max(a, b);
+
+                // 图元一直归属同一类别和系列，分组和堆叠只是更新它的矩形。
+                var key = ChartCartesianElementKeys.Column(segment.Category, segment.SeriesIndex);
+                using (geometry.BeginElement(key, $"柱形 {segment.Category:G} · 系列 {segment.SeriesIndex + 1}"))
+                    geometry.AddRect(new Rect(lower, upper - lower), fill);
             }
         }
 
         /// <summary>绘制位于有效数值区间内的零基线。</summary>
-        /// <param name="vertices">接收基线矩形的辅助器。</param>
-        private void DrawZeroLine(VertexHelper vertices)
+        /// <param name="geometry">接收独立基线矩形的几何。</param>
+        private void DrawZeroLine(ChartGeometry geometry)
         {
             // 数值轴完全在零的一侧时不绘制零基线。
             var valueRange = _horizontal ? _projection.XRange : _projection.YRange;
@@ -162,7 +164,10 @@ namespace JH
             int valueAxis = _horizontal ? 0 : 1;
             lower[valueAxis] = Mathf.Max(lower[valueAxis], zero[valueAxis] - halfWidth);
             upper[valueAxis] = Mathf.Min(upper[valueAxis], zero[valueAxis] + halfWidth);
-            AddRectangle(vertices, lower, upper, zeroLineColor);
+            // 使用自身的业务身份放置基线，材质可在它自己的 Image 上修改。
+            var key = new ChartElementKey("zero", 0, ChartElementRole.Axis);
+            using (geometry.BeginElement(key, "零基线"))
+                geometry.AddRect(new Rect(lower, upper - lower), zeroLineColor);
         }
 
         /// <summary>按当前方向投影类别位置和数值。</summary>
@@ -174,29 +179,6 @@ namespace JH
             // 横向柱与竖向柱使用同一套数值映射，只交换坐标顺序。
             var point = _horizontal ? new Vector2(value, category) : new Vector2(category, value);
             return _projection.GetOsPositionByOriginPoint(point);
-        }
-        /// <summary>
-        ///  增加一个四顶点矩形，并跳过不可见的退化图形。
-        /// </summary>
-        /// <param name="vertices">接收顶点和三角形的辅助器。</param>
-        /// <param name="lower">矩形左下角。</param>
-        /// <param name="upper">矩形右上角。</param>
-        /// <param name="fill">四个顶点共享的颜色。</param>
-        private static void AddRectangle(VertexHelper vertices, Vector2 lower, Vector2 upper, Color32 fill)
-        {
-            // 清空或裁切到同一条边时无需占用网格顶点。
-            if (!(upper.x > lower.x && upper.y > lower.y)) return;
-
-            // 顶点按左下、左上、右上、右下写入。
-            int start = vertices.currentVertCount;
-            vertices.AddVert(lower, fill, Vector2.zero);
-            vertices.AddVert(new Vector2(lower.x, upper.y), fill, Vector2.up);
-            vertices.AddVert(upper, fill, Vector2.one);
-            vertices.AddVert(new Vector2(upper.x, lower.y), fill, Vector2.right);
-
-            // 使用两个同绕序三角形提交矩形。
-            vertices.AddTriangle(start, start + 1, start + 2);
-            vertices.AddTriangle(start + 2, start + 3, start);
         }
 
         /// <summary>

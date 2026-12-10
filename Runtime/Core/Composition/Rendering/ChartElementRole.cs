@@ -52,6 +52,12 @@ namespace JH
         Grid,
 
         /// <summary>表示一个轴刻度位置的短线。</summary>
-        Tick
+        Tick,
+
+        /// <summary>显示数据记录的原生文字图元。</summary>
+        Label,
+
+        /// <summary>显示坐标轴刻度的原生文字图元。</summary>
+        AxisLabel
     }
 }

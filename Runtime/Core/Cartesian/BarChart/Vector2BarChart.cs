@@ -10,10 +10,10 @@ namespace JH
     [RequireComponent(typeof(RectTransform))]
     public class Vector2BarChart : Vector2CartesianChart
     {
-        /// <summary>单个 uGUI 网格能绘制的柱段数，基线另留顶点。</summary>
+        /// <summary>一个柱状图可以同时显示的柱段总数上限。</summary>
         public const int MaximumBarCount = 16000;
 
-        /// <summary>附加系列数量的上限，用于保留主系列和网格空间。</summary>
+        /// <summary>附加系列数量的上限，用于保留每个类别的有效柱槽。</summary>
         public const int MaximumAdditionalSeries = 15;
 
         /// <summary>附加系列的 Inspector 配置，主系列沿用图表数据接口。</summary>
@@ -32,7 +32,7 @@ namespace JH
         /// <summary>决定图表使用竖直柱还是横向条。</summary>
         [SerializeField] private BarChartOrientation orientation;
 
-        /// <summary>为每个系列分配安全的网格容量。</summary>
+        /// <summary>根据参与布局的系列数量限制数据记录总量。</summary>
         protected override int CapacityLimit => MaximumBarCount / SeriesCount;
 
         /// <summary>缓存主系列用于当前绘制的有限值。</summary>
@@ -239,7 +239,7 @@ namespace JH
                 maximum = Math.Max(maximum, end);
                 Color? fill = index == 0 ? null : additionalSeries[index - 1]?.Color;
                 _segments.Add(new BarSegment(coordinate, width, ClampCoordinate(start), ClampCoordinate(end),
-                    isGrouped ? index : 0, isGrouped ? seriesCount : 1, fill));
+                    index, isGrouped ? index : 0, isGrouped ? seriesCount : 1, fill));
             }
         }
 
@@ -287,6 +287,9 @@ namespace JH
             internal readonly float Start;
             /// <summary>数值方向上的终点。</summary>
             internal readonly float End;
+            /// <summary>柱段所属的原始系列索引。</summary>
+            internal readonly int SeriesIndex;
+
             /// <summary>同组柱子中的子槽索引。</summary>
             internal readonly int Slot;
             /// <summary>同组柱子的子槽数。</summary>
@@ -299,16 +302,19 @@ namespace JH
             /// <param name="width">类别槽宽。</param>
             /// <param name="start">数值起点。</param>
             /// <param name="end">数值终点。</param>
+            /// <param name="seriesIndex">原始数据所属的系列索引。</param>
             /// <param name="slot">子槽索引。</param>
             /// <param name="slotCount">子槽数量。</param>
             /// <param name="fill">附加系列颜色。</param>
-            internal BarSegment(float category, double width, float start, float end, int slot, int slotCount, Color? fill)
+            internal BarSegment(float category, double width, float start, float end, int seriesIndex,
+                int slot, int slotCount, Color? fill)
             {
                 // 数值布局和系列样式一同提交给本轮渲染。
                 Category = category;
                 Width = width;
                 Start = start;
                 End = end;
+                SeriesIndex = seriesIndex;
                 Slot = slot;
                 SlotCount = slotCount;
                 Fill = fill;

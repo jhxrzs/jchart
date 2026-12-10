@@ -194,29 +194,22 @@ public sealed class JChartAuthoringBenchmarkProbe : MonoBehaviour, IBarPointMapp
                 $"updatesHz={ticks / duration:F1} frameP95={Percentile(_frameTimes, frames):F3} " +
                 $"cpuP95={Percentile(_cpuTimes, cpuCount):F3} gpuP95={Percentile(_gpuTimes, gpuCount):F3} " +
                 $"gpuSamples={gpuCount} gcKiBps={allocated / duration / 1024d:F1} " +
-                $"batches={CountBatches(charts)} gpuPrimitives={(gpuCount > 0 ? primitives / (double)gpuCount : 0d):F1}");
+                $"elements={CountElements(charts)} gpuPrimitives={(gpuCount > 0 ? primitives / (double)gpuCount : 0d):F1}");
         }
     }
 
-    /// <summary>统计各图表已经提交的实际图层网格批次。</summary>
-    /// <param name="plots">本轮已经实际绘制的图表。</param>
-    /// <returns>每个真实绘图区包含的系列批次总量。</returns>
-    private static int CountBatches(PlotChart[] plots)
+    /// <summary>统计各图表当前显示的独立图元数。</summary>
+    /// <param name="plots">这一段测量包含的真实绘图区。</param>
+    /// <returns>直接参与绘制的现有原生组件数量。</returns>
+    private static int CountElements(PlotChart[] plots)
     {
-        // 读取图层已发布的几何，统计结果不依赖绘制调用被 Canvas 合并的方式。
-        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
-        var displayed = typeof(ChartGeometryGraphic).GetField("_displayed", members);
+        // 按真实对象计数，和设备决定合并的 Canvas 批次区分。
         int count = 0;
         foreach (var plot in plots)
         {
-            // 两个对照 Player 都用同一公开图表入口和实际系列图层。
-            foreach (var series in plot.Series)
-            {
-                // 忽略坐标轴和 UI 文字，保留绘图区自身实际产生的批次。
-                var layer = plot.transform.Find(series.Name)?.GetComponent<ChartGeometryGraphic>();
-                object geometry = layer ? displayed?.GetValue(layer) : null;
-                count += geometry?.GetType().GetProperty("BatchCount", members)?.GetValue(geometry) as int? ?? 0;
-            }
+            // 被停用或已经退役的图元不属于这次实际绘制。
+            foreach (var view in plot.GetComponentsInChildren<ChartElementView>())
+                if (view.Graphic && view.Graphic.isActiveAndEnabled) count++;
         }
         return count;
     }

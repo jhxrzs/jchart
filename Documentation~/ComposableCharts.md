@@ -15,7 +15,8 @@ flowchart TB
     F --> G["本轮绘图区<br/>ChartFrame"]
     C --> H["专用几何与实际命中结果"]
     G --> H
-    H --> I["Canvas 网格<br/>ChartGeometryGraphic"]
+    H --> I["图元布局<br/>ChartElementPresenter"]
+    I --> K["独立绘制对象<br/>Image、ChartElementGraphic 或 TextMeshProUGUI"]
     H --> J["系列和记录身份<br/>ChartHit"]
 ```
 
@@ -23,7 +24,7 @@ flowchart TB
 2. `ChartRefreshScheduler` 在 Unity 主线程合并提交请求。目标频率默认 30 FPS，可独立于应用帧率设置。组合绘图区按创建顺序在刷新周期内轮转四个位置，把同一页面上的多图工作分散到不同的 Unity 帧。
 3. 可见系列各自准备数据，改变样式或视窗时复用已有准备结果。柱形等跨系列布局此时合并对应类目并将最终堆叠端点贡献给轴。
 4. 每根轴独立取固定范围、类目范围或可见系列的自动范围。系列使用自己绑定的轴进行投影。饼图、关系图等布局也可以直接从 `ChartFrame.PlotRect` 读取尺寸。
-5. 每个系列拥有自己的 UI 图层。几何超过单个 Graphic 的顶点预算时，批次按原顺序提交。交互读取实际已提交的几何和数据来源。
+5. 每个系列拥有自己的 UI 图层。布局将每个可见图元放在对应的真实 Unity UI 对象上。图元由自身组件按投影顺序提交给 Canvas。交互读取已发布的几何和原始数据。
 
 ## 主要边界
 
@@ -37,7 +38,9 @@ flowchart TB
 | `ChartAxis` | 单根轴的范围、刻度、格式和类目顺序 |
 | `ChartAxisBinding` | 一条系列连接的横轴、纵轴身份 |
 | `ChartFrame` / `ChartProjection` | 当前绘图区与范围，局部坐标与裁剪。可以保留投影值用于当前显示帧的交互 |
-| `ChartGeometryGraphic` | 复用几何缓冲，按批次提交 Canvas 网格 |
+| `ChartGeometryGraphic` | 系列或轴的绘图区。统一提交图元的布局并提供图层交互范围 |
+| `ChartElementPresenter` | 按照稳定身份安排真实图元对象，在视口变化后更新位置和可见内容 |
+| `ChartElementGraphic`、`Image`、`TextMeshProUGUI` | 各自直接绘制形状、矩形图像和文字 |
 | `ChartHit` | 提交时的系列、源索引、稳定记录 ID、输入集合与可选原始 Z 值 |
 
 ## 图种如何共用基础能力
@@ -68,7 +71,7 @@ classDiagram
 
 - **业务数据与映射**。系列保存调用方提供的原始类型。mapper 从原始记录中读取当前图形需要的尺寸、指标、类别或业务身份。排序、重复值与缺测由对应图形解释。例如，折线按配置保留缺测断点，柱槽和树节点按稳定业务键处理同位置的新记录。
 - **布局与坐标**。二维笛卡尔图通过 `ChartAxisBinding` 引用具体轴。普通柱和象形柱共用 `BarSeriesGroup` 的类目槽位与堆叠范围。极坐标、日历和网络等系列使用各自的局部布局。
-- **几何与渲染**。系列先输出可见图元。通用 `ChartGeometryGraphic` 将其提交为可复用的 Canvas Mesh。动画时钟单独推进有动画的系列。原始数据、轴配置、大小和所属关系变化时重新建立整图画面。
+- **几何与渲染**。系列把每个可见图元写入几何缓冲。组合图和随包折线、柱状预制体共用 `ChartElementFrames` 和 `ChartElementPresenter`，同一个原生对象持续提交该图元。动画时钟单独推进有动画的系列。原始数据、轴配置、尺寸和所属关系改变时重新准备布局。
 - **交互**。几何提交成功后同步发布可见拾取区。关系图和桑基图通过 `ChartHit.Source` 区分 `Data` 与 `Links` 的索引。空间折线和柱图通过 `DepthValue` 保留原始第三维。
 - **空间图**。3D 柱和折线共享 `CartesianSeries3D` 的业务三轴，3D 饼和棱锥共享具名正值规则。四种图共享 `SpatialSeries` 的视角、投影、表面顺序和 Canvas 提交。每一空间系列在自己的图层内排序，适合画廊这类可旋转的封闭实体和路径。
 
@@ -90,4 +93,4 @@ classDiagram
 
 ## 回归验证
 
-使用仓库的 [Windows 验证脚本](../Tests~/Performance/Invoke-JChartValidation.ps1)。已有预制体、泛型折线、坐标轴和网格基准仍在运行。额外测试覆盖嵌套组件归属、运行时重新绑定、不同业务类型、双轴、混合布局、缺测、原始身份、大网格分批和无轴图形。
+使用仓库的 [Windows 验证脚本](../Tests~/Performance/Invoke-JChartValidation.ps1)。已有预制体、泛型折线、坐标轴和网格基准仍在运行。额外测试覆盖嵌套组件归属、运行时重新绑定、不同业务类型、双轴、混合布局、缺测、原始身份、密集独立图元和无轴图形。

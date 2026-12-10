@@ -169,7 +169,7 @@ public sealed class JChartValidation : MonoBehaviour
         chart.AddPoints(new[] { new Vector2(1, 0.4f), new Vector2(2, 0.4f) });
         yield return WaitForChart(() => line.NoWidthVertexList.Count == 2 && line.NoWidthVertexList[0].OriginPoint.x == 1f);
         var middle = line.rectTransform.rect.height * 0.5f;
-        Check(VertexCount(line) == 4 && Mathf.Abs(line.canvasRenderer.GetMesh().bounds.center.y - middle) < 0.01f,
+        Check(VertexCount(line) == 4 && Mathf.Abs(JChartElementMeshProbe.Snapshot(line.transform, ChartElementRole.Segment).bounds.center.y - middle) < 0.01f,
             "constant values render a centered horizontal stroke with auto range");
 
         // 带有待提交请求时销毁图表，确认旧快照没有再被写入。
@@ -205,12 +205,13 @@ public sealed class JChartValidation : MonoBehaviour
     /// <summary>读取折线已经提交给 Canvas 的顶点数。</summary>
     /// <param name="graphic">待检查的折线组件。</param>
     /// <returns>当前折线网格的顶点数，空网格返回零。</returns>
-    private static int VertexCount(Vector2LineRender graphic) => graphic.canvasRenderer.GetMesh()?.vertexCount ?? 0;
+    private static int VertexCount(Vector2LineRender graphic) =>
+        JChartElementMeshProbe.VertexCount(graphic.transform, ChartElementRole.Segment);
 
     /// <summary>读取填充区域已经提交给 Canvas 的顶点数。</summary>
     /// <param name="graphic">待检查的填充组件。</param>
     /// <returns>当前填充网格的顶点数，空网格返回零。</returns>
-    private static int VertexCount(LinAreaRender graphic) => graphic.canvasRenderer.GetMesh()?.vertexCount ?? 0;
+    private static int VertexCount(LinAreaRender graphic) => JChartElementMeshProbe.VertexCount(graphic.transform);
 
     /// <summary>在 Player 日志中记录一次检查。</summary>
     /// <param name="passed">本项检查是否通过。</param>

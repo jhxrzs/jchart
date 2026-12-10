@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
     /// <summary>
     ///  分割线渲染器基类
     /// </summary>
+    [ExecuteAlways]
     public class BasicDividingLineRender : BasicMonoRender<Vector2>
     {
         /// <summary>
@@ -85,6 +87,9 @@ namespace JH
         /// </summary>
         [SerializeField] [HideInInspector] private BoundaryHandler boundaryHandler;
 
+        /// <summary>下一次 Canvas 重建前是否需要更新刻度对象。</summary>
+        private bool _pending;
+
         /// <summary>
         ///  是否是水平分割线。
         /// </summary>
@@ -95,8 +100,39 @@ namespace JH
         /// </summary>
         public override void Render()
         {
-            // 分割线实例只在运行时维护。
-            if (!Application.isPlaying) return;
+            // 等图表完成数据和边界准备，再和其他图元一起提交给 Canvas。
+            _pending = true;
+        }
+
+        /// <summary>开始监视所属绘图区的实际布局刷新。</summary>
+        private void OnEnable()
+        {
+            // 场景和运行态都通过下一次 Canvas 收集更新本组轴对象。
+            Canvas.preWillRenderCanvases += FlushLayout;
+            _pending = true;
+        }
+
+        /// <summary>停止更新已经从画面撤下的轴。</summary>
+        private void OnDisable()
+        {
+            // 保留指定给各自原生组件的材质和启用状态。
+            Canvas.preWillRenderCanvases -= FlushLayout;
+            foreach (var slot in _dividingLines)
+                if (slot.Line) slot.Line.SetLayoutVisible(false, false);
+        }
+
+        /// <summary>在 Canvas 读取顶点以前放置独立的线条和标签。</summary>
+        private void FlushLayout()
+        {
+            // 编辑模式要在已加载的场景或预制体舞台内创建实际 UI 对象。
+            if (!_pending || !isActiveAndEnabled || CanvasUpdateRegistry.IsRebuildingGraphics() ||
+                CanvasUpdateRegistry.IsRebuildingLayout()) return;
+#if UNITY_EDITOR
+            if (!gameObject.scene.IsValid() || UnityEditor.EditorUtility.IsPersistent(this)) return;
+#endif
+
+            // 接下来可能触发新的布局请求，保留下一次需要重建的标记。
+            _pending = false;
 
             // 动态安装到泛型图表上的组件也能解析绘图区。
             boundaryHandler = this.FindOwningChart().ResolveChildComponent(boundaryHandler);
@@ -161,7 +197,13 @@ namespace JH
                     _dividingLines[index] = (prefab, line);
                 }
 
-                // 数值未变时也应用坐标；过密的类别标签均匀选取。
+                // 类别轴保留文本，数值轴按绘图区规则选择显示分割线。
+                bool allowLabel = hideDividingLabels == null || System.Array.IndexOf(hideDividingLabels, displayIndex) < 0;
+                bool allowLine = categories == null &&
+                    (hideDividingLines == null || System.Array.IndexOf(hideDividingLines, displayIndex) < 0);
+                line.SetLayoutVisible(allowLine, allowLabel);
+
+                // 数值未变时也应用坐标，过密的类别标签均匀选取。
                 if (categories == null)
                 {
                     // 极宽范围以双精度生成仍然有限的中间刻度。
@@ -177,10 +219,7 @@ namespace JH
                     line.SetValue(category, boundaryHandler.GetCategoryLabel(category));
                 }
 
-                // 类别轴保留标签，数值轴按设置显示分割线。
-                line.ShowLabel = hideDividingLabels == null || System.Array.IndexOf(hideDividingLabels, displayIndex) < 0;
-                line.ShowLine = categories == null &&
-                    (hideDividingLines == null || System.Array.IndexOf(hideDividingLines, displayIndex) < 0);
+                // 当前对象已经同步了文字与自己的绘制状态。
                 displayIndex++;
             }
         }
@@ -208,7 +247,7 @@ namespace JH
             _childrenCollected = true;
 
             // 以预放置分割线的类型匹配预制体，再纳入对应对象池。
-            foreach (var line in GetComponentsInChildren<BasicDivisionLine>())
+            foreach (var line in GetComponentsInChildren<BasicDivisionLine>(true))
             {
                 var prefab = middleDividingLinePrefab;
                 switch (line.divisionLineType)
@@ -236,8 +275,7 @@ namespace JH
             if (!line) return;
 
             // 回收的实例保留其 Transform，隐藏绘制组件。
-            line.ShowLine = false;
-            line.ShowLabel = false;
+            line.SetLayoutVisible(false, false);
             if (!prefab) return;
 
             // 预制体不同的分割线保留各自的样式。

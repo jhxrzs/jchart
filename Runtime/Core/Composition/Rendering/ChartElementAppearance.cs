@@ -1,4 +1,5 @@
 using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -45,6 +46,9 @@ namespace JH
         /// <summary>原生 Image 的显示参数。</summary>
         [SerializeField] private ChartImageAppearance imageSettings;
 
+        /// <summary>由原生 TextMeshProUGUI 持有的独立排版。</summary>
+        [SerializeField] private ChartLabelAppearance labelSettings;
+
         /// <summary>是否在原生 uGUI 射线检测中纳入这个图形。</summary>
         [SerializeField] private bool raycastTarget;
 
@@ -71,7 +75,13 @@ namespace JH
 
         /// <summary>此配置是否会改变默认外观或可见性。</summary>
         public bool HasOverride => overrideColor || material || overrideShape || columnSprite || hidden ||
-            overrideTint || hasImageSettings || raycastTarget || ignoreMask;
+            overrideTint || hasImageSettings || labelSettings.HasOverride || raycastTarget || ignoreMask;
+
+        /// <summary>当前标签使用的独立排版。</summary>
+        internal ChartLabelAppearance LabelSettings => labelSettings;
+
+        /// <summary>编译定义中这个文字图元引用的项目字体。</summary>
+        public TMP_FontAsset LabelFont => labelSettings.Font;
 
         /// <summary>原生 Graphic 与图种颜色相乘的整体色调。</summary>
         internal Color GraphicTint => overrideTint ? graphicTint : UnityEngine.Color.white;
@@ -105,6 +115,7 @@ namespace JH
             graphicTint = default;
             hasImageSettings = false;
             imageSettings = default;
+            labelSettings = default;
             raycastTarget = false;
             ignoreMask = false;
         }
@@ -131,9 +142,9 @@ namespace JH
         /// <summary>在现有数据图元样式上保存实际组件中的渲染设置。</summary>
         /// <param name="graphic">图元自己用于显示的组件。</param>
         /// <param name="material">该组件显式分配的项目材质。</param>
-        /// <param name="usesAutomaticImageColor">是否沿用系列给 Image 计算的默认颜色。</param>
+        /// <param name="usesAutomaticColor">是否沿用图表为原生图像或文本给出的默认颜色。</param>
         /// <returns>由 Player 安装到同类真实组件上的全部外观。</returns>
-        public ChartElementAppearance WithGraphic(MaskableGraphic graphic, Material material, bool usesAutomaticImageColor)
+        public ChartElementAppearance WithGraphic(MaskableGraphic graphic, Material material, bool usesAutomaticColor)
         {
             // 数据决定形状，真实组件决定自己的材质和可见性。
             var result = this;
@@ -146,13 +157,19 @@ namespace JH
             if (graphic is Image image)
             {
                 // 默认数据颜色仍可以随着实时热力值和系列颜色继续变化。
-                result.overrideColor = !usesAutomaticImageColor;
-                result.color = usesAutomaticImageColor ? default : (Color32)image.color;
+                result.overrideColor = !usesAutomaticColor;
+                result.color = usesAutomaticColor ? default : (Color32)image.color;
                 result.columnSprite = image.overrideSprite;
                 result.preserveSpriteAspect = image.preserveAspect;
                 var settings = new ChartImageAppearance(image);
                 result.hasImageSettings = !settings.IsDefault;
                 result.imageSettings = settings.IsDefault ? default : settings;
+            }
+            else if (graphic is TextMeshProUGUI)
+            {
+                // 原生文本颜色直接作用到字形顶点。
+                result.overrideColor = !usesAutomaticColor;
+                result.color = usesAutomaticColor ? default : (Color32)graphic.color;
             }
             else
             {
@@ -160,6 +177,17 @@ namespace JH
                 result.overrideTint = graphic.color != UnityEngine.Color.white;
                 result.graphicTint = result.overrideTint ? graphic.color : default;
             }
+            return result;
+        }
+
+        /// <summary>保存文字图元在实际文本组件上的字体、字号和其他排版设置。</summary>
+        /// <param name="label">相对于图表默认排版的独立修改。</param>
+        /// <returns>包含文本实际设置的图元外观。</returns>
+        public ChartElementAppearance WithLabel(ChartLabelAppearance label)
+        {
+            // 资源外观和数据关联与图像及轮廓共用同一个定义。
+            var result = this;
+            result.labelSettings = label;
             return result;
         }
 
@@ -171,6 +199,7 @@ namespace JH
             var result = this;
             result.material = null;
             result.columnSprite = null;
+            result.labelSettings = result.labelSettings.WithoutAssetReferences();
             return result;
         }
 

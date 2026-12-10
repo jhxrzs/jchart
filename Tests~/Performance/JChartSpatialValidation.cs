@@ -45,8 +45,7 @@ public sealed class JChartSpatialValidation : MonoBehaviour
         bar.AddPoint(new ChartPoint3D(new Vector3(5, 8, 9), "Far", 9702));
         yield return new WaitForSecondsRealtime(0.17f);
         var plot = chart.PlotRect;
-        var renderer = chart.transform.Find("Bars").GetComponent<ChartGeometryGraphic>().canvasRenderer;
-        var mesh = renderer.GetMesh();
+        var mesh = JChartElementMeshProbe.Snapshot(chart.transform.Find("Bars"));
         Check(mesh && mesh.vertexCount > 8 && chart.TryHit(plot.center, 0, out var hit) &&
             hit.RecordId == 9701 && hit.DepthValue == 1f, "三维柱按观察深度遮挡，拾取回报源 Z 值");
 
@@ -93,8 +92,7 @@ public sealed class JChartSpatialValidation : MonoBehaviour
             "三维饼的空孔未被遮盖，分量回报真实角度份额与业务值");
         pie.Clear();
         yield return new WaitForSecondsRealtime(0.15f);
-        Check(!chart.transform.Find("Pie").GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh() ||
-            chart.transform.Find("Pie").GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh().vertexCount == 0,
+        Check(JChartElementMeshProbe.VertexCount(chart.transform.Find("Pie")) == 0,
             "清空三维饼移除已经提交的实体表面");
         chart.RemoveSeries("pie");
 

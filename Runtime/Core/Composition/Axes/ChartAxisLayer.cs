@@ -25,17 +25,14 @@ namespace JH
         /// <summary>轴线与网格使用的几何图层。</summary>
         private readonly ChartGeometryGraphic _graphic;
 
-        /// <summary>按可见刻度复用的文本组件。</summary>
-        private readonly List<TickLabel> _labels = new List<TickLabel>();
+        /// <summary>实际负责绘制刻度文字的独立文本对象。</summary>
+        private readonly ChartLabels _labels;
 
         /// <summary>最近一次已提交的轴和样式数值。</summary>
         private readonly List<AxisStamp> _lastAxes = new List<AxisStamp>();
 
         /// <summary>已经提交网格的绘图区。</summary>
         private Rect _lastPlot;
-
-        /// <summary>当前提交采用的文本数量。</summary>
-        private int _labelCount;
 
         /// <summary>在绘图区创建共享的轴与刻度图层。</summary>
         /// <param name="chart">管理布局的图表。</param>
@@ -47,19 +44,22 @@ namespace JH
             layer.transform.SetAsFirstSibling();
             _graphic = layer.AddComponent<ChartGeometryGraphic>();
             _graphic.raycastTarget = false;
-            _graphic.EnableElementViews(chart);
+            _graphic.Bind(chart);
+            _labels = new ChartLabels(_graphic.transform, chart);
         }
 
         /// <summary>查找轴线、网格或刻度当前使用的原生绘制组件。</summary>
         /// <param name="key">坐标轴上的实际绘制图元。</param>
         /// <returns>可在原生 UI 层级中操作的组件。</returns>
-        internal UnityEngine.UI.Graphic FindElementGraphic(ChartElementKey key) => _graphic.FindElementGraphic(key);
+        internal UnityEngine.UI.Graphic FindElementGraphic(ChartElementKey key) =>
+            key.Role == ChartElementRole.AxisLabel ? _labels.Find(key) : _graphic.FindElementGraphic(key);
 
         /// <summary>清空轴图元的编辑器网格，使下次启用重新提交。</summary>
         internal void ClearElementViews()
         {
             // 清除绘制结果后必须重新比较轴和大小，避免相同布局一直为空。
             _graphic.ReleaseElementViews();
+            _labels.Clear();
             _lastAxes.Clear();
         }
 
@@ -69,6 +69,7 @@ namespace JH
             // 由图表生命周期释放同一轴图层下的全部池化组件。
             if (!_graphic) return;
             _graphic.ReleaseElementViews();
+            _labels.Clear();
             PlotChart.ReleaseLayer(_graphic.gameObject);
         }
 
@@ -83,7 +84,7 @@ namespace JH
             _font = font;
 
             // 坐标轴和系列使用完全相同的绘图区。
-            _labelCount = 0;
+            _labels.Begin();
             var geometry = _graphic.BeginFrame();
             if (plot.width > 0f && plot.height > 0f)
             {
@@ -91,10 +92,9 @@ namespace JH
                 foreach (var axis in axes.Values) DrawAxis(geometry, axis, plot);
             }
 
-            // 超出本轮数量的文字返回池中，等待以后复用。
-            for (int index = _labelCount; index < _labels.Count; index++)
-                _labels[index].Text.gameObject.SetActive(false);
+            // 轴线和文字均由其各自的真实组件提交。
             _graphic.CommitFrame();
+            _labels.Commit();
 
             // 保存实际提交的轴状态，供下一帧比较。
             _lastPlot = plot;
@@ -197,11 +197,16 @@ namespace JH
                     geometry.AddLine(position, position - outward * length, 1f, GridColor);
             }
 
-            // 使用与参考线相同的实际位置摆放刻度文字。
-            if (_labelCount == _labels.Count) _labels.Add(new TickLabel(_graphic.transform));
-            var label = _labels[_labelCount++].Text;
-            label.gameObject.name = $"刻度文字 {axis.Id} · {tickIndex + 1}";
-            _labels[_labelCount - 1].Set(axis, position + outward * 6f, value, _font);
+            // 标签围绕靠近自己刻度的一边展开，不与轴线冲突。
+            Vector2 pivot = axis.IsHorizontal ? new Vector2(0.5f, far ? 0f : 1f) :
+                new Vector2(far ? 0f : 1f, 0.5f);
+            var alignment = axis.IsHorizontal ? TextAlignmentOptions.Center :
+                far ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+
+            // 刻度文本也按身份持有自己的 TextMeshProUGUI，不和参数相同的其他标签共用。
+            var key = new ChartElementKey(axis.Id, tickIndex + 1, ChartElementRole.AxisLabel);
+            _labels.Add(key, axis.Format(value), position + outward * 6f, new Vector2(90f, 18f), pivot,
+                alignment, 12f, LabelColor);
         }
 
         /// <summary>一次网格提交使用的完整轴状态。</summary>
@@ -238,87 +243,6 @@ namespace JH
                 // 直接比较值和身份，检测细微范围调整。
                 return ReferenceEquals(_axis, axis) && _range.Equals(axis.Range) &&
                     _count == axis.TickCount && _labelVersion == axis.LabelVersion;
-            }
-        }
-
-        /// <summary>缓存一条重复绘制的轴标签及其格式输入。</summary>
-        private sealed class TickLabel
-        {
-            /// <summary>该标签对应的实际 TMP 组件。</summary>
-            internal readonly TextMeshProUGUI Text;
-
-            /// <summary>上一次使用的轴配置。</summary>
-            private ChartAxis _axis;
-
-            /// <summary>上一次显示的刻度值。</summary>
-            private float _value;
-
-            /// <summary>上一次显示的格式版本。</summary>
-            private int _version;
-
-            /// <summary>在坐标轴的图层中创建可池化的文字节点。</summary>
-            /// <param name="parent">轴列表所在的图层。</param>
-            internal TickLabel(Transform parent)
-            {
-                // 文字使用图层左下角作为统一锚点。
-                var host = new GameObject("Tick label", typeof(RectTransform));
-                var rect = (RectTransform)host.transform;
-                rect.SetParent(parent, false);
-                rect.anchorMax = rect.anchorMin = Vector2.zero;
-                rect.sizeDelta = new Vector2(90f, 18f);
-
-                // 坐标文字不拦截用户对绘图区的交互。
-                Text = host.AddComponent<TextMeshProUGUI>();
-                Text.fontSize = 12f;
-                Text.color = LabelColor;
-                Text.raycastTarget = false;
-            }
-
-            /// <summary>更新当前文本及其在坐标轴的位置。</summary>
-            /// <param name="axis">拥有刻度的坐标轴。</param>
-            /// <param name="position">标签应当对齐的坐标。</param>
-            /// <param name="value">需要显示的轴值。</param>
-            /// <param name="font">图表上配置的字体资源。</param>
-            internal void Set(ChartAxis axis, Vector2 position, float value, TMP_FontAsset font)
-            {
-                // 先配置实际字库，再更新标签内容。
-                if (font && Text.font != font) Text.font = font;
-
-                // 只有轴、值或格式变化时才生成新的文本。
-                if (!ReferenceEquals(_axis, axis) || _version != axis.LabelVersion || !_value.Equals(value))
-                {
-                    // 格式结果与最终提交的轴范围匹配。
-                    Text.text = axis.Format(value);
-                    _axis = axis;
-                    _value = value;
-                    _version = axis.LabelVersion;
-                }
-
-                // 从绘图区一侧向外扩展文字的矩形。
-                var rect = Text.rectTransform;
-                switch (axis.Side)
-                {
-                    // 左右轴向两侧展开，文本对齐到最近的刻度。
-                    case ChartAxisSide.Left:
-                        rect.pivot = new Vector2(1f, 0.5f);
-                        Text.alignment = TextAlignmentOptions.Right;
-                        break;
-                    case ChartAxisSide.Right:
-                        rect.pivot = new Vector2(0f, 0.5f);
-                        Text.alignment = TextAlignmentOptions.Left;
-                        break;
-                    // 水平轴在刻度正上方或正下方居中。
-                    default:
-                        rect.pivot = new Vector2(0.5f, axis.Side == ChartAxisSide.Top ? 0f : 1f);
-                        Text.alignment = TextAlignmentOptions.Center;
-                        break;
-                }
-
-                // 在轴的位置显示已经准备好的刻度文本。
-                rect.anchoredPosition = position;
-
-                // 未被这帧使用过的旧标签可以重新启用。
-                Text.gameObject.SetActive(true);
             }
         }
     }

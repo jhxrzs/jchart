@@ -83,7 +83,7 @@ chart.Layout = BarChartLayout.Stacked;
 
 所有支持的版本均可用 `SetCategoryLabels` 配置类别标签，柱图样例使用这个入口。Inspector 中直接序列化类别标签的字段从 Unity 2020.3 开启。
 
-柱子从零基线起画，正负段在堆叠时分别累计。数值轴可固定范围。多个系列共享单图的网格预算，每个系列的有效容量可从 `MaxSize` 读取。
+柱子从零基线起画，正负段在堆叠时分别累计。数值轴可固定范围。多个系列共享单图的数据容量，每个系列的有效容量可从 `MaxSize` 读取。
 
 ### 运行组合图和图表画廊
 
@@ -91,7 +91,9 @@ chart.Layout = BarChartLayout.Stacked;
 
 ### 在 Inspector 中直接搭图
 
-通过 **GameObject → JH Chart → 可编辑图表** 创建图表，在 Hierarchy 的 **图表编辑** 下增删轴和系列并录入记录。每根矩形柱和热力格由自己身上的原生 `Image` 绘制，扇区、图符和曲线段各自使用支持 Unity UI 遮罩的 `ChartElementGraphic`。直接选中图元即可修改实际绘制组件的材质和颜色。保存后，Play 和 Player 中的独立绘制对象会载入对应设置。四套示例包含可展开的编辑层级与配置。 [编辑器搭图和动态加载说明](Documentation~/ChartAuthoring.md)
+通过 **GameObject → JH Chart → 可编辑图表** 创建图表，在 Hierarchy 的 **图表编辑** 下增删轴和系列并录入记录。矩形柱和热力格由各自的原生 `Image` 绘制，刻度和业务标签各有一个 `TextMeshProUGUI`，扇区、图符和曲线段各有一个支持 Unity UI 遮罩的 `ChartElementGraphic`。选中图元即可修改它身上的真实组件。保存后，Play 和 Player 中的独立对象会载入对应设置。
+
+逐图元绘制覆盖所有图种、代码动态创建的图表和随包折线、柱状预制体。折线和柱状预制体的绘制组件下也可以展开 **图元**，直接调整某一段描边、某一块面积或某根柱。四套示例提供完整的编辑层级和初始数据。 [编辑器搭图和动态加载说明](Documentation~/ChartAuthoring.md)
 
 ### 将折线图加入自己的场景
 
@@ -151,7 +153,7 @@ public sealed class ChartFeed : MonoBehaviour
 | 网格线、坐标轴和悬停竖线材质 | `Minimum Screen Width (px)` | 网格线默认至少 `1.5` 屏幕像素，轴线和悬停竖线至少 `2` 屏幕像素。设为 `0` 时采用原始线宽 |
 | `LineChartMouseHover` | `sampleTolerance` | 曲线两端允许的悬停容差，以归一化 X 坐标计量 |
 
-折线颜色来自 `Vector2LineRender` 的 Graphic 颜色，渐变和虚线样式可以从 [图表材质](Runtime/Core/Cartesian/LineChart/Materials) 调整。要独立修改某个图表的材质，可以复制相应材质并分配给该实例。
+`Vector2LineRender` 提供折线的默认颜色和材质。对单条线段或面积设置效果时，在对应图元的 Graphic 上分配材质。节点由相邻数据点的横坐标标识，代码可通过 `FindElementGraphic(ChartCartesianElementKeys.Segment(x0, x1))` 找到当前节点。 [图表材质](Runtime/Core/Cartesian/LineChart/Materials)
 
 ### 边缘抗锯齿
 
@@ -161,7 +163,7 @@ JChart 的折线和组合图边缘着色器基于 Unity 的 `UI/Default`。材�
 
 当内置前向相机已经为其 Canvas 使用 MSAA 时，JChart 直接在相机目标绘制，并关闭相应材质的图表边缘覆盖。URP、自定义管线和 FXAA、SMAA 等后处理可以通过 `ChartCanvasAntialiasing.CameraAntialiasingOverride` 显式确认某个相机和 Canvas 已被算法覆盖。只有确定 UI 在对应处理前进入相机图像时才应返回 `true`。Overlay 不受相机设置影响。
 
-自定义渲染材质、场景编辑预览、World Space Canvas 或超出纹理预算的图层可以继续使用原绘制路径。静态图层复用解析纹理，数据、布局、材质或屏幕比例变化时更新。旧版 Image 网格线保留虚线和最小屏幕宽度，相机接管时关闭其解析覆盖。
+自定义材质、场景编辑预览、World Space Canvas 和超出纹理预算的图元直接由自身的 CanvasRenderer 提交。静态图元复用解析纹理，数据、布局、材质或屏幕比例变化时更新。使用 JChart 网格材质的 Image 保留虚线和最小屏幕宽度，相机接管时关闭其边缘覆盖。
 
 - 单个材质可在 Inspector 勾选 **Disable Edge Antialiasing**。复制内置材质后再修改，便于单独控制使用该副本的图层。
 - 运行时用 `JH.ChartEdgeCoverage.Enabled = false;` 全局关闭，设回 `true` 后按各材质的设置绘制。

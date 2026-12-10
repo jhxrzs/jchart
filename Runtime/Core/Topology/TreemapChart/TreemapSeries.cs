@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace JH
 {
@@ -32,9 +31,6 @@ namespace JH
 
         /// <summary>用显式栈遍历层级以支持深树。</summary>
         private readonly List<Placement> _pending = new List<Placement>();
-
-        /// <summary>与当前树图形共用生命周期的文字。</summary>
-        private ChartLabels _labels;
 
         /// <summary>当前需要聚焦的可选节点。</summary>
         private string _focus;
@@ -68,12 +64,6 @@ namespace JH
         /// <summary>为树形矩区域创建统一的标签和图形。</summary>
         /// <param name="layer">图表创建的系列根。</param>
         /// <returns>可复用的 Canvas 图形组件。</returns>
-        protected override MaskableGraphic CreateGraphic(GameObject layer)
-        {
-            // 树层级变化时复用当前系列拥有的文字对象。
-            _labels = new ChartLabels(layer.transform);
-            return base.CreateGraphic(layer);
-        }
 
         /// <summary>准备有效父子关系并自下而上汇总权重。</summary>
         protected override void PrepareData()
@@ -135,7 +125,7 @@ namespace JH
             // 使用独立的布局栈建立这一帧的画面。
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
-            _labels.Begin();
+            LayerLabels.Begin();
             _areas.Begin();
             _pending.Clear();
             var plot = frame.PlotRect;
@@ -162,7 +152,7 @@ namespace JH
             // 可见命中在几何成功提交后一起切换。
             graphic.CommitFrame();
             _areas.Commit();
-            _labels.Commit();
+            LayerLabels.Commit();
         }
 
         /// <summary>为一个节点画出实际矩形、标题并准备内部子区域。</summary>
@@ -192,7 +182,8 @@ namespace JH
             {
                 // 叶节点把文字放在矩形中央，内部节点固定在顶部标题条。
                 var center = new Vector2(box.center.x, leaf ? box.center.y : box.yMax - Header * 0.5f);
-                _labels.Add(node.Value.Label, center, leaf ? 13f : 14f, LabelColor, box.width - 8f);
+                LayerLabels.Add(node.Value.Label, center, leaf ? 13f : 14f, LabelColor, box.width - 8f,
+                    recordId: node.Value.RecordId);
             }
 
             // 留出父边框及标题之后的面积由其实际子代分配。

@@ -73,10 +73,10 @@ public sealed class GalleryAuthoringPreview : MonoBehaviour
     /// <summary>将画廊使用的样例字体应用到预览系列和坐标轴标签。</summary>
     private void ApplyFont()
     {
-        // 仅查找当前激活页面中的标签。
+        // 字体由当前图表设定缺省值，每个实际文本可以选择自己的字体。
         if (!font || pages == null || (uint)selected >= (uint)pages.Length || !pages[selected]) return;
-        foreach (var text in pages[selected].Chart.GetComponentsInChildren<TMP_Text>())
-            if (text.font != font) text.font = font;
+        var chart = pages[selected].Chart;
+        if (chart && chart.LabelFont != font) chart.LabelFont = font;
     }
 }
 #endif

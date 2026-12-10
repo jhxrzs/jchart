@@ -1,141 +1,45 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace JH
 {
-    /// <summary>
-    ///  折线图区域渲染器
-    /// </summary>
+    /// <summary>为每段可见折线准备可以单独控制的填充区域。</summary>
     public class LinAreaRender : BasicGraphicRender<Vector2>
     {
-        /// <summary>
-        ///  线渲染器
-        /// </summary>
+        /// <summary>负责绘制同一图表线身的组件。</summary>
         private Vector2LineRender _lineRender;
 
-        /// <summary>
-        ///  运行时直接提交给 Canvas 的填充网格。
-        /// </summary>
-        private readonly ChartMesh _areaMesh = new ChartMesh();
-
-        /// <summary>
-        ///  获取线渲染器
-        /// </summary>
-        private Vector2LineRender LineRender =>
+        /// <summary>从折线的已提交坐标生成对应的独立填充图元。</summary>
+        /// <param name="geometry">存放一段段填充区域的几何缓冲。</param>
+        protected override void WriteElements(ChartGeometry geometry)
+        {
+            // 同一图表的线身和填充共用已经完成投影的点。
             _lineRender = this.FindOwningChart().ResolveChildComponent(_lineRender);
+            var points = _lineRender ? _lineRender.NoWidthVertexList : null;
+            if (points == null || points.Count < 2) return;
+            Color32 fill = color;
 
-        /// <summary>
-        ///  在 uGUI 重建阶段提交折线的填充区域。
-        /// </summary>
-        protected override void UpdateGeometry()
-        {
-            // 派生组件和网格特效沿用 uGUI 的处理流程。
-            var lineRender = LineRender;
-            var vertices = lineRender ? lineRender.NoWidthVertexList : null;
-            int count = vertices?.Count ?? 0;
-            if (!Application.isPlaying || GetType() != typeof(LinAreaRender) ||
-                count > ChartMesh.MaxPointCount || !_areaMesh.CanSubmit(this))
+            // 面积区域与相邻记录绑定，材质可以为每段独立替换。
+            for (int index = 1; index < points.Count; index++)
             {
-                // 保留现有 VertexHelper 和装饰组件入口。
-                base.UpdateGeometry();
-                return;
-            }
+                // 画面上同一条竖线的两个点无法围出可见面积。
+                var start = points[index - 1];
+                var end = points[index];
+                if (start.OSPosition.x == end.OSPosition.x) continue;
 
-            // 无数据或矩形无效时不提交面积。
-            var rect = rectTransform.rect;
-            if (count < 2 || rect.width < 0f || rect.height < 0f)
-            {
-                // 清除上一轮提交的填充网格。
-                _areaMesh.Submit(canvasRenderer, 0, true);
-                PresentChartMesh(null);
-                return;
-            }
-
-            // 与折线共享同一个坐标快照，保留渐变所需的上下 UV。
-            _areaMesh.Begin(count);
-            Color32 vertexColor = color;
-            for (int index = 0; index < count; index++)
-            {
-                // 每个点生成折线位置和 Y 为零的两个填充顶点。
-                var point = vertices[index];
-                var top = point.OSPosition;
-                var bottom = new Vector2(top.x, 0f);
-                float u = point.UV.x;
-                _areaMesh.SetVertex(index * 2, top, vertexColor, new Vector2(u, 1f));
-                _areaMesh.SetVertex(index * 2 + 1, bottom, vertexColor, new Vector2(u, 0f));
-            }
-
-            // 填充顶点沿用原有三角形的绕序。
-            _areaMesh.Submit(canvasRenderer, count, true);
-            PresentChartMesh(_areaMesh.UploadedMesh);
-        }
-
-        /// <summary>
-        ///  释放填充组件持有的运行时网格。
-        /// </summary>
-        protected override void OnDestroy()
-        {
-            // 先移除 Graphic 的 Canvas 注册，再释放资源。
-            base.OnDestroy();
-            _areaMesh.Destroy();
-        }
-
-        /// <summary>
-        ///  使用 uGUI 的顶点辅助器构建折线填充区域。
-        /// </summary>
-        /// <param name="vh">接收填充顶点和三角形索引的顶点辅助器。</param>
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            // 清除旧几何，至少有两个可见点时才构建填充区域。
-            vh.Clear();
-            var lineRender = LineRender;
-            var vertices = lineRender ? lineRender.NoWidthVertexList : null;
-            if (vertices == null || vertices.Count < 2) return;
-
-            // 逐个数据点处理
-            for (var i = 0; i < vertices.Count; i++)
-            {
-                // 当前数据点
-                var each = vertices[i];
-
-                // 原始顶点
-                UIVertex vertex = UIVertex.simpleVert;
-                vertex.position = each.OSPosition;
-                vertex.color = color;
-                vertex.uv0 = new Vector2(each.UV.x, 1);
-
-                // 添加原始顶点到顶点列表
-                vh.AddVert(vertex);
-
-                // 沿用折线点的 X 坐标，将填充底部落在局部 Y 为零的位置。
-                var offsetVert = vertex;
-                offsetVert.uv0 = new Vector2(vertex.uv0.x, 0);
-                offsetVert.position = new Vector3(vertex.position.x, 0f, vertex.position.z);
-
-                // 添加偏移顶点到顶点列表
-                vh.AddVert(offsetVert);
-
-                // 添加索引
-                if (i > 0)
-                {
-                    var a = (i - 1) * 2;
-                    var b = (i - 1) * 2 + 1;
-                    var c = i * 2;
-                    var d = i * 2 + 1;
-
-                    // 添加三角形索引
-                    vh.AddTriangle(b, a, c);
-                    vh.AddTriangle(c, b, d);
-                }
+                // 渐变和展示进度使用整个绘图区的纹理坐标。
+                using (geometry.BeginElement(ChartCartesianElementKeys.Area(start.OriginPoint.x, end.OriginPoint.x),
+                    $"面积 {start.OriginPoint.x:G} → {end.OriginPoint.x:G}"))
+                    geometry.AddAreaStrip(start.OSPosition, end.OSPosition, start.UV.x, end.UV.x, fill);
             }
         }
 
 #if UNITY_EDITOR
-        /// <summary>校验填充组件并设置其绘制优先级。</summary>
+        /// <summary>使编辑器预览先为线身准备投影。</summary>
         protected override void OnValidate()
         {
-            base.OnValidate();
+            // 与场景中的线渲染器保持一致的数据准备顺序。
             Priority = 1;
+            base.OnValidate();
         }
 #endif
     }

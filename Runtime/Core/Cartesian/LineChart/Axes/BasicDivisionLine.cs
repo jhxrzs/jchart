@@ -94,6 +94,12 @@ namespace JH
 #endif
         private bool showLabel;
 
+        /// <summary>图表当前布局是否允许独立分割线显示。</summary>
+        private bool _layoutLine = true;
+
+        /// <summary>图表当前布局是否允许独立刻度标签显示。</summary>
+        private bool _layoutLabel = true;
+
         /// <summary>
         ///  当前刻度使用的绘图区和坐标范围。
         /// </summary>
@@ -134,12 +140,15 @@ namespace JH
         {
             // 更新分割线位置，恢复该分割线已有的可见状态。
             OnSetValue(newValue);
-            ShowLine = showLine;
-            ShowLabel = showLabel;
+            ApplyVisibility();
 
             // 相同文本无需重新生成 TextMeshPro 几何。
-            if (text == null) UpdateLabel(newValue);
-            else if (label && label.text != text) label.text = text;
+            if (_layoutLabel && showLabel)
+            {
+                // 实际文字由已经布置的刻度值或业务类目提供。
+                if (text == null) UpdateLabel(newValue);
+                else if (label && label.text != text) label.text = text;
+            }
 
             // 保留当前显示的数值位置。
             value = newValue;
@@ -198,21 +207,12 @@ namespace JH
         /// </summary>
         public bool ShowLine
         {
-            get => showLine;
+            get => showLine && _layoutLine;
             set
             {
+                // 作者的显隐开关和图表本轮布局分别生效。
                 showLine = value;
-                // 不重复切换 uGUI 图像的启用状态。
-                if (lineImage && lineImage.enabled != value)
-                    lineImage.enabled = value;
-
-                // 网格线保留原来的 Image，由运行时选择是否旁路解析覆盖。
-                if (value && !_checkedGridAntialiasing && Application.isPlaying)
-                {
-                    // 复用刻度时不重复查找运行时适配组件。
-                    _checkedGridAntialiasing = true;
-                    ChartGridAntialiasing.Attach(lineImage);
-                }
+                ApplyVisibility();
             }
         }
 
@@ -221,14 +221,46 @@ namespace JH
         /// </summary>
         public bool ShowLabel
         {
-            get => showLabel;
+            get => showLabel && _layoutLabel;
             set
             {
+                // 原生文本的 enabled 仍由使用者直接控制。
                 showLabel = value;
-                // 不重复切换 TextMeshPro 的启用状态。
-                if (label && label.enabled != value)
-                    label.enabled = value;
+                ApplyVisibility();
             }
+        }
+
+        /// <summary>记录这次轴布局允许显示的两个原生组件。</summary>
+        /// <param name="lineVisible">当前刻度应否绘制分割线。</param>
+        /// <param name="labelVisible">当前刻度应否显示文字。</param>
+        internal void SetLayoutVisible(bool lineVisible, bool labelVisible)
+        {
+            // 图表可以隐藏刻度，但保留对象自己的原生组件状态。
+            _layoutLine = lineVisible;
+            _layoutLabel = labelVisible;
+            ApplyVisibility();
+        }
+
+        /// <summary>在实际使用的 Image 和文本上应用布局可见性。</summary>
+        private void ApplyVisibility()
+        {
+            // 分割线透明度不改变 Image 自己的材质、色调或启用状态。
+            if (lineImage)
+            {
+                // CanvasRenderer 的额外色调通道与 Image 自己的顶点色分开。
+                float alpha = ShowLine ? 1f : 0f;
+                if (!Mathf.Approximately(lineImage.canvasRenderer.GetAlpha(), alpha))
+                    lineImage.canvasRenderer.SetAlpha(alpha);
+                if (ShowLine && !_checkedGridAntialiasing && Application.isPlaying)
+                {
+                    // 同一个真正绘制分割线的 Image 按所属相机选择抗锯齿。
+                    _checkedGridAntialiasing = true;
+                    ChartGridAntialiasing.Attach(lineImage);
+                }
+            }
+
+            // 文本有自己的内容和样式，退出布局时只清空自动填入的文字。
+            if (!ShowLabel && label && label.text.Length != 0) label.text = string.Empty;
         }
 
         /// <summary>在 Inspector 变更后重新绑定线条和标签，并刷新图表。</summary>

@@ -17,7 +17,7 @@ namespace JH
         private ChartLabels _layerLabels;
 
         /// <summary>使用每次挂载专属的标签图层。</summary>
-        private protected ChartLabels LayerLabels => _layerLabels ?? (_layerLabels = new ChartLabels(Graphic.transform));
+        private protected ChartLabels LayerLabels => _layerLabels ?? (_layerLabels = new ChartLabels(Graphic.transform, Chart, this));
 
         /// <summary>下次准备时是否需要重新计算原始数据。</summary>
         private bool _dataDirty = true;
@@ -126,22 +126,21 @@ namespace JH
         /// <returns>用户可以控制的原生绘制组件。</returns>
         internal Graphic FindElementGraphic(ChartElementKey key)
         {
-            // 专用 UI 图层仍由该图种自己控制。
-            return (Graphic as ChartGeometryGraphic)?.FindElementGraphic(key);
+            // 原生文本和形状都能通过稳定业务身份定位。
+            return key.Role == ChartElementRole.Label ? _layerLabels?.Find(key) :
+                (Graphic as ChartGeometryGraphic)?.FindElementGraphic(key);
         }
 
         /// <summary>关闭源对象上的当前预览网格。</summary>
         internal void ClearElementViews()
         {
-            // 编辑对象的生命周期由源场景管理。
+            // 形状和文字均可由编辑源持有，清理只撤销它们的当前显示。
             (Graphic as ChartGeometryGraphic)?.ReleaseElementViews();
+            _layerLabels?.Clear();
         }
 
         /// <summary>此系列正在覆盖的图元外观，首次覆盖时创建。</summary>
         private Dictionary<ChartElementKey, ChartElementAppearance> _elementAppearances;
-
-        /// <summary>该系列是否持有需要随几何查找的独立外观。</summary>
-        internal bool HasElementAppearances => _elementAppearances != null;
 
         /// <summary>为这个系列保存编译生成的图元外观。</summary>
         /// <param name="style">系列内一个稳定图元的外观。</param>
@@ -198,7 +197,7 @@ namespace JH
                     throw new InvalidOperationException("系列图形必须安装到由图表提供的图层。");
                 Graphic = graphic;
                 Graphic.raycastTarget = false;
-                if (graphic is ChartGeometryGraphic geometry) geometry.EnableElementViews(chart, this);
+                if (graphic is ChartGeometryGraphic geometry) geometry.Bind(chart, this);
                 _layer.SetActive(false);
             }
             catch
@@ -215,7 +214,7 @@ namespace JH
             // 先清除引用和可见性，再销毁 Unity 图层。
             Chart = null;
             _presentationDirty = true;
-            if (Graphic is ChartGeometryGraphic geometry) geometry.ReleaseElementViews();
+            ClearElementViews();
             Graphic = null;
             _layerLabels = null;
             if (!_layer) return;
@@ -267,7 +266,7 @@ namespace JH
             _layer.SetActive(Visible);
             if (Visible) Present(frame);
 #if UNITY_EDITOR
-            else if (!Application.IsPlaying(_layer) && Graphic is ChartGeometryGraphic geometry) geometry.ReleaseElementViews();
+            else if (!Application.IsPlaying(_layer)) ClearElementViews();
 #endif
         }
 

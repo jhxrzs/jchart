@@ -12,7 +12,7 @@ namespace JH
     public static class ChartDefinitionCompiler
     {
         /// <summary>参与内容校验的配置格式版本。</summary>
-        private const string FormatVersion = "2";
+        private const string FormatVersion = "3";
 
         /// <summary>读取一个编辑层级，并为预览或持久化建立经过验证的定义。</summary>
         /// <param name="source">用户保存在场景或预制体中的搭图对象。</param>
@@ -56,6 +56,8 @@ namespace JH
                 var appearance = ChartAuthoringGraphics.ReadAppearance(element);
                 if (appearance.Material && !EditorUtility.IsPersistent(appearance.Material))
                     throw new InvalidOperationException($"{element.name} 请使用已保存到项目中的材质。");
+                if (appearance.LabelFont && !EditorUtility.IsPersistent(appearance.LabelFont))
+                    throw new InvalidOperationException($"{element.name} 请使用已保存到项目中的字体。");
                 if (appearance.Shape.HasValue)
                 {
                     // 可变形状的取值由对应图种决定。
@@ -149,6 +151,7 @@ namespace JH
                 AppendField(text, JsonUtility.ToJson(style.Appearance.WithoutAssetReferences()));
                 AppendAsset(text, style.Appearance.Material);
                 AppendAsset(text, style.Appearance.ColumnSprite);
+                AppendAsset(text, style.Appearance.LabelFont);
             }
 
             // 让摘要独立于 .NET 每次运行分配的字符串散列。

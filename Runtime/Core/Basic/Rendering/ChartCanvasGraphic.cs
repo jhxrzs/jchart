@@ -10,9 +10,6 @@ namespace JH
         /// <summary>内置边缘材质的关闭关键字。</summary>
         private const string DisableEdgeCoverage = "JCHART_EDGE_COVERAGE_OFF";
 
-        /// <summary>按需复用单网格图层的绘制列表。</summary>
-        private readonly List<Mesh> _singleMesh = new List<Mesh>(1);
-
         /// <summary>保存同 GameObject 上参与原生材质调整的组件。</summary>
         private readonly List<Component> _materialModifiers = new List<Component>();
 
@@ -52,24 +49,15 @@ namespace JH
         /// <summary>上一次读取的纹理缩放和偏移。</summary>
         private Vector4 _sourceTextureTransform;
 
-        /// <summary>当前 Canvas 是否显示已经解析的图层。</summary>
-        protected bool IsCompositingChartMesh => _target != null && _target.Texture;
-
-        /// <summary>当前图层能否主动尝试多采样。</summary>
-        protected bool WantsChartMultisampling => _requestMultisampling;
-
-        /// <summary>确定本组件是否独立呈现绘制结果。</summary>
-        protected virtual bool OwnsChartPresentation => true;
-
-        /// <summary>当前图层直接使用相机抗锯齿的状态。</summary>
-        protected virtual bool CameraProvidesChartAntialiasing => _cameraAntialiasing;
+        /// <summary>这个真实图元是否正在使用自己的多采样解析纹理。</summary>
+        private bool IsUsingResolvedTexture => _target != null && _target.Texture;
 
         /// <summary>开始跟踪当前 Graphic 的相机和抗锯齿路径。</summary>
         protected override void OnEnable()
         {
             // 先恢复原生 Graphic 生命周期，再在重建前检查外部设置。
             base.OnEnable();
-            if (OwnsChartPresentation) Canvas.preWillRenderCanvases += CheckCanvas;
+            Canvas.preWillRenderCanvases += CheckCanvas;
         }
 
         /// <summary>移除重建监听并释放当前图层资源。</summary>
@@ -88,8 +76,8 @@ namespace JH
         public override Material GetModifiedMaterial(Material baseMaterial)
         {
             // 合成使用新的采样材质，保留原 Graphic 生成的模板遮罩。
-            if (IsCompositingChartMesh) return base.GetModifiedMaterial(ChartMultisampleTarget.CompositeMaterial);
-            if (!CameraProvidesChartAntialiasing || !CanDisableMaterialCoverage(baseMaterial))
+            if (IsUsingResolvedTexture) return base.GetModifiedMaterial(ChartMultisampleTarget.CompositeMaterial);
+            if (!_cameraAntialiasing || !CanDisableMaterialCoverage(baseMaterial))
                 return base.GetModifiedMaterial(baseMaterial);
 
             // 相机只替代该 Graphic 的抗锯齿，其他 Canvas 和原材质资产继续独立使用。
@@ -112,7 +100,7 @@ namespace JH
         {
             // uGUI 的瞬时工作网格在本次更新返回前仍可用于离屏绘制。
             base.UpdateGeometry();
-            if (OwnsChartPresentation) PresentChartMesh(workerMesh);
+            PresentElementMesh(workerMesh);
         }
 
         /// <summary>更新原 Graphic 的材质和对应纹理。</summary>
@@ -120,74 +108,46 @@ namespace JH
         {
             // 覆盖纹理只在当前图层的离屏绘制已成功时可见。
             base.UpdateMaterial();
-            if (IsCompositingChartMesh && isActiveAndEnabled) canvasRenderer.SetTexture(_target.Texture);
+            if (IsUsingResolvedTexture && isActiveAndEnabled) canvasRenderer.SetTexture(_target.Texture);
         }
 
-        /// <summary>用同一 Graphic 提交一份独立原始网格。</summary>
-        /// <param name="source">原 renderer 刚生成的网格，空值表示清空图层。</param>
-        protected void PresentChartMesh(Mesh source)
+        /// <summary>选择这个 UI 对象自身的多采样或原生提交。</summary>
+        /// <param name="source">Unity 已经为此图元生成的单个网格。</param>
+        private void PresentElementMesh(Mesh source)
         {
-            // 单网格路径与组合图的批次路径共用同一资源管理规则。
-            _singleMesh.Clear();
-            if (source && source.vertexCount > 0) _singleMesh.Add(source);
-            TryPresentChartMeshes(_singleMesh);
-            _singleMesh.Clear();
-        }
-
-        /// <summary>按材料采样合成同一绘制层的全部网格。</summary>
-        /// <param name="sources">已生成的本地网格，按原绘制顺序排列。</param>
-        /// <param name="materials">为各批次指定的材质，空值表示使用同一张材质。</param>
-        /// <returns>已经以解析纹理替换当前绘制时返回 true。</returns>
-        protected bool TryPresentChartMeshes(IReadOnlyList<Mesh> sources, IReadOnlyList<Material> materials = null)
-        {
-            // 未显式提供纹理的图层一律沿用材质本身的采样方式。
-            return TryPresentChartMeshes(sources, materials, null);
-        }
-
-        /// <summary>用原 Graphic 合成同一绘制层的所有网格。</summary>
-        /// <param name="sources">已生成的本地网格，按原绘制顺序排列。</param>
-        /// <param name="materials">为各批次指定的材质，空值表示使用同一张材质。</param>
-        /// <param name="textures">为各批次指定的实际采样纹理，空值由原材质决定。</param>
-        /// <returns>已经以解析纹理替换当前绘制时返回 true。</returns>
-        protected bool TryPresentChartMeshes(IReadOnlyList<Mesh> sources, IReadOnlyList<Material> materials,
-            IReadOnlyList<Texture> textures)
-        {
-            // 直接绘制已经由调用方准备，设备或材质不适用时保留原网格。
-            bool wasCompositing = IsCompositingChartMesh;
+            // 真正绘制此图元的组件继续拥有自己的材质和遮罩。
+            bool wasResolved = IsUsingResolvedTexture;
             var original = material;
-            bool eligible = _requestMultisampling && sources.Count != 0 && ChartMultisampleTarget.Supports(original);
+            bool eligible = _requestMultisampling && source && source.vertexCount > 0 &&
+                ChartMultisampleTarget.Supports(original);
             if (eligible)
             {
-                // 原生遮罩材质在合成阶段推导，有自定义修改器时留给原渲染路径。
+                // 存在独立材质特效时由原生 Canvas 完整处理这个图元。
                 GetComponents(typeof(IMaterialModifier), _materialModifiers);
-                eligible = _materialModifiers.Count == 1;
-            }
-
-            // 保留标准流作为实时回退，只有离屏目标成功绘制才替换提交。
-            if (eligible)
-            {
-                // 限制资源在确实使用本地多采样的活动图层内。
-                if (_target == null) _target = new ChartMultisampleTarget();
-                if (_target.Render(sources, original, mainTexture, _screenScale, _pixelOffset, materials, textures))
+                if (_materialModifiers.Count == 1)
                 {
-                    // 通过原 CanvasRenderer 提交，沿用深度、遮罩和射线检测。
-                    canvasRenderer.SetMesh(_target.CompositeMesh);
-                    UpdateMaterial();
-                    return true;
+                    // 解析纹理只来自该对象的局部网格。
+                    if (_target == null) _target = new ChartMultisampleTarget();
+                    if (_target.Render(source, original, mainTexture, _screenScale, _pixelOffset))
+                    {
+                        // 保留这个 CanvasRenderer 自己的深度和裁剪状态。
+                        canvasRenderer.SetMesh(_target.CompositeMesh);
+                        UpdateMaterial();
+                        return;
+                    }
                 }
             }
 
-            // 回到直接绘制时取消已解析材质和纹理。
+            // Canvas 已经接收此图元自己的直接网格，旧纹理及时归还。
             ReleaseTarget();
-            if (wasCompositing) UpdateMaterial();
-            return false;
+            if (wasResolved) UpdateMaterial();
         }
 
         /// <summary>检查本帧相机、抗锯齿开关和图层屏幕比例。</summary>
         private void CheckCanvas()
         {
-            // 编辑态沿用原预览，子批次由根图层统一管理。
-            if (!Application.isPlaying || !isActiveAndEnabled || !OwnsChartPresentation) return;
+            // 编辑态直接预览图元，运行时从实际 Canvas 选择抗锯齿策略。
+            if (!Application.isPlaying || !isActiveAndEnabled) return;
             var root = canvas ? canvas.rootCanvas : null;
             var source = material;
 

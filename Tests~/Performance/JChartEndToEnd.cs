@@ -147,8 +147,7 @@ public sealed class JChartEndToEnd : MonoBehaviour
             }
 
             // 确认 CanvasRenderer 确实收到非空曲线网格。
-            var mesh = line.canvasRenderer.GetMesh();
-            if (!mesh || mesh.vertexCount < 4)
+            if (JChartElementMeshProbe.VertexCount(line.transform, ChartElementRole.Segment) < 4)
             {
                 // 画面缺失时不接受较低的性能数字。
                 Debug.LogError("JCHART E2E FAIL canvas mesh is empty");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -74,12 +75,12 @@ namespace JH
             return true;
         }
 
-        /// <summary>取得图元自己的标准 Image 或自定义 uGUI 轮廓。</summary>
+        /// <summary>取得真正绘制图像、轮廓或文字的编辑对象。</summary>
         /// <param name="key">系列、轴或其他独立几何的身份。</param>
-        /// <param name="usesImage">该图元使用标准矩形 Image 绘制。</param>
-        /// <param name="color">常规 Image 根据本次数据计算的默认颜色。</param>
+        /// <param name="kind">当前图元实际使用的 Unity UI 组件类型。</param>
+        /// <param name="color">该图元从当前布局取得的默认颜色。</param>
         /// <returns>在作者对象上接管实际绘制的组件。</returns>
-        internal Graphic Resolve(ChartElementKey key, bool usesImage, Color32 color)
+        internal Graphic Resolve(ChartElementKey key, ChartElementRendererKind kind, Color32 color)
         {
             // 没有稳定业务身份的动态数据只为本次预览临时实例化。
             if (key.Part < 0) return null;
@@ -88,6 +89,7 @@ namespace JH
                 // 图元始终位于其所属的数据系列或坐标轴下。
                 var owners = key.IsAxisElement ? _axes : _series;
                 if (!_create || !owners.TryGetValue(key.SeriesId, out var parent)) return null;
+                if (kind == ChartElementRendererKind.Text) parent = FindLabelGroup(parent);
                 var host = new GameObject(ChartElementNames.Format(key), typeof(RectTransform));
                 host.transform.SetParent(parent, false);
 
@@ -97,16 +99,15 @@ namespace JH
                 _elements.Add(key, element);
             }
 
-            // 旧样例中的图元也在同一个 GameObject 上补入真正绘制的组件。
+            // 每个源图元的绘制组件直接安装在该 GameObject 上。
             var graphic = FindGraphic(element);
             if (!graphic)
             {
-                // Unity 的 UI 组件通过要求的依赖为旧对象安装 RectTransform 和 CanvasRenderer。
-                graphic = usesImage ? (MaskableGraphic)element.gameObject.AddComponent<Image>() :
-                    element.gameObject.AddComponent<ChartElementGraphic>();
+                // 在同一对象上增加对应的原生矩形、文字或独立轮廓组件。
+                graphic = CreateGraphic(element.gameObject, kind);
                 graphic.raycastTarget = false;
 
-                // 已保存的旧版独立材质只在迁移组件时应用一次。
+                // 新对象从源记录读取默认设置，之后由实际组件持有材质和显隐。
                 var appearance = element.Appearance;
                 graphic.material = appearance.Material;
                 graphic.enabled = !appearance.Hidden;
@@ -116,15 +117,15 @@ namespace JH
                     image.sprite = appearance.ColumnSprite;
                     image.preserveAspect = appearance.PreserveSpriteAspect;
                     image.color = appearance.Color ?? color;
-                    if (!appearance.Color.HasValue) element.SetDefaultImageColor(color);
+                    if (!appearance.Color.HasValue) element.SetDefaultColor(color);
                 }
                 _dirty = true;
             }
-            else if (graphic is Image && element.UsesDefaultImageColor(graphic.color) && !graphic.color.Equals((Color)color))
+            else if (graphic is Image && element.UsesDefaultColor(graphic.color) && !graphic.color.Equals((Color)color))
             {
                 // 作者未改过颜色时，系列样式或热力数据变化仍会刷新 Image。
                 graphic.color = color;
-                element.SetDefaultImageColor(color);
+                element.SetDefaultColor(color);
                 _dirty = true;
             }
 
@@ -133,13 +134,59 @@ namespace JH
             return graphic;
         }
 
+        /// <summary>取得位于几何上方的实际文字容器。</summary>
+        /// <param name="parent">拥有文字与真实图元的轴或数据系列。</param>
+        /// <returns>同一轴或系列中承载文字对象的层级。</returns>
+        private Transform FindLabelGroup(Transform parent)
+        {
+            // 文字集中在其所属系列中，保持自身可选中且位于数据图形上方。
+            var group = parent.Find("文字");
+            if (!group)
+            {
+                // 原生矩形不依赖额外渲染器，只作为文本布局的父对象。
+                group = new GameObject("文字", typeof(RectTransform)).transform;
+                group.SetParent(parent, false);
+                _dirty = true;
+            }
+            group.SetAsLastSibling();
+            return group;
+        }
+
+        /// <summary>安装一个源图元真正使用的标准 UI 绘制组件。</summary>
+        /// <param name="host">作者选择的实际图元。</param>
+        /// <param name="kind">决定组件类型的图元绘制职责。</param>
+        /// <returns>负责提交该图元绘制结果的 Unity 组件。</returns>
+        private static MaskableGraphic CreateGraphic(GameObject host, ChartElementRendererKind kind)
+        {
+            // 各组件加入 Canvas 后只提交自己的实际几何。
+            switch (kind)
+            {
+                case ChartElementRendererKind.Image: return host.AddComponent<Image>();
+                case ChartElementRendererKind.Text: return host.AddComponent<TextMeshProUGUI>();
+                default: return host.AddComponent<ChartElementGraphic>();
+            }
+        }
+
         /// <summary>把新增的真实对象纳入场景或预制体的保存范围。</summary>
         internal void SaveNewObjects()
         {
             // 预览反复投影既有图元时无需反复标记场景。
             if (!_dirty || !_source.gameObject.scene.IsValid()) return;
+
+            // 先完成该系列所有形状的布局，再把同系列文字放在这些形状上面。
+            foreach (var parent in _axes.Values) MoveTextAboveShapes(parent);
+            foreach (var parent in _series.Values) MoveTextAboveShapes(parent);
             EditorSceneManager.MarkSceneDirty(_source.gameObject.scene);
             _dirty = false;
+        }
+
+        /// <summary>让轴或系列的所有文字显示在自己负责的形状上方。</summary>
+        /// <param name="parent">真实图元所属的轴或系列。</param>
+        private static void MoveTextAboveShapes(Transform parent)
+        {
+            // 文字与几何的内部顺序均保持已有层级。
+            var labels = parent.Find("文字");
+            if (labels && labels.GetSiblingIndex() != parent.childCount - 1) labels.SetAsLastSibling();
         }
 
         /// <summary>读取一个数据图元所在对象的实际绘制组件。</summary>
@@ -147,9 +194,10 @@ namespace JH
         /// <returns>用户可直接配置的原生图像或图表轮廓组件。</returns>
         internal static MaskableGraphic FindGraphic(ChartElementAuthoring element)
         {
-            // 支持样例和沿用初次原生柱试验的既有对象。
-            var image = element.GetComponent<Image>();
-            return image ? (MaskableGraphic)image : element.GetComponent<ChartElementGraphic>();
+            // 直接检查同一个对象上由 Canvas 使用的原生组件。
+            if (element.TryGetComponent<Image>(out var image)) return image;
+            if (element.TryGetComponent<TextMeshProUGUI>(out var label)) return label;
+            return element.GetComponent<ChartElementGraphic>();
         }
 
         /// <summary>把实际原生组件使用的外观读取到图表定义。</summary>
@@ -157,17 +205,27 @@ namespace JH
         /// <returns>可由运行时安装到同类型绘制组件的外观。</returns>
         internal static ChartElementAppearance ReadAppearance(ChartElementAuthoring element)
         {
-            // 旧资产在首次显示前仍能拿到此前保存的外观。
+            // 还未显示的源对象使用自己的图种参数。
             var graphic = FindGraphic(element);
             if (!graphic) return element.Appearance;
             var saved = new SerializedObject(graphic);
             var material = saved.FindProperty("m_Material")?.objectReferenceValue as Material;
             var sprite = (graphic as Image)?.overrideSprite;
 
-            // 精灵和材质都需要由同一个 Player 工程能够加载。
+            // 文本使用 TextMeshPro 绑定的材质，项目资产由 Player 直接加载。
+            if (graphic is TextMeshProUGUI label)
+            {
+                // 字体自动提供的材质随字体加载，独立分配的材质单独保存。
+                var textMaterial = label.fontSharedMaterial;
+                material = label.font && textMaterial == label.font.material ? null : textMaterial;
+                return element.Appearance.WithGraphic(graphic, material, element.UsesDefaultColor(graphic.color))
+                    .WithLabel(element.ReadLabelAppearance(label));
+            }
+
+            // 精灵由同一个 Player 可以直接加载的项目资产提供。
             if (sprite && !EditorUtility.IsPersistent(sprite))
                 throw new InvalidOperationException($"{element.name} 请使用已保存到项目中的精灵。");
-            return element.Appearance.WithGraphic(graphic, material, element.UsesDefaultImageColor(graphic.color));
+            return element.Appearance.WithGraphic(graphic, material, element.UsesDefaultColor(graphic.color));
         }
     }
 }

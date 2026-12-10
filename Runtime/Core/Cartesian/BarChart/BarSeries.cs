@@ -47,9 +47,8 @@ namespace JH
                     // 使用原记录身份取得覆盖外观，并在编译配置中保留原有柱槽。
                     using (var element = geometry.BeginElement(this, column.Origin.Id, ChartElementRole.Column))
                     {
-                        // 独立组件即使被停用仍接收新布局，重新启用时可立即绘制。
-                        if (!geometry.SeparateElements && element.Hidden) continue;
-                        geometry.AddColumn(rect, Color);
+                        // 已停用的 Image 也保留它的数据布局，恢复时直接显示。
+                        geometry.AddRect(rect, Color);
                     }
 
                     // 拾取仍以这个柱槽中经过裁剪的矩形为准。

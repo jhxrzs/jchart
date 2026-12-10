@@ -253,6 +253,6 @@ MonoBehaviour:
   lineImage: {fileID: 7881067527187636182}
   label: {fileID: 7536787284483741438}
   format: 1
-  showLine: 0
-  showLabel: 0
+  showLine: 1
+  showLabel: 1
   value: 0

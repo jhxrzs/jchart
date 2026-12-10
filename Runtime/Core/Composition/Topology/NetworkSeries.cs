@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace JH
 {
@@ -41,9 +40,6 @@ namespace JH
 
         /// <summary>与实际提交图形使用相同几何的拾取面片。</summary>
         private protected ChartAreaHits Areas { get; } = new ChartAreaHits();
-
-        /// <summary>复用当前网络图的文字组。</summary>
-        private protected ChartLabels Labels { get; private set; }
 
         /// <summary>为同一形态的拓扑输入建立准备生命周期。</summary>
         /// <param name="id">图表内稳定系列标识。</param>
@@ -95,12 +91,6 @@ namespace JH
         /// <summary>安装网络图关联的文字池。</summary>
         /// <param name="layer">图表负责生命周期的图层对象。</param>
         /// <returns>双方共享的 Canvas 网格管理器。</returns>
-        protected override MaskableGraphic CreateGraphic(GameObject layer)
-        {
-            // 文字和图形随系列一同切换显示。
-            Labels = new ChartLabels(layer.transform);
-            return base.CreateGraphic(layer);
-        }
 
         /// <summary>解析所有有效端点和关系，再让各图种准备自己的布局。</summary>
         protected sealed override void PrepareData()
@@ -154,12 +144,12 @@ namespace JH
         {
             // 关系与节点使用同一个可见区域提交序列。
             var graphic = (ChartGeometryGraphic)Graphic;
-            Labels.Begin();
+            LayerLabels.Begin();
             Areas.Begin();
             DrawNetwork(frame, graphic.BeginFrame());
             graphic.CommitFrame();
             Areas.Commit();
-            Labels.Commit();
+            LayerLabels.Commit();
         }
 
         /// <summary>建立当前可见节点的业务命中结果。</summary>

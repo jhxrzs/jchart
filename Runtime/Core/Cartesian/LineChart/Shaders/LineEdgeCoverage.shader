@@ -60,7 +60,7 @@ Shader "JChart/Line Edge Coverage"
             #pragma multi_compile_local _ UNITY_UI_CLIP_RECT
             #pragma multi_compile_local _ UNITY_UI_ALPHACLIP
             #pragma multi_compile _ JCHART_EDGE_COVERAGE_OFF
-            #define JCHART_UI_LEGACY_STROKE 1
+            #define JCHART_UI_PLOT_STROKE 1
             #include "../../../Basic/Rendering/Shaders/JChartUiDefault.cginc"
             ENDCG
         }

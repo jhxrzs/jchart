@@ -169,7 +169,7 @@ public sealed class JChartTimingValidation : MonoBehaviour
             chart.AddPoints(new[] { new Vector2(0, -0.8f), new Vector2(1, 0.85f), new Vector2(2, -0.75f), new Vector2(3, 0.6f) });
             yield return new WaitForSecondsRealtime(0.12f);
             var displayed = line.NoWidthVertexList;
-            bool haveMesh = displayed.Count == 4 && line.canvasRenderer.GetMesh()?.vertexCount == 8;
+            bool haveMesh = displayed.Count == 4 && JChartElementMeshProbe.VertexCount(line.transform, ChartElementRole.Segment) >= 12;
             Check(haveMesh, "缩放前已经绘制用于取样的曲线");
             if (!haveMesh) yield break;
 

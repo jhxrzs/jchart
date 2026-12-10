@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace JH
 {
@@ -15,9 +14,6 @@ namespace JH
 
         /// <summary>当前有效记录对应的可读数值。</summary>
         private string _valueText;
-
-        /// <summary>可复用的图表内部文本图层。</summary>
-        private ChartLabels _labels;
 
         /// <summary>与成功提交的指示图形配套的命中面片。</summary>
         private protected ChartAreaHits Areas { get; } = new ChartAreaHits();
@@ -54,12 +50,6 @@ namespace JH
         /// <summary>将文字池和 Canvas 图形绑定在同一个系列图层。</summary>
         /// <param name="layer">图表提供的图层根。</param>
         /// <returns>用于本系列绘制的组件。</returns>
-        protected override MaskableGraphic CreateGraphic(GameObject layer)
-        {
-            // 标签随所在系列隐藏或销毁。
-            _labels = new ChartLabels(layer.transform);
-            return base.CreateGraphic(layer);
-        }
 
         /// <summary>识别用于当前显示的最后一条有限记录。</summary>
         protected override void PrepareData()
@@ -104,12 +94,12 @@ namespace JH
         {
             // 派生绘图始终共享图形刷新与标签回收时机。
             var graphic = (ChartGeometryGraphic)Graphic;
-            _labels.Begin();
+            LayerLabels.Begin();
             Areas.Begin();
-            DrawIndicator(frame, graphic.BeginFrame(), _labels, _valueText);
+            DrawIndicator(frame, graphic.BeginFrame(), LayerLabels, _valueText);
             graphic.CommitFrame();
             Areas.Commit();
-            _labels.Commit();
+            LayerLabels.Commit();
         }
 
         /// <summary>从实际指示图形内读取监测记录。</summary>

@@ -240,9 +240,10 @@ namespace JH
                 using (geometry.BeginElement(this, vertex.Value.RecordId, ChartElementRole.Node))
                     geometry.AddSector(center, 0, size, 0, 360, vertex.Value.Color);
                 Areas.AddRegularPolygon(center, size, 32, hit);
+                // 文字和节点使用同一记录，更新布局后保留该节点的独立外观。
                 if (Vertices.Count <= 38 && inset >= 15f)
-                    Labels.Add(vertex.Value.Label, center - Vector2.up * (size + 12f), 12f,
-                        new Color32(223, 238, 249, 255), 91f);
+                    LayerLabels.Add(vertex.Value.Label, center - Vector2.up * (size + 12f), 12f,
+                        new Color32(223, 238, 249, 255), 91f, recordId: vertex.Value.RecordId);
             }
         }
 

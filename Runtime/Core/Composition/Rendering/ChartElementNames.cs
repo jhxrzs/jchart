@@ -48,6 +48,8 @@ namespace JH
                 case ChartElementRole.Axis: return "轴线";
                 case ChartElementRole.Grid: return "参考线";
                 case ChartElementRole.Tick: return "刻度";
+                case ChartElementRole.Label: return "标签";
+                case ChartElementRole.AxisLabel: return "刻度文字";
                 default: return "辅助图形";
             }
         }

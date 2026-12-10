@@ -3,87 +3,90 @@ using UnityEngine.UI;
 
 namespace JH
 {
-    /// <summary>把投影后的独立几何区域交给实际显示它的 Unity 组件。</summary>
+    /// <summary>从绘图区的投影中读取一个实际 Unity 绘制对象所需的几何。</summary>
     public sealed partial class ChartGeometry
     {
-        /// <summary>读取一个独立绘制区域的图元身份和投影尺寸。</summary>
-        /// <param name="index">区域在本次绘画中的顺序。</param>
-        /// <param name="element">几何所属的记录，辅助几何可能没有业务身份。</param>
-        /// <param name="bounds">当前区域在系列图层上的包围盒。</param>
-        /// <param name="imageColor">原生矩形图像使用的默认颜色。</param>
-        /// <param name="usesImage">该区域是否是可以由 Image 完整表达的单个矩形。</param>
+        /// <summary>读取这一个独立绘制区域的身份、尺寸与组件类型。</summary>
+        /// <param name="index">区域在本轮绘制中的顺序。</param>
+        /// <param name="element">几何所属的业务图元。</param>
+        /// <param name="bounds">图元在当前绘制层中的范围。</param>
+        /// <param name="imageColor">原生矩形应使用的默认颜色。</param>
+        /// <param name="usesImage">该区域能否由标准矩形 Image 直接绘制。</param>
+        /// <param name="name">数据来源为此图元指定的可选层级名称。</param>
         internal void GetViewLayout(int index, out ChartElementKey? element, out Rect bounds,
-            out Color32 imageColor, out bool usesImage)
+            out Color32 imageColor, out bool usesImage, out string name)
         {
-            // 复用布局阶段已经累计的边界，保持真实图形、布局和层级一致。
-            var batch = _batches[index];
-            element = batch.Element;
-            imageColor = batch.ImageColor;
-            // 矩形柱和色块有恒定的组件种类，可换形的图符始终保留同一自定义组件。
+            // 数据身份和包围盒都在写入时确定。
+            var region = _batches[index];
+            element = region.Element;
+            name = region.Name;
+            imageColor = region.ImageColor;
+
+            // 可换轮廓的图符继续使用同一个 Graphic，规则矩形交给原生 Image。
             var role = element?.Role;
-            usesImage = (role == ChartElementRole.Column || role == ChartElementRole.Cell) &&
-                batch.ImageRect.width > 0f && batch.Vertices.Count == 4 && batch.Indices.Count == 6;
-            if (usesImage)
-            {
-                // 原生矩形使用真实完整柱槽，纹理由 Image 自己调整。
-                bounds = batch.ImageRect;
-                return;
-            }
-
-            // 网格按实际包围盒安置自己的 RectTransform。
-            var box = batch.Bounds;
-            bounds = Rect.MinMaxRect(box.min.x, box.min.y, box.max.x, box.max.y);
+            usesImage = (!role.HasValue || role == ChartElementRole.Column || role == ChartElementRole.Cell ||
+                role == ChartElementRole.Axis || role == ChartElementRole.Grid || role == ChartElementRole.Tick) &&
+                region.ImageRect.width > 0f && region.Vertices.Count == 4 && region.Indices.Count == 6;
+            bounds = usesImage ? region.ImageRect : region.Bounds;
         }
 
-        /// <summary>判断一个区域是否包含支持柔化边缘的顶点。</summary>
-        /// <param name="index">当前绘制对象对应的几何区域。</param>
-        /// <returns>存在图表着色器可读取的边缘参数时返回 true。</returns>
-        internal bool HasViewEdgeCoverage(int index)
+        /// <summary>读取当前图元支持的边缘格式。</summary>
+        /// <param name="index">独立绘制对象在当前系列中的区域编号。</param>
+        /// <param name="coverage">轮廓是否含有支持柔化边缘的参数。</param>
+        /// <param name="plotStroke">是否采用整张绘图区纹理坐标的描边格式。</param>
+        internal void GetEdgeFormat(int index, out bool coverage, out bool plotStroke)
         {
-            // 单个组件只根据自己绘制的轮廓选择默认材质。
-            return index >= 0 && index < BatchCount && _batches[index].HasEdgeCoverage;
+            // 附加参数的格式由几何决定，接收它的材质由真实 UI 组件选择。
+            var region = _batches[index];
+            coverage = region.HasEdgeCoverage;
+            plotStroke = region.UsesPlotStroke;
         }
 
-        /// <summary>把同一份绘图区几何转换为当前真实绘制对象的局部顶点。</summary>
-        /// <param name="index">独立绘制区域的顺序。</param>
-        /// <param name="helper">原生 Graphic 的顶点接收器。</param>
-        /// <param name="origin">当前图元在系列坐标中的中心。</param>
-        /// <param name="tint">真实 Graphic 组件设置的叠加颜色。</param>
-        /// <param name="useEdgeCoverage">材质是否读取图表的边缘参数。</param>
+        /// <summary>把一个图元的投影转换成实际绘制对象的本地坐标。</summary>
+        /// <param name="index">独立图元所在的几何区域编号。</param>
+        /// <param name="helper">当前 Graphic 的顶点接收器。</param>
+        /// <param name="origin">图元在所属图层的布局中心。</param>
+        /// <param name="tint">该图元自己的 UI 顶点色调。</param>
+        /// <param name="useEdgeCoverage">当前材质是否能使用边缘参数。</param>
         internal void CopyView(int index, VertexHelper helper, Vector2 origin, Color32 tint, bool useEdgeCoverage)
         {
-            // 每个对象始终只上传自己的几何，保留原三角形及纹理坐标。
+            // 每个 CanvasRenderer 只读取与其对应的那一块投影。
             helper.Clear();
-            if (index < 0 || index >= BatchCount) return;
-            var batch = _batches[index];
-            var size = (Vector2)batch.Bounds.size;
-            foreach (var packed in batch.GetVertices(useEdgeCoverage))
+            if (index < 0 || index >= RegionCount) return;
+            var region = _batches[index];
+            var size = region.Bounds.size;
+            foreach (var original in region.Vertices)
             {
-                // 原生 Graphic 的 Color 作为整体色调，图种内部的渐变与明暗继续保留。
-                var vertex = packed.ToUiVertex();
+                // 按同一个偏移量把几何移到真实图元自己的矩形下。
+                var vertex = original;
                 vertex.position -= (Vector3)origin;
                 var color = vertex.color;
                 vertex.color = new Color32(Multiply(color.r, tint.r), Multiply(color.g, tint.g),
                     Multiply(color.b, tint.b), Multiply(color.a, tint.a));
-                // 无贴图的通用材质读取 0 到 1 的图元局部 UV，贴图和边缘材质保留来源坐标。
-                if (!useEdgeCoverage && !batch.Texture)
+
+                // 通用材质读每枚图元的局部纹理坐标，整图渐变和揭示动画读取投影 UV。
+                if (!useEdgeCoverage)
                 {
-                    // 每个扇区、线段或图符都有独立的纹理空间。
-                    vertex.uv0.x = size.x > 0f ? vertex.position.x / size.x + 0.5f : 0.5f;
-                    vertex.uv0.y = size.y > 0f ? vertex.position.y / size.y + 0.5f : 0.5f;
+                    // 没有边缘语义的着色器只接收真实纹理坐标。
+                    if (!region.UsesSourceUv)
+                    {
+                        // 当前矩形的两侧分别归一到零和一。
+                        vertex.uv0.x = size.x > 0f ? vertex.position.x / size.x + 0.5f : 0.5f;
+                        vertex.uv0.y = size.y > 0f ? vertex.position.y / size.y + 0.5f : 0.5f;
+                    }
+                    vertex.uv1 = Vector2.zero;
                 }
                 helper.AddVert(vertex);
             }
 
-            // 保持内部面片的连接关系、绕序和原有绘制顺序。
-            for (int indexOfTriangle = 0; indexOfTriangle < batch.Indices.Count; indexOfTriangle += 3)
-                helper.AddTriangle(batch.Indices[indexOfTriangle], batch.Indices[indexOfTriangle + 1],
-                    batch.Indices[indexOfTriangle + 2]);
+            // 使用原投影的绕序连接位于同一个绘制对象上的面片。
+            for (int triangle = 0; triangle < region.Indices.Count; triangle += 3)
+                helper.AddTriangle(region.Indices[triangle], region.Indices[triangle + 1], region.Indices[triangle + 2]);
         }
 
-        /// <summary>计算顶点颜色与组件色调的乘积。</summary>
-        /// <param name="value">当前顶点的通道值。</param>
-        /// <param name="tint">组件对这个颜色通道的调节值。</param>
+        /// <summary>计算顶点颜色和图元实际色调的通道乘积。</summary>
+        /// <param name="value">图种给当前顶点的通道值。</param>
+        /// <param name="tint">当前 Graphic 对这个通道的调节值。</param>
         /// <returns>计算后的八位颜色通道。</returns>
         private static byte Multiply(byte value, byte tint) => (byte)((value * tint + 127) / 255);
     }

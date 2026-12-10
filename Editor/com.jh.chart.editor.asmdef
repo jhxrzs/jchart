@@ -1,6 +1,6 @@
 {
     "name": "com.jh.chart.editor",
-    "references": ["com.jh.chart.runtime", "UnityEngine.UI"],
+    "references": ["com.jh.chart.runtime", "UnityEngine.UI", "Unity.TextMeshPro"],
     "includePlatforms": [
         "Editor"
     ]

@@ -320,8 +320,8 @@ namespace JH
                 {
                     // 尾列标签靠内放置，避免越出画布。
                     float shift = _depth[index] == columns - 1 && columns > 1 ? -49f : 49f;
-                    Labels.Add(vertex.Value.Label, box.center + Vector2.right * shift, 12f,
-                        new Color32(239, 248, 254, 255), 72f);
+                    LayerLabels.Add(vertex.Value.Label, box.center + Vector2.right * shift, 12f,
+                        new Color32(239, 248, 254, 255), 72f, recordId: vertex.Value.RecordId);
                 }
             }
         }

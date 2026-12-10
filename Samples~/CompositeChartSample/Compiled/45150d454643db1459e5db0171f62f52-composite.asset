@@ -84,9 +84,15 @@ MonoBehaviour:
         fillClockwise: 0
         useSpriteMesh: 0
         pixelsPerUnitMultiplier: 0
+      labelSettings:
+        font: {fileID: 0}
+        size: 0
+        overrideAlignment: 0
+        alignment: 0
+        style: 0
       raycastTarget: 0
       ignoreMask: 0
-  sourceHash: NfjsVqx6Ja44s3kQc40QO77PJQ2VNhsAt0D/VuYkE4I=
+  sourceHash: DRaiSgipZt7F2NP2ILEMS94qbhDANmynj/rkdGv1jjA=
   references:
     version: 1
     00000000:

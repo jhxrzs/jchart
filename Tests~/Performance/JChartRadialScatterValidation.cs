@@ -149,9 +149,7 @@ public sealed class JChartRadialScatterValidation : MonoBehaviour
     private static int Vertices(PlotChart chart, string name)
     {
         // 从 CanvasRenderer 读取实际提交结果，避免只验证准备数据。
-        var graphic = chart.transform.Find(name).GetComponent<ChartGeometryGraphic>();
-        var mesh = graphic.canvasRenderer.GetMesh();
-        return mesh ? mesh.vertexCount : 0;
+        return JChartElementMeshProbe.VertexCount(chart.transform.Find(name));
     }
 
     /// <summary>统计实际 Canvas 网格写入的间隔边缘参数。</summary>
@@ -160,15 +158,14 @@ public sealed class JChartRadialScatterValidation : MonoBehaviour
     /// <returns>带有覆盖带标记的顶点数。</returns>
     private static int GapEdgeVertices(PlotChart chart, string name)
     {
-        // UV0.z 的负值区间区分间隔边缘与原有的弧线顶点。
-        var graphic = chart.transform.Find(name).GetComponent<ChartGeometryGraphic>();
-        var mesh = graphic.canvasRenderer.GetMesh();
+        // UV1.x 的负值区间区分间隔边缘与原有的弧线顶点。
+        var mesh = JChartElementMeshProbe.Snapshot(chart.transform.Find(name));
         if (!mesh) return 0;
 
         // 从提交给 Canvas 的顶点中核对覆盖带真正进入渲染。
         var uv = new List<Vector4>();
-        mesh.GetUVs(0, uv);
-        return uv.FindAll(vertex => vertex.z < -2f).Count;
+        mesh.GetUVs(1, uv);
+        return uv.FindAll(vertex => vertex.x < -2f).Count;
     }
 
     /// <summary>输出一条实际图种断言。</summary>

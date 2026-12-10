@@ -84,27 +84,32 @@ public sealed class JChartDataValidation : MonoBehaviour
         // 通过图表的公开入口验证环形窗口批量删除。
         VerifyPredicateRemoval(chart);
 
-        // 修改网格轴分割数，仅保留当前需要的唯一实例。
+        // 改变网格分割数后完成 Canvas 布局，再检查实际显示的刻度。
         var axisType = typeof(BasicDividingLineRender);
         var axis = chart.GetComponentsInChildren<BasicDividingLineRender>().First(item => item.GetType() == axisType);
         SetField(axisType, axis, "hideDividingLabels", null);
         SetField(axisType, axis, "hideDividingLines", null);
         SetField(axisType, axis, "splitCount", 7);
         axis.Render();
+        Canvas.ForceUpdateCanvases();
         int maxInstanceCount = axis.GetComponentsInChildren<BasicDivisionLine>(true).Length;
         var active = VisibleLines(axis);
         Check(active.Length == 7 && active.Distinct().Count() == 7, "七个坐标轴刻度独立显示");
         axis.Render();
+        Canvas.ForceUpdateCanvases();
         Check(VisibleLines(axis).SequenceEqual(active), "相邻刷新保留坐标轴实例身份");
         SetField(axisType, axis, "splitCount", 1);
         axis.Render();
+        Canvas.ForceUpdateCanvases();
         var single = VisibleLines(axis);
         Check(single.Length == 1 && !float.IsNaN(single[0].Value) && !float.IsInfinity(single[0].Value), "单个刻度具有有限数值");
         SetField(axisType, axis, "splitCount", 0);
         axis.Render();
+        Canvas.ForceUpdateCanvases();
         Check(VisibleLines(axis).Length == 0, "零个刻度会隐藏旧刻度");
         SetField(axisType, axis, "splitCount", 7);
         axis.Render();
+        Canvas.ForceUpdateCanvases();
         active = VisibleLines(axis);
         Check(active.Length == 7 && active.Distinct().Count() == 7 &&
             axis.GetComponentsInChildren<BasicDivisionLine>(true).Length == maxInstanceCount, "重新增大分割数复用池中的实例");

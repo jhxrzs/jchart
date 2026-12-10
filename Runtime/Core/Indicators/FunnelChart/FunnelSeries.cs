@@ -14,9 +14,6 @@ namespace JH
         /// <summary>与当前梯形画面对应的交互面片。</summary>
         private readonly ChartAreaHits _areas = new ChartAreaHits();
 
-        /// <summary>输出当前阶段名称的文字池。</summary>
-        private ChartLabels _labels;
-
         /// <summary>当前准备数据用于计算宽度的参考最大值。</summary>
         private float _maximum;
 
@@ -53,12 +50,6 @@ namespace JH
         /// <summary>建立图形并准备同一图层的标签。</summary>
         /// <param name="layer">绘图区创建的系列图层。</param>
         /// <returns>本系列共同使用的 Canvas 组件。</returns>
-        protected override UnityEngine.UI.MaskableGraphic CreateGraphic(GameObject layer)
-        {
-            // 标签和形状在图层销毁时一并释放。
-            _labels = new ChartLabels(layer.transform);
-            return base.CreateGraphic(layer);
-        }
 
         /// <summary>以原始顺序准备能参与漏斗计算的阶段。</summary>
         protected override void PrepareData()
@@ -84,7 +75,7 @@ namespace JH
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
             _areas.Begin();
-            _labels.Begin();
+            LayerLabels.Begin();
 
             // 随阶段数平均分配高度，并在宽方向预留外部标签区域。
             int count = _stages.Count;
@@ -114,15 +105,16 @@ namespace JH
                     geometry.AddQuad(a, b, c, d, color);
                 _areas.AddQuad(a, b, c, d, new ChartHit(Id, point.Index, new Vector2(ratio, point.Data.Value),
                     0f, point.Data.RecordId, point.Data.Label));
+                // 各级标签和数据段共用记录身份，排序改变时文字设置跟随数据移动。
                 if (row >= 19f)
-                    _labels.Add(point.Data.Label, new Vector2(plot.xMax - plot.width * 0.13f, (a.y + d.y) * 0.5f),
-                        13f, color, plot.width * 0.24f);
+                    LayerLabels.Add(point.Data.Label, new Vector2(plot.xMax - plot.width * 0.13f, (a.y + d.y) * 0.5f),
+                        13f, color, plot.width * 0.24f, recordId: point.Data.RecordId);
             }
 
             // 只有已提交的画面允许后续交互。
             graphic.CommitFrame();
             _areas.Commit();
-            _labels.Commit();
+            LayerLabels.Commit();
         }
 
         /// <summary>在可见阶段的梯形内部拾取源值。</summary>

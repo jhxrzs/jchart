@@ -121,7 +121,7 @@ public sealed class JChartFinancialHeatValidation : MonoBehaviour
     private static Mesh GetMesh(PlotChart chart, string layer)
     {
         // 通过真实 CanvasRenderer 读取顶点和颜色。
-        return chart.transform.Find(layer).GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
+        return JChartElementMeshProbe.Snapshot(chart.transform.Find(layer));
     }
 
     /// <summary>记录单个验证结果。</summary>
