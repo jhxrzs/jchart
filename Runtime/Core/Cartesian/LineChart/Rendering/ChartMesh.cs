@@ -62,6 +62,15 @@ namespace JH
         /// </summary>
         private int _pointCount;
 
+        /// <summary>本次折线写入的索引数。</summary>
+        private int _strokeIndexCount;
+
+        /// <summary>当前运行时网格已经提交的索引数。</summary>
+        private int _meshIndexCount;
+
+        /// <summary>本轮折线索引是否与原缓冲内容不同。</summary>
+        private bool _strokeIndicesChanged;
+
         /// <summary>
         ///  本批顶点在局部坐标中的左下边界。
         /// </summary>
@@ -91,13 +100,15 @@ namespace JH
         internal void Begin(int pointCount)
         {
             // 容量按需增长，滚动窗口稳定后不会跨帧扩容。
-            int vertexCount = pointCount * 2;
-            if (_vertices.Length < vertexCount)
-                System.Array.Resize(ref _vertices, Mathf.NextPowerOfTwo(vertexCount));
+            EnsureVertexCapacity(pointCount * 2);
 
             // 第一批顶点写入后得到有效边界。
             _min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             _max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+
+            // 每次从头记录本轮描边的索引，使用同一片缓冲比较旧内容。
+            _strokeIndexCount = 0;
+            _strokeIndicesChanged = false;
         }
 
         /// <summary>
@@ -109,6 +120,9 @@ namespace JH
         /// <param name="uv">材质使用的第一个 UV 通道。</param>
         internal void SetVertex(int index, Vector2 position, Color32 color, Vector4 uv)
         {
+            // 尖角可能超出常规的每点两个顶点，缓冲随实际需要增长。
+            if (index >= _vertices.Length) EnsureVertexCapacity(index + 1);
+
             // 每次只修改参与图表绘制的通道。
             ref var vertex = ref _vertices[index];
             vertex.Position = position;
@@ -118,6 +132,72 @@ namespace JH
             // 在写入时维护边界，避免提交时重新遍历。
             _min = Vector2.Min(_min, position);
             _max = Vector2.Max(_max, position);
+        }
+
+        /// <summary>扩大顶点缓冲，并初始化新顶点的 uGUI 默认通道。</summary>
+        /// <param name="vertexCount">当前绘制需要容纳的顶点数。</param>
+        private void EnsureVertexCapacity(int vertexCount)
+        {
+            // 未超出现有容量时继续重用所有顶点。
+            int oldCapacity = _vertices.Length;
+            if (vertexCount <= oldCapacity) return;
+            System.Array.Resize(ref _vertices, Mathf.NextPowerOfTwo(vertexCount));
+
+            // 只为新容量写一次默认法线和切线。
+            for (int index = oldCapacity; index < _vertices.Length; index++)
+            {
+                // 两个通道与 VertexHelper 的默认顶点一致。
+                _vertices[index].Normal = Vector3.back;
+                _vertices[index].Tangent = new Vector4(1f, 0f, 0f, -1f);
+            }
+        }
+
+        /// <summary>记录描边中的一个三角形并检查索引是否需要重传。</summary>
+        /// <param name="a">第一个顶点。</param>
+        /// <param name="b">第二个顶点。</param>
+        /// <param name="c">第三个顶点。</param>
+        internal void AddStrokeTriangle(int a, int b, int c)
+        {
+            // 按实际出现的线段和补面数量预留索引。
+            int index = _strokeIndexCount;
+            if (_indices.Length < index + 3)
+                System.Array.Resize(ref _indices, Mathf.NextPowerOfTwo(index + 3));
+
+            // 点数相同时，补面的位置仍可能变化，逐组比较三角形。
+            if (_indices[index] != a || _indices[index + 1] != b || _indices[index + 2] != c)
+            {
+                // 仅记录发生变化的索引，提交时统一上传。
+                _strokeIndicesChanged = true;
+                _indices[index] = (ushort)a;
+                _indices[index + 1] = (ushort)b;
+                _indices[index + 2] = (ushort)c;
+            }
+            _strokeIndexCount += 3;
+        }
+
+        /// <summary>向 Canvas 提交由线身和接头组成的描边。</summary>
+        /// <param name="renderer">接收当前描边网格的 CanvasRenderer。</param>
+        /// <param name="vertexCount">本轮实际写入的顶点数。</param>
+        /// <param name="usesEdgeCoverage">描边着色器是否会外扩顶点。</param>
+        internal void SubmitStroke(CanvasRenderer renderer, int vertexCount, bool usesEdgeCoverage)
+        {
+            // 没有完整三角形时清除旧画面，保留下轮复用的缓冲。
+            if (_strokeIndexCount == 0)
+            {
+                // 清除 Canvas 中当前绑定的网格。
+                renderer.SetMesh(null);
+                return;
+            }
+
+            // 顶点数量或连接拓扑变化时刷新配置和索引。
+            EnsureMesh();
+            if (_mesh.vertexCount != vertexCount || _meshIndexCount != _strokeIndexCount)
+                UploadTopology(vertexCount, _strokeIndexCount);
+            else if (_strokeIndicesChanged)
+                _mesh.SetIndexBufferData(_indices, 0, 0, _strokeIndexCount, UploadFlags);
+
+            // 使用同一份网格重复提交新的顶点。
+            UploadVertices(renderer, vertexCount, usesEdgeCoverage);
         }
 
         /// <summary>
@@ -136,19 +216,32 @@ namespace JH
                 return;
             }
 
-            // 延迟到首次有效显示时再申请 Unity 网格。
-            if (!_mesh)
-            {
-                _mesh = new Mesh { name = "JChart UI Mesh", hideFlags = HideFlags.HideAndDontSave };
-                _mesh.MarkDynamic();
-            }
-
             // 滚动窗口点数不变时，保留已经上传的索引和顶点格式。
+            EnsureMesh();
             if (_pointCount != pointCount)
                 Configure(pointCount, area);
 
+            // 把面积或规则网格已准备的顶点提交给 Canvas。
+            UploadVertices(renderer, pointCount * 2, usesEdgeCoverage);
+        }
+
+        /// <summary>在首次有效绘制时创建动态网格。</summary>
+        private void EnsureMesh()
+        {
+            // 每个组件持有自己的网格，后续刷新复用该对象。
+            if (_mesh) return;
+            _mesh = new Mesh { name = "JChart UI Mesh", hideFlags = HideFlags.HideAndDontSave };
+            _mesh.MarkDynamic();
+        }
+
+        /// <summary>上传顶点和包围盒，并将网格交给 Canvas。</summary>
+        /// <param name="renderer">接收已更新网格的 CanvasRenderer。</param>
+        /// <param name="vertexCount">有效顶点数。</param>
+        /// <param name="usesEdgeCoverage">是否需要为着色器增加包围盒余量。</param>
+        private void UploadVertices(CanvasRenderer renderer, int vertexCount, bool usesEdgeCoverage)
+        {
             // 只上传本次用到的顶点。
-            _mesh.SetVertexBufferData(_vertices, 0, 0, pointCount * 2, 0, UploadFlags);
+            _mesh.SetVertexBufferData(_vertices, 0, 0, vertexCount, 0, UploadFlags);
 
             // 网格边界包含描边着色器外扩后仍可能写入的像素。
             var bounds = new Bounds((_min + _max) * 0.5f, _max - _min);
@@ -189,13 +282,6 @@ namespace JH
             if (_indices.Length < indexCount)
                 System.Array.Resize(ref _indices, Mathf.NextPowerOfTwo(indexCount));
 
-            // 为各顶点填入 uGUI 的默认法线和切线。
-            for (int index = 0; index < vertexCount; index++)
-            {
-                _vertices[index].Normal = Vector3.back;
-                _vertices[index].Tangent = new Vector4(1f, 0f, 0f, -1f);
-            }
-
             // 每段生成两个三角形，相邻段共享上一对边缘顶点。
             for (int point = 1, index = 0; point < pointCount; point++)
             {
@@ -214,6 +300,16 @@ namespace JH
             }
 
             // 将完整的顶点格式和索引配置给同一份可复用网格。
+            UploadTopology(vertexCount, indexCount);
+            _pointCount = pointCount;
+        }
+
+        /// <summary>用当前有效顶点和索引数配置网格缓冲。</summary>
+        /// <param name="vertexCount">缓冲中的有效顶点数。</param>
+        /// <param name="indexCount">缓冲中的有效索引数。</param>
+        private void UploadTopology(int vertexCount, int indexCount)
+        {
+            // 更新格式和唯一的三角形子网格。
             _mesh.SetVertexBufferParams(vertexCount, Layout);
             _mesh.SetIndexBufferParams(indexCount, IndexFormat.UInt16);
             _mesh.SetIndexBufferData(_indices, 0, 0, indexCount, UploadFlags);
@@ -223,7 +319,7 @@ namespace JH
                 firstVertex = 0,
                 vertexCount = vertexCount,
             }, UploadFlags);
-            _pointCount = pointCount;
+            _meshIndexCount = indexCount;
         }
 
         /// <summary>

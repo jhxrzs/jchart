@@ -82,10 +82,39 @@ public sealed class JChartLineShapeValidation : MonoBehaviour
         // 缩放不应改变窄窗内原有的平滑曲线切线。
         yield return VerifyWindow(chart, series);
 
+        // 在同一幅组合图上检查斜切与缺测断点。
+        yield return VerifySharpJoin(chart, series);
+
         // 输出用于判定本轮 Player 测试是否完成的状态。
         Destroy(host);
         Debug.Log($"JCHART LINE SHAPES DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>验证组合折线的急转补面和缺测断开。</summary>
+    /// <param name="chart">当前验证使用的折线绘图区。</param>
+    /// <param name="series">向实际 Canvas 提交线身和接头的系列。</param>
+    /// <returns>等待急转和缺测两次提交。</returns>
+    private IEnumerator VerifySharpJoin(PlotChart chart, LineSeries<Vector2> series)
+    {
+        // 提高描边宽度，固定两轴后用高低相差明显的三个点形成急转。
+        chart.GetAxis("x").FixedRange = new Vector2(0, 10);
+        series.Width = 24f;
+        series.Interpolation = ChartLineInterpolation.Straight;
+        series.SetPoints(new[] { new Vector2(4.9f, 2f), new Vector2(5f, 8f), new Vector2(5.1f, 2f) });
+        yield return new WaitForSecondsRealtime(0.17f);
+        var renderer = chart.transform.Find("Path").GetComponent<ChartGeometryGraphic>().canvasRenderer;
+        var joined = renderer.GetMesh();
+        Check(joined && joined.vertexCount == 11 && joined.GetIndexCount(0) == 15,
+            "组合折线在两段线身之间额外提交一个斜切三角形");
+
+        // 在位置相近的路径之间插入缺测，两个线身必须保留独立端头。
+        series.SetPoints(new[] { new Vector2(4.8f, 2f), new Vector2(4.9f, 8f), new Vector2(5f, float.NaN),
+            new Vector2(5.1f, 8f), new Vector2(5.2f, 2f) });
+        yield return new WaitForSecondsRealtime(0.17f);
+        var separated = renderer.GetMesh();
+        Check(separated && separated.vertexCount == 8 && separated.GetIndexCount(0) == 12,
+            "缺测断点保留两个独立端头");
     }
 
     /// <summary>验证窄窗内的真实相交区间和视窗外邻点。</summary>

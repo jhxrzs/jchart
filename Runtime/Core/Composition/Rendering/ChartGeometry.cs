@@ -99,6 +99,72 @@ namespace JH
             batch.AddTriangle(first, first + 2, first + 3);
         }
 
+        /// <summary>写入使用已计算接头的折线线身。</summary>
+        /// <param name="start">线段起点。</param>
+        /// <param name="end">线段终点。</param>
+        /// <param name="startJoin">起点接头的出射侧边缘。</param>
+        /// <param name="endJoin">终点接头的入射侧边缘。</param>
+        /// <param name="color">描边颜色。</param>
+        internal void AddStrokePiece(Vector2 start, Vector2 end, in ChartStrokeJoin startJoin,
+            in ChartStrokeJoin endJoin, Color32 color)
+        {
+            // 每个线身保持四个连续顶点，批次之间也可以用相同接头拼接。
+            HasEdgeCoverage = true;
+            var batch = GetBatch(4);
+            int first = batch.Vertices.Count;
+            AddStrokeVertex(batch, start, startJoin.OutgoingLower, in startJoin, color, 0f, -1);
+            AddStrokeVertex(batch, start, startJoin.OutgoingUpper, in startJoin, color, 0f, 1);
+            AddStrokeVertex(batch, end, endJoin.IncomingUpper, in endJoin, color, 1f, 1);
+            AddStrokeVertex(batch, end, endJoin.IncomingLower, in endJoin, color, 1f, -1);
+            batch.AddTriangle(first, first + 1, first + 2);
+            batch.AddTriangle(first, first + 2, first + 3);
+        }
+
+        /// <summary>写入连接两条线身外边缘的斜切补面。</summary>
+        /// <param name="center">两段相接的中心点。</param>
+        /// <param name="join">由两段共用的描边接头。</param>
+        /// <param name="color">补面的描边颜色。</param>
+        internal void AddStrokeBevel(Vector2 center, in ChartStrokeJoin join, Color32 color)
+        {
+            // 普通斜接和路径端头已经由线身覆盖。
+            if (join.BevelSide == 0) return;
+
+            // 用同一内角连接两侧的外缘，顶点位置和边缘参数与线身一致。
+            HasEdgeCoverage = true;
+            var batch = GetBatch(3);
+            int first = batch.Vertices.Count;
+            AddStrokeVertex(batch, center, join.IncomingLower, in join, color, 1f, -1);
+            AddStrokeVertex(batch, center, join.IncomingUpper, in join, color, 1f, 1);
+            if (join.BevelSide < 0)
+            {
+                // 下侧为外角时按入射下、入射上、出射下排列。
+                AddStrokeVertex(batch, center, join.OutgoingLower, in join, color, 0f, -1);
+                batch.AddTriangle(first, first + 1, first + 2);
+            }
+            else
+            {
+                // 上侧为外角时交换绕序，使补面朝向与线身一致。
+                AddStrokeVertex(batch, center, join.OutgoingUpper, in join, color, 0f, 1);
+                batch.AddTriangle(first + 1, first + 2, first);
+            }
+        }
+
+        /// <summary>用描边截面的统一约定写入一个边缘顶点。</summary>
+        /// <param name="batch">接收顶点的几何批次。</param>
+        /// <param name="center">当前截面的中心点。</param>
+        /// <param name="offset">边缘相对于中心的偏移。</param>
+        /// <param name="join">提供截面的描边接头。</param>
+        /// <param name="color">顶点颜色。</param>
+        /// <param name="along">线段起点为零，终点为一。</param>
+        /// <param name="side">下侧为负，上侧为正。</param>
+        private static void AddStrokeVertex(Batch batch, Vector2 center, Vector2 offset,
+            in ChartStrokeJoin join, Color32 color, float along, int side)
+        {
+            // UV0.xy 保留线段方向和侧边，后两个分量继续传递抗锯齿方向。
+            var uv = new Vector2(along, side < 0 ? 0f : 1f);
+            batch.AddCoverageVertex(center + offset, color, uv, join.GetEdgeNormal(offset, side));
+        }
+
         /// <summary>在图层中添加实心矩形。</summary>
         /// <param name="rect">图层局部矩形。</param>
         /// <param name="color">矩形填充色。</param>

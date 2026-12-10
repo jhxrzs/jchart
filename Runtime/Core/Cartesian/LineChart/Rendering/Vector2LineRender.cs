@@ -25,11 +25,6 @@ namespace JH
         private float lineWidth = 3f;
 
         /// <summary>
-        ///  四边形顶点按折线前进方向排列。
-        /// </summary>
-        private readonly UIVertex[] _quadCache = new UIVertex[4];
-
-        /// <summary>
         ///  运行时直接提交给 Canvas 的折线网格。
         /// </summary>
         private readonly ChartMesh _lineMesh = new ChartMesh();
@@ -199,46 +194,13 @@ namespace JH
                 return;
             }
 
-            // 准备顶点缓冲、半线宽和首段法线。
+            // 使用可重用的网格缓冲写入线身和斜切接头。
             _lineMesh.Begin(count);
             bool usesEdgeCoverage = UsesStockEdgeCoverage();
-            float halfWidth = lineWidth * 0.5f;
-            var normal = GetNormalFromDirection(noWidthVertexList[0].RightDir);
+            int vertexCount = BuildStroke(null, usesEdgeCoverage);
 
-            // 为每个点写入相邻线段共用的一对边缘顶点。
-            for (int index = 0; index < count; index++)
-            {
-                // 端点使用相邻线段的法线，中间点计算连接位置。
-                var point = noWidthVertexList[index];
-                var nextNormal = index + 1 < count ? GetNormalFromDirection(point.RightDir) : normal;
-                var offset = GetJoinOffset(normal, nextNormal, halfWidth);
-
-                // 相邻线段使用同一对顶点和材质坐标。
-                var position = point.OSPosition;
-                var lower = position - offset;
-                var upper = position + offset;
-                Color32 vertexColor = point.Color;
-                _lineMesh.SetVertex(index * 2, lower, vertexColor, GetStrokeUv(lower, offset, -1f, usesEdgeCoverage));
-                _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, GetStrokeUv(upper, offset, 1f, usesEdgeCoverage));
-
-                // 当前出射方向是下一个点的入射方向。
-                normal = nextNormal;
-            }
-
-            // 所有顶点完成后，再一次性提交给 Canvas。
-            _lineMesh.Submit(canvasRenderer, count, false, usesEdgeCoverage);
-        }
-
-        /// <summary>
-        ///  将已经归一化的线段方向旋转为垂直方向。
-        /// </summary>
-        /// <param name="direction">折线向下一个点的方向。</param>
-        /// <returns>线段的单位法线。</returns>
-        private static Vector2 GetNormalFromDirection(Vector2? direction)
-        {
-            // 重合的端点沿用零方向。
-            var value = direction.GetValueOrDefault();
-            return new Vector2(-value.y, value.x);
+            // 将描边作为完整的一份网格提交给 Canvas。
+            _lineMesh.SubmitStroke(canvasRenderer, vertexCount, usesEdgeCoverage);
         }
 
         /// <summary>
@@ -261,55 +223,122 @@ namespace JH
             vh.Clear();
             if (lineWidth <= 0f || noWidthVertexList == null || noWidthVertexList.Count < 2) return;
 
-            // 根据首条线段的法线计算起点的两侧顶点。
-            float halfWidth = lineWidth * 0.5f;
-            var start = noWidthVertexList[0].OSPosition;
-            var end = noWidthVertexList[1].OSPosition;
-            var normal = GetNormal(end - start);
-            var startOffset = normal * halfWidth;
+            // 编辑器和网格特效使用相同的三角形拓扑。
             bool usesEdgeCoverage = GetType() == typeof(Vector2LineRender) && _lineMesh.CanSubmit(this) &&
                 UsesStockEdgeCoverage();
-            var lower = CreateVertex(start - startOffset, noWidthVertexList[0].Color, startOffset, -1f, usesEdgeCoverage);
-            var upper = CreateVertex(start + startOffset, noWidthVertexList[0].Color, startOffset, 1f, usesEdgeCoverage);
-
-            for (int i = 1; i < noWidthVertexList.Count; i++)
-            {
-                // 由相邻段的法线计算当前连接点。
-                var next = i + 1 < noWidthVertexList.Count ? noWidthVertexList[i + 1].OSPosition : end;
-                var outgoingNormal = i + 1 < noWidthVertexList.Count ? GetNormal(next - end) : normal;
-                var offset = GetJoinOffset(normal, outgoingNormal, halfWidth);
-
-                // 以上一对边缘和当前边缘组成线段四边形。
-                _quadCache[0] = lower;
-                _quadCache[1] = upper;
-                _quadCache[2] = upper = CreateVertex(end + offset, noWidthVertexList[i].Color, offset, 1f, usesEdgeCoverage);
-                _quadCache[3] = lower = CreateVertex(end - offset, noWidthVertexList[i].Color, offset, -1f, usesEdgeCoverage);
-                vh.AddUIVertexQuad(_quadCache);
-
-                // 将当前出射方向交给下一段使用。
-                end = next;
-                normal = outgoingNormal;
-            }
+            BuildStroke(vh, usesEdgeCoverage);
         }
 
-        /// <summary>
-        ///  创建带有图表坐标和颜色的 uGUI 顶点。
-        /// </summary>
-        /// <param name="position">以图表矩形左下角为原点的局部坐标。</param>
-        /// <param name="vertexColor">顶点颜色。</param>
-        /// <param name="offset">与中心线相隔一个半线宽的向量。</param>
-        /// <param name="side">顶点处于中心线的哪一侧。</param>
-        /// <param name="usesEdgeCoverage">当前材质是否接收抗锯齿参数。</param>
-        /// <returns>使用当前刷新投影计算 UV 的顶点。</returns>
-        private UIVertex CreateVertex(Vector2 position, Color vertexColor, Vector2 offset, float side,
-            bool usesEdgeCoverage)
+        /// <summary>用同一套接头规则生成动态网格或 uGUI 网格。</summary>
+        /// <param name="helper">uGUI 顶点缓冲，直接提交时为空。</param>
+        /// <param name="usesEdgeCoverage">材质是否读取描边覆盖率参数。</param>
+        /// <returns>本轮实际写入的顶点数。</returns>
+        private int BuildStroke(VertexHelper helper, bool usesEdgeCoverage)
         {
-            // 保留 uGUI 默认通道，只填入描边需要的属性。
-            var vertex = UIVertex.simpleVert;
-            vertex.position = position;
-            vertex.color = vertexColor;
-            vertex.uv0 = GetStrokeUv(position, offset, side, usesEdgeCoverage);
-            return vertex;
+            // 从首点开始逐段写入，重合点沿用相邻的可见方向。
+            int count = noWidthVertexList.Count;
+            int vertexCount = 0;
+            float halfWidth = lineWidth * 0.5f;
+            int previousLower = 0;
+            int previousUpper = 0;
+            var incoming = Vector2.zero;
+            int index = 0;
+            while (index < count)
+            {
+                // 找到下一处不同的坐标，重合点不生成零长度线段。
+                var point = noWidthVertexList[index];
+                var center = point.OSPosition;
+                int next = index + 1;
+                while (next < count && noWidthVertexList[next].OSPosition.Equals(center)) next++;
+                var outgoing = next < count ? noWidthVertexList[next].OSPosition - center : Vector2.zero;
+
+                // 为后面的普通截面保留容量，余量用于当前尖角的额外顶点。
+                int limit = ChartMesh.MaxPointCount * 2;
+                bool allowExtraVertices = vertexCount + (count - next + 1) * 2 + 2 <= limit;
+                var join = ChartStrokeJoin.Create(incoming, outgoing, halfWidth, allowExtraVertices);
+                int lower = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.IncomingLower,
+                    join.GetEdgeNormal(join.IncomingLower, -1), -1, usesEdgeCoverage);
+                int upper = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.IncomingUpper,
+                    join.GetEdgeNormal(join.IncomingUpper, 1), 1, usesEdgeCoverage);
+
+                // 每段线身的两个三角形沿用原来的绕序。
+                if (index > 0)
+                {
+                    // 将上一段的出射截面接至当前入射截面。
+                    WriteStrokeTriangle(helper, previousLower, previousUpper, upper);
+                    WriteStrokeTriangle(helper, upper, lower, previousLower);
+                }
+
+                // 另一段默认共用这两个顶点，斜切只增加外侧的一点。
+                previousLower = lower;
+                previousUpper = upper;
+                if (join.SplitsStroke || join.BevelSide < 0)
+                {
+                    // 为需要断开或补面的下侧写入独立出射顶点。
+                    previousLower = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.OutgoingLower,
+                        join.GetEdgeNormal(join.OutgoingLower, -1), -1, usesEdgeCoverage);
+                }
+                if (join.SplitsStroke || join.BevelSide > 0)
+                {
+                    // 为需要断开或补面的上侧写入独立出射顶点。
+                    previousUpper = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.OutgoingUpper,
+                        join.GetEdgeNormal(join.OutgoingUpper, 1), 1, usesEdgeCoverage);
+                }
+
+                // 补面复用线身的边缘顶点，同一位置会得到同一组着色参数。
+                if (join.BevelSide < 0) WriteStrokeTriangle(helper, lower, upper, previousLower);
+                if (join.BevelSide > 0) WriteStrokeTriangle(helper, upper, previousUpper, lower);
+
+                // 下一处接头把当前的出射方向用于入射侧。
+                incoming = outgoing;
+                index = next;
+            }
+            return vertexCount;
+        }
+
+        /// <summary>把一个共享边缘顶点写入当前网格。</summary>
+        /// <param name="helper">uGUI 顶点缓冲，直接提交时为空。</param>
+        /// <param name="index">当前顶点的索引。</param>
+        /// <param name="center">描边截面的中心点。</param>
+        /// <param name="vertexColor">顶点颜色。</param>
+        /// <param name="offset">边缘顶点相对于中心的偏移。</param>
+        /// <param name="normal">着色器用于外扩的方向。</param>
+        /// <param name="side">描边下侧为负，上侧为正。</param>
+        /// <param name="usesEdgeCoverage">是否向内置材质传递边缘参数。</param>
+        /// <returns>当前顶点在网格中的索引。</returns>
+        private int WriteStrokeVertex(VertexHelper helper, int index, Vector2 center, Color32 vertexColor,
+            Vector2 offset, Vector2 normal, int side, bool usesEdgeCoverage)
+        {
+            // 动态网格和 uGUI 使用同一位置、颜色和材质坐标。
+            var position = center + offset;
+            var uv = GetStrokeUv(position, normal, side, usesEdgeCoverage);
+            if (helper == null)
+            {
+                // 直接更新可重用的运行时顶点缓冲。
+                _lineMesh.SetVertex(index, position, vertexColor, uv);
+            }
+            else
+            {
+                // 转为 uGUI 格式，使现有的网格特效按原入口处理。
+                var vertex = UIVertex.simpleVert;
+                vertex.position = position;
+                vertex.color = vertexColor;
+                vertex.uv0 = uv;
+                helper.AddVert(vertex);
+            }
+            return index;
+        }
+
+        /// <summary>把描边的一个三角形写入当前网格。</summary>
+        /// <param name="helper">uGUI 索引缓冲，直接提交时为空。</param>
+        /// <param name="a">第一个顶点的索引。</param>
+        /// <param name="b">第二个顶点的索引。</param>
+        /// <param name="c">第三个顶点的索引。</param>
+        private void WriteStrokeTriangle(VertexHelper helper, int a, int b, int c)
+        {
+            // 两条提交路径写入相同的三角形索引。
+            if (helper == null) _lineMesh.AddStrokeTriangle(a, b, c);
+            else helper.AddTriangle(a, b, c);
         }
 
         /// <summary>读取当前描边材质是否支持按屏幕像素柔化边缘。</summary>
@@ -323,52 +352,18 @@ namespace JH
 
         /// <summary>保留材质坐标，并按需要记录描边边缘方向。</summary>
         /// <param name="position">顶点的局部坐标。</param>
-        /// <param name="offset">连接点到一侧轮廓的向量。</param>
+        /// <param name="normal">描边外扩使用的单位方向。</param>
         /// <param name="side">顶点处于轮廓的正侧或负侧。</param>
         /// <param name="usesEdgeCoverage">当前是否启用折线的覆盖率材质。</param>
         /// <returns>供描边使用的完整 UV0。</returns>
-        private Vector4 GetStrokeUv(Vector2 position, Vector2 offset, float side, bool usesEdgeCoverage)
+        private Vector4 GetStrokeUv(Vector2 position, Vector2 normal, float side, bool usesEdgeCoverage)
         {
             // 原来的两个坐标仍控制描边效果，自定义材质沿用已有顶点通道。
             var uv = _displayProjection.GetUVByOsPosition(position);
-            if (!usesEdgeCoverage || offset == Vector2.zero) return uv;
+            if (!usesEdgeCoverage || normal == Vector2.zero) return uv;
 
             // 通过互不重叠的取值范围把正负边缘和法线写入剩余的两个分量。
-            var normal = offset.normalized;
             return new Vector4(uv.x, uv.y, normal.x + side * 3f, normal.y);
-        }
-
-        /// <summary>
-        ///  计算线段方向对应的单位法线。
-        /// </summary>
-        /// <param name="direction">由线段终点减去起点得到的方向。</param>
-        /// <returns>垂直于线段的单位向量，重合点返回零向量。</returns>
-        private static Vector2 GetNormal(Vector2 direction)
-        {
-            // 将方向逆时针旋转 90 度后归一化。
-            return new Vector2(-direction.y, direction.x).normalized;
-        }
-
-        /// <summary>
-        ///  计算折线连接处单侧边缘相对于数据点的偏移。
-        /// </summary>
-        /// <param name="incoming">入射线段的单位法线。</param>
-        /// <param name="outgoing">出射线段的单位法线。</param>
-        /// <param name="halfWidth">线宽的一半。</param>
-        /// <returns>用于生成描边两侧顶点的局部偏移量。</returns>
-        private static Vector2 GetJoinOffset(Vector2 incoming, Vector2 outgoing, float halfWidth)
-        {
-            // 某侧线段退化为一个点时，沿另一侧的法线偏移。
-            if (incoming == Vector2.zero) return outgoing * halfWidth;
-            if (outgoing == Vector2.zero) return incoming * halfWidth;
-
-            // 正常拐角使用角平分方向，折返时使用出射法线。
-            var bisector = (incoming + outgoing).normalized;
-            if (bisector == Vector2.zero) return outgoing * halfWidth;
-
-            // 限制尖角处的延伸，让描边保持在数据点两侧。
-            float alignment = Mathf.Max(0.5f, Vector2.Dot(bisector, outgoing));
-            return bisector * (halfWidth / alignment);
         }
 
         /// <summary>

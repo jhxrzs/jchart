@@ -101,6 +101,9 @@ public sealed class JChartMeshValidation : MonoBehaviour
             && line.materialForRendering.GetInt("_Stencil") > 0,
             "移除网格特效后恢复动态网格，并继承父级 Mask 材质");
 
+        // 用相同点数验证普通网格可以切换到带补面的拓扑。
+        yield return VerifySharpJoin(chart, line, lineMesh);
+
         // 更新被排队后销毁图表，检查两个运行时网格都释放。
         chart.AddPoint(new Vector2(5, 0.44f));
         Destroy(chart.gameObject);
@@ -111,6 +114,45 @@ public sealed class JChartMeshValidation : MonoBehaviour
         // 使用非零退出码报告回归失败。
         Debug.Log($"JCHART MESH DONE failed={_failed}");
         Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>验证左右急转的真实补面和 uGUI 兼容路径。</summary>
+    /// <param name="chart">具有样例预制体的原折线图。</param>
+    /// <param name="line">持有动态描边的组件。</param>
+    /// <param name="lineMesh">进入测试时组件已拥有的网格。</param>
+    /// <returns>等待两种转向和网格特效提交。</returns>
+    private IEnumerator VerifySharpJoin(Vector2LineChart chart, Vector2LineRender line, Mesh lineMesh)
+    {
+        // 两端的宽横坐标范围让中心的两段形成真实的急转。
+        var points = new[] { new Vector2(-4f, 0f), new Vector2(-0.06f, -2f), new Vector2(0f, 2f),
+            new Vector2(0.06f, -2f), new Vector2(4f, 0f) };
+        chart.Clear();
+        chart.AddPoints(points);
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(OwnedMesh(line, "_lineMesh") == lineMesh && lineMesh.vertexCount == 11 &&
+            lineMesh.GetIndexCount(0) == 27, "独立折线急转额外提交一个补面三角形");
+
+        // 镜像顶点让补面切换到另一侧，点数、顶点数和索引数保持一致。
+        var firstIndices = lineMesh.GetTriangles(0);
+        foreach (var point in points)
+        {
+            // 沿原有数据入口原位更新同一横坐标。
+            chart.AddPoint(new Vector2(point.x, -point.y));
+        }
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(OwnedMesh(line, "_lineMesh") == lineMesh && lineMesh.vertexCount == 11 &&
+            lineMesh.GetIndexCount(0) == 27 && !firstIndices.SequenceEqual(lineMesh.GetTriangles(0)),
+            "镜像急转重新上传绕序，继续复用动态网格");
+
+        // 即使由 uGUI 接管网格，也应读取同样的补面和公共顶点。
+        var mirrored = Flatten(lineMesh);
+        var effect = line.gameObject.AddComponent<Shadow>();
+        effect.enabled = false;
+        line.SetVerticesDirty();
+        yield return new WaitForEndOfFrame();
+        Check(LineMatches(mirrored, Flatten(line.canvasRenderer.GetMesh())),
+            "独立折线急转的 VertexHelper 几何和动态网格一致");
+        Destroy(effect);
     }
 
     /// <summary>读取组件持有的 Mesh，独立于 CanvasRenderer 返回的网格。</summary>

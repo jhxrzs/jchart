@@ -54,6 +54,9 @@ namespace JH
         /// <summary>下一轮图形可命中的线段。</summary>
         private List<VisibleSegment> _pending = new List<VisibleSegment>();
 
+        /// <summary>上一段结束于真实数据路径上，可以接续下一片段。</summary>
+        private bool _canJoinStroke;
+
         /// <summary>最近一次画面使用的二维轴范围，缺少有效轴时为空。</summary>
         private ChartProjection? _displayedProjection;
 
@@ -243,6 +246,7 @@ namespace JH
                 // 无论采用何种绘制形式，图形只使用实际预算中的显示点。
                 var points = GetDisplayPoints(projection.XRange);
                 DrawPath(geometry, in projection, points);
+                DrawStroke(geometry);
             }
 
             // Canvas 和命中测试以相同的一次提交为准。
@@ -562,6 +566,9 @@ namespace JH
             /// <summary>当前可见终点在原始数据段中的位置。</summary>
             internal readonly float To;
 
+            /// <summary>当前片段与前一个可见片段共用一个接头。</summary>
+            internal readonly bool JoinsPrevious;
+
             /// <summary>将实际显示线段和源记录关联。</summary>
             /// <param name="first">起点记录。</param>
             /// <param name="second">终点记录。</param>
@@ -569,7 +576,9 @@ namespace JH
             /// <param name="end">裁剪后的第二个位置。</param>
             /// <param name="from">裁剪起点对应的原始参数。</param>
             /// <param name="to">裁剪终点对应的原始参数。</param>
-            internal VisibleSegment(PreparedPoint first, PreparedPoint second, Vector2 start, Vector2 end, float from, float to)
+            /// <param name="joinsPrevious">是否与前一个可见片段连续。</param>
+            internal VisibleSegment(PreparedPoint first, PreparedPoint second, Vector2 start, Vector2 end,
+                float from, float to, bool joinsPrevious)
             {
                 // 同时保存这次可见几何和它对应的数据来源。
                 First = first;
@@ -578,6 +587,7 @@ namespace JH
                 End = end;
                 From = from;
                 To = to;
+                JoinsPrevious = joinsPrevious;
             }
         }
 
@@ -638,12 +648,18 @@ namespace JH
             // 使用同一个轴范围求基线的实际可见位置，缺测不改变分段。
             var yRange = projection.YRange;
             float baseline = Mathf.Clamp(_baseline, Mathf.Min(yRange.x, yRange.y), Mathf.Max(yRange.x, yRange.y));
+            _canJoinStroke = false;
             for (int index = 1; index < points.Count; index++)
             {
                 // 缺测后的首点开启新路径，图形之间不插值。
                 var first = points[index - 1];
                 var next = points[index];
-                if (next.BreakBefore) continue;
+                if (next.BreakBefore)
+                {
+                    // 缺测边界保留两个独立端头，避免在空白处生成补面。
+                    _canJoinStroke = false;
+                    continue;
+                }
                 var pair = new LinePair(first, next, baseline);
                 switch (_interpolation)
                 {
@@ -658,6 +674,38 @@ namespace JH
                         DrawStep(geometry, in projection, in pair);
                         break;
                 }
+            }
+        }
+
+        /// <summary>绘制已经完成可见性裁剪的线身和接头。</summary>
+        /// <param name="geometry">当前图层的复用网格。</param>
+        private void DrawStroke(ChartGeometry geometry)
+        {
+            // 在连续路径中复用前一段的末端接头。
+            float halfWidth = _width * 0.5f;
+            var startJoin = default(ChartStrokeJoin);
+            for (int index = 0; index < _pending.Count; index++)
+            {
+                // 裁剪或缺测产生的新路径从独立端头开始。
+                var segment = _pending[index];
+                var direction = segment.End - segment.Start;
+                if (!segment.JoinsPrevious)
+                    startJoin = ChartStrokeJoin.Create(Vector2.zero, direction, halfWidth);
+
+                // 只有下一个片段连续时，才为同一中心点计算折线接头。
+                var outgoing = Vector2.zero;
+                if (index + 1 < _pending.Count && _pending[index + 1].JoinsPrevious)
+                {
+                    // 取同一可见路径的下一段局部方向。
+                    var next = _pending[index + 1];
+                    outgoing = next.End - next.Start;
+                }
+                var endJoin = ChartStrokeJoin.Create(direction, outgoing, halfWidth);
+
+                // 先绘制线身再补外角，下一段共用当前计算出的接头。
+                geometry.AddStrokePiece(segment.Start, segment.End, in startJoin, in endJoin, _color);
+                geometry.AddStrokeBevel(segment.End, in endJoin, _color);
+                startJoin = endJoin;
             }
         }
 
@@ -783,13 +831,24 @@ namespace JH
         {
             // 面积可与绘图区相交，即使它的描边位于整个视口之外。
             if (_fill.a != 0 && a.x != b.x) DrawFill(geometry, in projection, a, b, pair.Baseline);
-            if (_width <= 0f || !projection.TryProjectSegment(a, b, out var start, out var end,
-                out double enter, out double exit) || (end - start).sqrMagnitude < 0.000001f) return;
+            if (_width <= 0f || a.Equals(b)) return;
+            if (!projection.TryProjectSegment(a, b, out var start, out var end,
+                out double enter, out double exit) || (end - start).sqrMagnitude < 0.000001f)
+            {
+                // 不跨越不可见片段生成接头。
+                _canJoinStroke = false;
+                return;
+            }
 
             // 裁剪后的局部段与原始插值进度同时发布。
-            geometry.AddLine(start, end, _width, _color);
+            bool joinsPrevious = _canJoinStroke && enter == 0d &&
+                (start - _pending[_pending.Count - 1].End).sqrMagnitude < 0.000001f;
+            if (joinsPrevious) start = _pending[_pending.Count - 1].End;
             _pending.Add(new VisibleSegment(pair.First, pair.Last, start, end,
-                Mathf.LerpUnclamped(from, to, (float)enter), Mathf.LerpUnclamped(from, to, (float)exit)));
+                Mathf.LerpUnclamped(from, to, (float)enter), Mathf.LerpUnclamped(from, to, (float)exit), joinsPrevious));
+
+            // 出口在原片段内部时，下一个可见片段从独立端头开始。
+            _canJoinStroke = exit == 1d;
         }
 
         /// <summary>用两个独立区域解释跨过业务基线的路径。</summary>
