@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using JH;
 using UnityEngine;
 
@@ -45,6 +46,11 @@ public sealed class JChartRadialScatterValidation : MonoBehaviour
             hit.Label == "Primary" && Mathf.Approximately(hit.Value.x, 0.7f),
             "饼图比例取自正数，实际扇区可拾取业务身份");
 
+        // 两个有间距的扇区各提交两条覆盖带，间距中心继续没有命中。
+        var gapCenter = center + Vector2.up * (radius * 0.8f);
+        Check(GapEdgeVertices(chart, "Pie") == 16 && !chart.TryHit(gapCenter, 0f, out _),
+            "实心饼图柔化两侧间隔直边，同时保留间隔拾取边界");
+
         // 空心布局的外圈仍保留记录，孔洞没有命中。
         pie.InnerRadiusRatio = 0.55f;
         pie.Mode = PieLayout.RoseArea;
@@ -52,6 +58,14 @@ public sealed class JChartRadialScatterValidation : MonoBehaviour
         Check(!chart.TryHit(center, 0f, out _) &&
             chart.TryHit(center + Vector2.right * (radius * 0.8f), 0f, out hit) && hit.RecordId == 101,
             "玫瑰圆环使用实际内外半径进行命中");
+        Check(GapEdgeVertices(chart, "Pie") == 16 && !chart.TryHit(gapCenter, 0f, out _),
+            "圆环扇区从内弧到外弧都有间隔边缘覆盖");
+
+        // 闭合扇区保持实心共边，边缘覆盖带数量应回到零。
+        pie.GapAngle = 0f;
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(GapEdgeVertices(chart, "Pie") == 0 && chart.TryHit(gapCenter, 0f, out _),
+            "零间距保留相邻扇区的实心共边");
 
         // 清空后去掉上次提交的扇区网格。
         pie.Clear();
@@ -138,6 +152,23 @@ public sealed class JChartRadialScatterValidation : MonoBehaviour
         var graphic = chart.transform.Find(name).GetComponent<ChartGeometryGraphic>();
         var mesh = graphic.canvasRenderer.GetMesh();
         return mesh ? mesh.vertexCount : 0;
+    }
+
+    /// <summary>统计实际 Canvas 网格写入的间隔边缘参数。</summary>
+    /// <param name="chart">当前验证图表。</param>
+    /// <param name="name">径向系列的图层名称。</param>
+    /// <returns>带有覆盖带标记的顶点数。</returns>
+    private static int GapEdgeVertices(PlotChart chart, string name)
+    {
+        // UV0.z 的负值区间区分间隔边缘与原有的弧线顶点。
+        var graphic = chart.transform.Find(name).GetComponent<ChartGeometryGraphic>();
+        var mesh = graphic.canvasRenderer.GetMesh();
+        if (!mesh) return 0;
+
+        // 从提交给 Canvas 的顶点中核对覆盖带真正进入渲染。
+        var uv = new List<Vector4>();
+        mesh.GetUVs(0, uv);
+        return uv.FindAll(vertex => vertex.z < -2f).Count;
     }
 
     /// <summary>输出一条实际图种断言。</summary>

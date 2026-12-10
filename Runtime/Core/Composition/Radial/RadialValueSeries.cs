@@ -99,9 +99,26 @@ namespace JH
         protected void DrawValueSector(ChartGeometry geometry, Vector2 center, ChartValuePoint point, float inner,
             float outer, float start, float sweep, float fraction)
         {
+            // 普通扇区没有需要单独柔化的间隔边缘。
+            DrawValueSector(geometry, center, point, inner, outer, start, sweep, fraction, 0f);
+        }
+
+        /// <summary>绘制带间隔的扇区，并记录原始命中范围。</summary>
+        /// <param name="geometry">本轮画面的几何构造器。</param>
+        /// <param name="center">扇区中心。</param>
+        /// <param name="point">参与布局的业务数值。</param>
+        /// <param name="inner">当前扇区的内半径。</param>
+        /// <param name="outer">当前扇区的外半径。</param>
+        /// <param name="start">该扇区的开始角度。</param>
+        /// <param name="sweep">可见角度和方向。</param>
+        /// <param name="fraction">图种使用的占比或显示比例。</param>
+        /// <param name="gapDegrees">此扇区实际扣除的间距角度。</param>
+        internal void DrawValueSector(ChartGeometry geometry, Vector2 center, ChartValuePoint point, float inner,
+            float outer, float start, float sweep, float fraction, float gapDegrees)
+        {
             // 空的或只有边线的扇区不作为可交互面积。
             if (outer <= inner || Mathf.Abs(sweep) <= 0.0001f) return;
-            geometry.AddSector(center, inner, outer, start, sweep, GetColor(point));
+            geometry.AddSector(center, inner, outer, start, sweep, GetColor(point), gapDegrees);
             _pending.Add(new SectorHit(point, inner, outer, start, sweep, fraction));
         }
 

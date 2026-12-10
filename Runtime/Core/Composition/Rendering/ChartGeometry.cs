@@ -31,6 +31,9 @@ namespace JH
         /// <summary>UV0.z 中圆环编码的下界。</summary>
         private const float MinimumRingMarker = 2f;
 
+        /// <summary>将间隔边缘的法线角写入 UV0.z 的独立负值区间。</summary>
+        private const float GapNormalAngleBias = 6f;
+
         /// <summary>重置本轮的数据并复用已经分配的批次。</summary>
         internal void Clear()
         {
@@ -185,6 +188,21 @@ namespace JH
         /// <param name="color">扇区填充色。</param>
         public void AddSector(Vector2 center, float innerRadius, float outerRadius, float start, float sweep, Color32 color)
         {
+            // 常规扇区保留原样，需要绘制真实间隔的系列会传入角度。
+            AddSector(center, innerRadius, outerRadius, start, sweep, color, 0f);
+        }
+
+        /// <summary>绘制扇区，并按实际留缝为两条径向边添加覆盖区域。</summary>
+        /// <param name="center">扇区在图层上的中心。</param>
+        /// <param name="innerRadius">扇区的内半径。</param>
+        /// <param name="outerRadius">扇区的外半径。</param>
+        /// <param name="start">扇区开始角度。</param>
+        /// <param name="sweep">扇区的可见角度和方向。</param>
+        /// <param name="color">扇区填充色。</param>
+        /// <param name="gapDegrees">从此扇区扣除的总间距角度。</param>
+        internal void AddSector(Vector2 center, float innerRadius, float outerRadius, float start, float sweep,
+            Color32 color, float gapDegrees)
+        {
             // 畸形范围或不可见扇区不会进入 Canvas 网格。
             if (!ChartRuntimeCompatibility.IsFinite(innerRadius) || !ChartRuntimeCompatibility.IsFinite(outerRadius) || !ChartRuntimeCompatibility.IsFinite(start) ||
                 !ChartRuntimeCompatibility.IsFinite(sweep) || innerRadius < 0f || outerRadius <= innerRadius || sweep == 0f) return;
@@ -209,30 +227,70 @@ namespace JH
                         new Vector2(FilledSectorMarker, outerRadius));
                     if (index > 0) fill.AddTriangle(first, first + index, first + index + 1);
                 }
-                return;
             }
-
-            // 圆环扇区在同一批次中共享前后角度的内外两个顶点。
-            var band = GetBatch((segments + 1) * 2);
-            int corner = band.Vertices.Count;
-            var radii = new Vector2(innerRadius, outerRadius);
-            for (int index = 0; index <= segments; index++)
+            else
             {
-                // 由当前角度编码两条弧的共同方向，并用有符号半径区分内外边。
-                float angle = start + step * index;
-                var direction = RadialMath.Direction(angle);
-                float angleInRadians = Mathf.Atan2(direction.y, direction.x) + RingAngleBias;
-                band.AddCoverageVertex(center + direction * innerRadius, color, radii,
-                    new Vector2(angleInRadians, -innerRadius));
-                band.AddCoverageVertex(center + direction * outerRadius, color, radii,
-                    new Vector2(angleInRadians, outerRadius));
-                if (index == 0) continue;
+                // 圆环扇区共享前后角度的内外顶点。
+                var band = GetBatch((segments + 1) * 2);
+                int corner = band.Vertices.Count;
+                var radii = new Vector2(innerRadius, outerRadius);
+                for (int index = 0; index <= segments; index++)
+                {
+                    // 由当前角度编码两条弧的共同方向，并用有符号半径区分内外边。
+                    float angle = start + step * index;
+                    var direction = RadialMath.Direction(angle);
+                    float angleInRadians = Mathf.Atan2(direction.y, direction.x) + RingAngleBias;
+                    band.AddCoverageVertex(center + direction * innerRadius, color, radii,
+                        new Vector2(angleInRadians, -innerRadius));
+                    band.AddCoverageVertex(center + direction * outerRadius, color, radii,
+                        new Vector2(angleInRadians, outerRadius));
+                    if (index == 0) continue;
 
-                // 每个环形区段只使用两条新的三角形索引。
-                int last = corner + index * 2;
-                band.AddTriangle(last - 2, last - 1, last + 1);
-                band.AddTriangle(last - 2, last + 1, last);
+                    // 每个环形区段只使用两条新的三角形索引。
+                    int last = corner + index * 2;
+                    band.AddTriangle(last - 2, last - 1, last + 1);
+                    band.AddTriangle(last - 2, last + 1, last);
+                }
             }
+
+            // 只有实际留缝的扇区需要柔化径向边，邻接扇区的共边继续实心拼接。
+            if (gapDegrees <= 0f || Mathf.Abs(sweep) >= 360f) return;
+            float gapLimit = Mathf.Tan(gapDegrees * Mathf.Deg2Rad * 0.5f) * 0.5f;
+            float side = Mathf.Sign(sweep);
+            AddSectorGapEdge(center, innerRadius, outerRadius, RadialMath.Direction(start), -side, gapLimit, color);
+            AddSectorGapEdge(center, innerRadius, outerRadius, RadialMath.Direction(start + step * segments),
+                side, gapLimit, color);
+        }
+
+        /// <summary>写入一条仅向实际间隔外扩的覆盖带。</summary>
+        /// <param name="center">当前扇区中心。</param>
+        /// <param name="innerRadius">径向边的起点半径。</param>
+        /// <param name="outerRadius">径向边的终点半径。</param>
+        /// <param name="direction">由圆心指向所用边缘的单位向量。</param>
+        /// <param name="side">扩张法线应朝顺时针或逆时针的符号。</param>
+        /// <param name="gapLimit">各半径可用于柔化的距离比例。</param>
+        /// <param name="color">扇区填充色。</param>
+        private void AddSectorGapEdge(Vector2 center, float innerRadius, float outerRadius, Vector2 direction,
+            float side, float gapLimit, Color32 color)
+        {
+            // 保留径向边原有的位置和 UV，法线角由着色器还原。
+            var inner = center + direction * innerRadius;
+            var outer = center + direction * outerRadius;
+            var innerUv = innerRadius == 0f ? Vector2.one * 0.5f : Vector2.zero;
+            var outerUv = innerRadius == 0f ? (direction + Vector2.one) * 0.5f : Vector2.one;
+            float normalAngle = Mathf.Atan2(direction.x * side, -direction.y * side);
+            float marker = -GapNormalAngleBias - normalAngle;
+
+            // 每对顶点在 CPU 上重合，正的外扩上限只赋给覆盖带外侧。
+            var batch = GetBatch(4);
+            int first = batch.Vertices.Count;
+            var rim = new Vector2(marker, 0f);
+            batch.AddCoverageVertex(inner, color, innerUv, rim);
+            batch.AddCoverageVertex(outer, color, outerUv, rim);
+            batch.AddCoverageVertex(outer, color, outerUv, new Vector2(marker, outerRadius * gapLimit));
+            batch.AddCoverageVertex(inner, color, innerUv, new Vector2(marker, innerRadius * gapLimit));
+            batch.AddTriangle(first, first + 1, first + 2);
+            batch.AddTriangle(first, first + 2, first + 3);
         }
 
         /// <summary>将一个几何批次交给对应的 uGUI Graphic。</summary>

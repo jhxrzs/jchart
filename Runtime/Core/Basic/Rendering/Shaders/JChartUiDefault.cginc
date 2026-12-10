@@ -51,6 +51,8 @@ float _ChartEffectAmount;
 static const float FilledSectorMarker = 10.0;
 static const float RingAngleBias = 6.0;
 static const float MinimumRingMarker = 2.0;
+static const float GapNormalAngleBias = 6.0;
+static const float MaximumGapEdgeMarker = -2.0;
 #endif
 
 /// <summary>使用 Unity UI 的分段近似转换 Canvas 传入的 Gamma 顶点颜色。</summary>
@@ -124,6 +126,16 @@ void ExpandJChartUiEdge(inout float4 position, float4 uv, out float4 edge, out f
         edge = float4(direction * (abs(uv.w) + expansion), uv.xy);
         shape = 2;
     }
+    else if (uv.z < MaximumGapEdgeMarker)
+    {
+        // 真实间隔中只外扩覆盖带的外侧，并保留相邻扇区间的背景。
+        float angle = -uv.z - GapNormalAngleBias;
+        float2 normal = float2(cos(angle), sin(angle));
+        float padding = min(uv.w, GetEdgeExpansion(position, normal, 1.0).x);
+        position.xy += normal * padding;
+        edge.x = uv.w > 0 ? 0.0 : 1.0;
+        shape = 3;
+    }
     else if (dot(uv.zw, uv.zw) > 0.25)
     {
         // 线身只在描边两侧外扩半个像素。
@@ -143,6 +155,12 @@ void ExpandJChartUiEdge(inout float4 position, float4 uv, out float4 edge, out f
 float GetJChartUiCoverage(float4 edge, float shape)
 {
     #if !defined(JCHART_UI_LEGACY_STROKE)
+    if (shape > 2.5)
+    {
+        // 覆盖带从原始边界的实色平滑过渡到透明。
+        return saturate(edge.x);
+    }
+
     if (shape > 1.5)
     {
         // 圆环用外圆覆盖减去内孔覆盖，窄环也保持相应亮度。

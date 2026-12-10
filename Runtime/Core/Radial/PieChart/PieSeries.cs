@@ -106,7 +106,7 @@ namespace JH
                 // 间隔在扇区两侧各留一半，保持所有项的中心对称。
                 float start = StartAngle + Direction * ((float)consumed + gap * 0.5f);
                 float sweep = Direction * ((float)angle - gap);
-                DrawValueSector(geometry, center, point, inner, radiusOfSlice, start, sweep, share);
+                DrawValueSector(geometry, center, point, inner, radiusOfSlice, start, sweep, share, gap);
                 consumed += angle;
             }
         }
