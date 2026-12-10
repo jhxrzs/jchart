@@ -4,6 +4,7 @@ using System.Linq;
 using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
@@ -36,6 +37,9 @@ namespace JH
         /// </summary>
         private void Awake()
         {
+            // 悬停竖线和分割线使用同一套相机旁路规则。
+            if (verticalLine) ChartGridAntialiasing.Attach(verticalLine.GetComponent<Image>());
+
             // 首次悬停激活预制体的竖线时，保留控制器刚发出的状态。
             if (!_hasHoverState && verticalLine) verticalLine.gameObject.SetActive(false);
         }

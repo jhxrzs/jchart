@@ -136,6 +136,96 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         chart.AddPoints(new[] { new Vector2(0f, 0f), new Vector2(1f, 0.2f), new Vector2(2f, 0.6f) });
         yield return new WaitForSecondsRealtime(0.12f);
         Check(chart.Data.Count == 3 && render && MeshVisible(render, "_lineMesh"), "line redraw after clear");
+        if (render) yield return VerifyCanvasAntialiasing(render);
+    }
+
+    /// <summary>验证离屏绘制、相机多采样旁路及外部后处理声明。</summary>
+    /// <param name="line">拥有实际描边网格的旧版样例。</param>
+    /// <returns>等待 Canvas 路径切换后完成重建的协程。</returns>
+    private IEnumerator VerifyCanvasAntialiasing(Vector2LineRender line)
+    {
+        // 保存场景的原始 Canvas 和全局设置，其他样例继续使用自己的相机。
+        var canvas = line.canvas.rootCanvas;
+        var originalMode = canvas.renderMode;
+        var originalCamera = canvas.worldCamera;
+        var originalDistance = canvas.planeDistance;
+        bool enabled = ChartEdgeCoverage.Enabled;
+        bool offscreen = ChartCanvasAntialiasing.OffscreenMultisamplingEnabled;
+        var originalPolicy = ChartCanvasAntialiasing.CameraAntialiasingOverride;
+        var testCamera = new GameObject("JChart test camera").AddComponent<Camera>();
+        var target = new RenderTexture(640, 400, 24);
+        var descriptor = target.descriptor;
+        descriptor.msaaSamples = 4;
+        int hardwareSamples = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
+
+        try
+        {
+            // 先让相机使用单采样，活动图层应使用 JChart 的解析纹理。
+            ChartEdgeCoverage.Enabled = true;
+            ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = true;
+            testCamera.renderingPath = RenderingPath.Forward;
+            testCamera.orthographic = true;
+            testCamera.allowHDR = false;
+            testCamera.allowMSAA = true;
+            target.Create();
+            testCamera.targetTexture = target;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = testCamera;
+            canvas.planeDistance = 1f;
+            Canvas.ForceUpdateCanvases();
+            yield return new WaitForEndOfFrame();
+
+            // 旧版切换 Camera 后需要按实际目标尺寸重新提交一次正常数据。
+            line.Chart?.Refresh();
+            yield return new WaitForSecondsRealtime(0.18f);
+            if (hardwareSamples > 1)
+            {
+                // 材质使用真正的合成 Shader，同时保留预制体原材质。
+                Check(line.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display",
+                    "single sample camera uses chart multisample");
+
+                // 在同一相机上切到受硬件支持的多采样目标。
+                testCamera.targetTexture = null;
+                target.Release();
+                target.antiAliasing = hardwareSamples;
+                target.Create();
+                testCamera.targetTexture = target;
+                yield return new WaitForSecondsRealtime(0.12f);
+                Check(line.materialForRendering.shader == line.material.shader &&
+                    line.materialForRendering.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF"),
+                    "forward camera MSAA bypasses chart coverage");
+            }
+
+            // 项目显式声明 UI 已进入外部抗锯齿时，同样直接沿用原描边。
+            testCamera.allowMSAA = false;
+            ChartCanvasAntialiasing.CameraAntialiasingOverride = (candidate, camera) =>
+                candidate == canvas && camera == testCamera;
+            yield return new WaitForSecondsRealtime(0.12f);
+            Check(line.materialForRendering.shader == line.material.shader &&
+                line.materialForRendering.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF"),
+                "declared external antialiasing bypasses chart coverage");
+
+            // Overlay 在相机之外，即使项目宣称已处理也应该有自己的路径。
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            yield return new WaitForSecondsRealtime(0.12f);
+            if (hardwareSamples > 1)
+                Check(line.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display",
+                    "overlay keeps its own multisampling");
+        }
+        finally
+        {
+            // 还原样例的相机和全局配置，再释放验证资源。
+            canvas.renderMode = originalMode;
+            canvas.worldCamera = originalCamera;
+            canvas.planeDistance = originalDistance;
+            ChartEdgeCoverage.Enabled = enabled;
+            ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = offscreen;
+            ChartCanvasAntialiasing.CameraAntialiasingOverride = originalPolicy;
+            testCamera.targetTexture = null;
+            target.Release();
+            Destroy(target);
+            Destroy(testCamera.gameObject);
+        }
     }
 
     /// <summary>检查跨版本的抗锯齿开关是否保留原生 UI 属性及折线进度。</summary>

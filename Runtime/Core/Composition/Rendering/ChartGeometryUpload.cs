@@ -10,6 +10,9 @@ namespace JH
         /// <summary>由当前 Graphic 拥有的动态网格。</summary>
         private Mesh _mesh;
 
+        /// <summary>最近一次从图层几何上传的原始网格。</summary>
+        internal Mesh UploadedMesh => _mesh;
+
         /// <summary>动态网格已经配置的顶点数量。</summary>
         private int _vertexCount;
 

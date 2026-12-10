@@ -194,6 +194,7 @@ namespace JH
             {
                 // 空数据和不可绘制状态清除之前的可见网格。
                 _lineMesh.Submit(canvasRenderer, 0, false);
+                PresentChartMesh(null);
                 return;
             }
 
@@ -204,6 +205,7 @@ namespace JH
 
             // 将描边作为完整的一份网格提交给 Canvas。
             _lineMesh.SubmitStroke(canvasRenderer, vertexCount, usesEdgeCoverage);
+            PresentChartMesh(vertexCount == 0 ? null : _lineMesh.UploadedMesh);
         }
 
         /// <summary>

@@ -47,6 +47,7 @@ namespace JH
             {
                 // 清除上一轮提交的填充网格。
                 _areaMesh.Submit(canvasRenderer, 0, true);
+                PresentChartMesh(null);
                 return;
             }
 
@@ -66,6 +67,7 @@ namespace JH
 
             // 填充顶点沿用原有三角形的绕序。
             _areaMesh.Submit(canvasRenderer, count, true);
+            PresentChartMesh(_areaMesh.UploadedMesh);
         }
 
         /// <summary>

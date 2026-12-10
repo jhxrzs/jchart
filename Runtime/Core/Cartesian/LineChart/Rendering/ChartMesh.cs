@@ -47,6 +47,9 @@ namespace JH
         /// </summary>
         private Mesh _mesh;
 
+        /// <summary>已经完成上传的原始 UI 网格。</summary>
+        internal Mesh UploadedMesh => _mesh;
+
         /// <summary>
         ///  跨帧保留的顶点缓冲。
         /// </summary>

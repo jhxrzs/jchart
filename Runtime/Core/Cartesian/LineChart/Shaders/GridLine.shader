@@ -16,6 +16,7 @@ Shader "JChart/Grid Line"
         _DotCount ("DotCount", Range(0, 1000)) = 0
         _EachLength ("EachLength", Range(0, 1)) = 0.5
         _MinPixelWidth ("Minimum Screen Width (px)", Range(0, 8)) = 1.5
+        [HideInInspector] _GridLocalWidth ("Grid Local Width", Float) = -1
     }
 
     SubShader
@@ -49,6 +50,7 @@ Shader "JChart/Grid Line"
             #pragma shader_feature_local _VERTICAL_ON
             #pragma multi_compile_local _ UNITY_UI_CLIP_RECT
             #pragma multi_compile_local _ UNITY_UI_ALPHACLIP
+            #pragma multi_compile _ JCHART_EDGE_COVERAGE_OFF
             #include "UnityCG.cginc"
             #include "UnityUI.cginc"
 
@@ -76,6 +78,7 @@ Shader "JChart/Grid Line"
             float _DotCount;
             float _EachLength;
             float _MinPixelWidth;
+            float _GridLocalWidth;
             float4 _ClipRect;
             float _UIMaskSoftnessX;
             float _UIMaskSoftnessY;
@@ -106,8 +109,13 @@ Shader "JChart/Grid Line"
                     / max(length(alongPixels), 0.0001);
                 if (pixelsPerUnit <= 0.0001) return 0;
 
-                // 扩张量额外包含半像素的抗锯齿区域。
+                #ifdef JCHART_EDGE_COVERAGE_OFF
+                // 相机旁路只将实际图元加宽到最低宽度。
+                float expansion = _GridLocalWidth >= 0 ? max(0, _MinPixelWidth - _GridLocalWidth * pixelsPerUnit) * 0.5 : 0;
+                #else
+                // 解析覆盖路径额外预留半像素。
                 float expansion = _MinPixelWidth * 0.5 + 0.5;
+                #endif
                 position.xy += across * (side * expansion / pixelsPerUnit);
                 return expansion;
             }
@@ -162,9 +170,13 @@ Shader "JChart/Grid Line"
             /// <returns>合成网格线所需的预乘颜色。</returns>
             fixed4 frag(GridFragment input) : SV_Target
             {
+                float alpha = input.color.a;
+                #ifdef JCHART_EDGE_COVERAGE_OFF
+                // 旁路按虚线设置选择像素，不重复计算横向边缘和虚线覆盖率。
+                if (_DotCount > 0) alpha *= step(frac(input.lineUv.x * _DotCount), _EachLength);
+                #else
                 // 通过厚度 UV 的屏幕导数得到扩张后网格的实际像素宽度。
                 float widthInPixels = rcp(max(length(float2(ddx(input.lineUv.y), ddy(input.lineUv.y))), 0.00001));
-                float alpha = input.color.a;
                 if (input.expansion > 0)
                 {
                     // 去掉扩张量后恢复原始宽度，再按屏幕像素下限绘制。
@@ -182,6 +194,7 @@ Shader "JChart/Grid Line"
                     float halfFootprint = footprint * 0.5;
                     alpha *= saturate((DashIntegral(phase + halfFootprint) - DashIntegral(phase - halfFootprint)) / footprint);
                 }
+                #endif
 
                 // 保留 uGUI 的矩形裁切和 Alpha Clip。
                 #ifdef UNITY_UI_CLIP_RECT

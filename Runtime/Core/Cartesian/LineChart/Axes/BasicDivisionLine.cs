@@ -82,6 +82,9 @@ namespace JH
 #endif
         private bool showLine;
 
+        /// <summary>该网格 Image 是否已检查相机抗锯齿旁路。</summary>
+        private bool _checkedGridAntialiasing;
+
         /// <summary>
         ///  是否展示分割线标签
         /// </summary>
@@ -202,6 +205,14 @@ namespace JH
                 // 不重复切换 uGUI 图像的启用状态。
                 if (lineImage && lineImage.enabled != value)
                     lineImage.enabled = value;
+
+                // 网格线保留原来的 Image，由运行时选择是否旁路解析覆盖。
+                if (value && !_checkedGridAntialiasing && Application.isPlaying)
+                {
+                    // 复用刻度时不重复查找运行时适配组件。
+                    _checkedGridAntialiasing = true;
+                    ChartGridAntialiasing.Attach(lineImage);
+                }
             }
         }
 

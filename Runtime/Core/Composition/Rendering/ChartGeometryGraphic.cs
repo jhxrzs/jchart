@@ -8,7 +8,7 @@ namespace JH
     ///  将图种提供的二维几何分批提交给 Unity Canvas。
     /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class ChartGeometryGraphic : MaskableGraphic
+    public sealed class ChartGeometryGraphic : ChartCanvasGraphic
     {
         /// <summary>声明组合图边缘顶点格式的着色器属性。</summary>
         private static readonly int EdgeCoverageProperty = Shader.PropertyToID("_JChartGeometryEdgeCoverage");
@@ -51,6 +51,16 @@ namespace JH
 
         /// <summary>此 Graphic 对应的批次位置。</summary>
         private int _batch;
+
+        /// <summary>在同一个多采样目标中绘制的原始网格批次。</summary>
+        private readonly List<Mesh> _multisampleSources = new List<Mesh>();
+
+        /// <summary>是否由此组件负责根图层的抗锯齿和合成。</summary>
+        protected override bool OwnsChartPresentation => !_source;
+
+        /// <summary>额外批次沿用根图层选择的相机抗锯齿路径。</summary>
+        protected override bool CameraProvidesChartAntialiasing =>
+            _source ? _source.CameraProvidesChartAntialiasing : base.CameraProvidesChartAntialiasing;
 
         /// <summary>根据图层的几何内容选择组合图的默认材质。</summary>
         public override Material defaultMaterial
@@ -156,7 +166,44 @@ namespace JH
             }
 
             // 提交已有批次，按当前材质决定是否传入边缘参数。
-            (source._presentation ?? source._displayed).SubmitBatch(_batch, _upload, canvasRenderer, UsesEdgeCoverage);
+            var geometry = source._presentation ?? source._displayed;
+            if (_source && source.IsCompositingChartMesh) return;
+            geometry.SubmitBatch(_batch, _upload, canvasRenderer, UsesEdgeCoverage);
+            if (_source) return;
+
+            // 根图形将分批网格合并到同一个多采样目标，保持跨批次边界与顺序。
+            _multisampleSources.Clear();
+            int count = geometry.BatchCount;
+            if (WantsChartMultisampling && count > 0)
+            {
+                // 首批已提交，其余批次沿用对应子 Graphic 的可复用网格。
+                _multisampleSources.Add(_upload.UploadedMesh);
+                for (int i = 1; i < count; i++)
+                {
+                    // 根与子批次使用完全相同的局部坐标。
+                    var child = _overflow[i - 1];
+                    geometry.SubmitBatch(i, child._upload, child.canvasRenderer, UsesEdgeCoverage);
+                    _multisampleSources.Add(child._upload.UploadedMesh);
+                }
+            }
+            else if (IsCompositingChartMesh)
+            {
+                // 从合成切回直绘时，重新显示之前由根图层托管的子网格。
+                for (int i = 1; i < count; i++)
+                {
+                    // 根与子批次可能在同一重建队列的不同位置。
+                    var child = _overflow[i - 1];
+                    geometry.SubmitBatch(i, child._upload, child.canvasRenderer, UsesEdgeCoverage);
+                }
+            }
+
+            // 使用原根组件显示解析结果，子批次保留自身控制对象。
+            if (TryPresentChartMeshes(_multisampleSources))
+            {
+                // 已在同一目标绘制过子批次，避免原 Canvas 重复叠加。
+                for (int i = 1; i < count; i++) _overflow[i - 1].canvasRenderer.SetMesh(null);
+            }
+            _multisampleSources.Clear();
         }
 
         /// <summary>按 uGUI 组件顺序生成 Mesh 特效，再分配 Canvas 批次。</summary>

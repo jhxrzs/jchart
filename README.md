@@ -153,14 +153,17 @@ public sealed class ChartFeed : MonoBehaviour
 
 JChart 的折线和组合图边缘着色器基于 Unity 的 `UI/Default`。材质沿用 uGUI 的纹理、颜色、模板遮罩和矩形软裁切。内置材质默认开启边缘抗锯齿。
 
-描边和圆弧按屏幕像素估算轮廓的覆盖面积。有间隔的饼图、圆环和玫瑰图在径向边两侧过渡，原有扇区间距和拾取范围仍按图表设置计算。
+运行时，`Screen Space - Overlay` 和未使用相机抗锯齿的 `Screen Space - Camera` 默认在绘图图层使用 4× MSAA。设备只支持 2× 时按实际能力使用 2×。折线、柱形、扇区、多边形和投影到 UI 的 3D 图表都走相同路径。图层的网格批次在同一目标中绘制，解析结果在原 Graphic 位置合成，现有遮罩、绘制顺序和拾取入口仍由 uGUI 处理。
 
-漏斗等多边形填充、投影到 UI 的 3D 图表面由 Unity 光栅化。项目使用相机渲染 Canvas 时，可用渲染目标支持的 MSAA 平滑这些三角形边缘。`Screen Space - Overlay` 直接绘制 UI，不经过场景相机。
+当内置前向相机已经为其 Canvas 使用 MSAA 时，JChart 直接在相机目标绘制，并关闭相应材质的图表边缘覆盖。URP、自定义管线和 FXAA、SMAA 等后处理可以通过 `ChartCanvasAntialiasing.CameraAntialiasingOverride` 显式确认某个相机和 Canvas 已被算法覆盖。只有确定 UI 在对应处理前进入相机图像时才应返回 `true`。Overlay 不受相机设置影响。
+
+自定义渲染材质、场景编辑预览、World Space Canvas 或超出纹理预算的图层可以继续使用原绘制路径。静态图层复用解析纹理，数据、布局、材质或屏幕比例变化时更新。旧版 Image 网格线保留虚线和最小屏幕宽度，相机接管时关闭其解析覆盖。
 
 - 单个材质可在 Inspector 勾选 **Disable Edge Antialiasing**。复制内置材质后再修改，便于单独控制使用该副本的图层。
 - 运行时用 `JH.ChartEdgeCoverage.Enabled = false;` 全局关闭，设回 `true` 后按各材质的设置绘制。
+- 只需停用离屏目标时，设 `JH.ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = false;`。保留直接绘制材质的边缘覆盖和相机自动旁路。
 
-开关选择同一着色器的普通或边缘覆盖编译变体。材质颜色、纹理缩放偏移和独立折线的 `_ChartEffectAmount` 都继续使用当前值。
+关闭图表抗锯齿后，Canvas 直接使用原网格。材质颜色、纹理缩放偏移和独立折线的 `_ChartEffectAmount` 都继续使用当前值。
 
 持续写点时，图表在目标刷新时刻用最近的数据重绘。图表刷新依赖 Unity 的帧循环，每帧最多刷新一次，空闲时停止重建。该设置适用于当前图表实例，应用的目标帧率继续由 Unity 的全局设置控制。
 

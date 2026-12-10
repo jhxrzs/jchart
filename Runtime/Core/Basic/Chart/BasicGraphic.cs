@@ -8,7 +8,7 @@ namespace JH
     /// </summary>
     /// <typeparam name="TPoint">组件所需的图表数据点类型。</typeparam>
     [RequireComponent(typeof(CanvasRenderer))]
-    public abstract class BasicGraphic<TPoint> : MaskableGraphic, IChartBase
+    public abstract class BasicGraphic<TPoint> : ChartCanvasGraphic, IChartBase
         where TPoint : struct
     {
         /// <summary>
