@@ -994,7 +994,7 @@ public sealed class ChartGallerySample : MonoBehaviour
         liquid.AddPoint(new ChartValue("水箱 A（%）", 63.5f, 1701, new Color32(55, 151, 199, 255)));
     }
 
-    /// <summary>使用不同截断程度的六边符号表达配送量。</summary>
+    /// <summary>用四种重复符号分别展示四个站点的交付箱数。</summary>
     /// <param name="chart">样例当前的绘图区。</param>
     private static void BuildPictorial(PlotChart chart)
     {
@@ -1010,7 +1010,14 @@ public sealed class ChartGallerySample : MonoBehaviour
         var series = chart.AddSeries(new PictorialBarSeries<ChartValue>("deliveries", "交付箱数",
             new BarSeriesGroup(new ChartAxisBinding("station", "units"), widthRatio: 0.53f), new VolumeAdapter(),
             new Color32(109, 205, 238, 247), point => point.RecordId.GetValueOrDefault()));
+
+        // 东区使用默认的六边形，其余站点分别使用不同形状。
         series.SetSymbol(PictorialSymbol.Hexagon, 10f, 0.16f);
+        series.SetCategorySymbol("dock", PictorialSymbol.Diamond);
+        series.SetCategorySymbol("market", PictorialSymbol.Block);
+        series.SetCategorySymbol("hill", PictorialSymbol.Triangle);
+
+        // 四种图符使用同一数量单位，保留各站点的原始箱数。
         series.AddPoints(new[]
         {
             new ChartValue("east", 77, 1801), new ChartValue("dock", 53, 1802),

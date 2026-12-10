@@ -10,6 +10,9 @@ namespace JH
         Diamond,
 
         /// <summary>六边形单元。</summary>
-        Hexagon
+        Hexagon,
+
+        /// <summary>底边朝向柱段起点的三角形。</summary>
+        Triangle
     }
 }

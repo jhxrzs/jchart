@@ -31,6 +31,15 @@ namespace JH
             new Vector2(0.5f, 0f), new Vector2(0f, 0.25f), new Vector2(0f, 0.75f), new Vector2(0.5f, 1f), new Vector2(1f, 0.75f), new Vector2(1f, 0.25f)
         };
 
+        /// <summary>底边在数值起点、尖端在数值终点的归一化三角形。</summary>
+        private static readonly Vector2[] Triangle =
+        {
+            Vector2.zero, new Vector2(0.5f, 1f), Vector2.right
+        };
+
+        /// <summary>按 <see cref="PictorialSymbol"/> 枚举值保存的归一化轮廓。</summary>
+        private static readonly Vector2[][] Shapes = { Block, Diamond, Hexagon, Triangle };
+
         /// <summary>仅覆盖实际可见符号的交互区域。</summary>
         private readonly ChartAreaHits _areas = new ChartAreaHits();
 
@@ -40,8 +49,11 @@ namespace JH
         /// <summary>相邻符号之间的轴向间隔比例。</summary>
         private float _gap = 0.15f;
 
-        /// <summary>当前重复的符号形状。</summary>
+        /// <summary>未单独指定形状的类目使用的符号。</summary>
         private PictorialSymbol _symbol;
+
+        /// <summary>按业务类目标识保存单根柱子使用的符号。</summary>
+        private Dictionary<string, PictorialSymbol> _categorySymbols;
 
         /// <summary>最后一次提交的可见画面实际采用的单位。</summary>
         public double EffectiveUnit { get; private set; } = 10d;
@@ -60,21 +72,46 @@ namespace JH
         {
         }
 
-        /// <summary>配置符号轮廓、目标单位和相邻符号间隔。</summary>
-        /// <param name="symbol">每个轴向间隔所绘制的形状。</param>
+        /// <summary>配置默认符号和各类目共用的重复间隔。</summary>
+        /// <param name="symbol">未指定独立轮廓的类目使用的形状。</param>
         /// <param name="unit">希望由一个完整符号代表的正数单位。</param>
         /// <param name="gap">在每个完整间隔尾部保留的空白比例。</param>
         public void SetSymbol(PictorialSymbol symbol, float unit, float gap = 0.15f)
         {
-            // 每种轮廓均使用相同单位和间隔定义。
+            // 所有类目共用同一个数值单位和间隔比例。
             if (!ChartRuntimeCompatibility.IsFinite(unit) || unit <= 0f) throw new ArgumentOutOfRangeException(nameof(unit));
             if (!ChartRuntimeCompatibility.IsFinite(gap) || gap < 0f || gap >= 1f) throw new ArgumentOutOfRangeException(nameof(gap));
-            if (symbol < PictorialSymbol.Block || symbol > PictorialSymbol.Hexagon)
-                throw new ArgumentOutOfRangeException(nameof(symbol));
+            ValidateSymbol(symbol);
+
+            // 更新默认轮廓及共用的重复参数，再请求重画。
             _symbol = symbol;
             _unit = unit;
             _gap = gap;
             RequestRefresh();
+        }
+
+        /// <summary>为指定类目的柱子分配独立的符号形状。</summary>
+        /// <param name="categoryId">类目轴上的业务标识。</param>
+        /// <param name="symbol">该类目重复绘制的符号。</param>
+        public void SetCategorySymbol(string categoryId, PictorialSymbol symbol)
+        {
+            // 以稳定的业务标识保存形状，类目重排时继续跟随原来的记录。
+            if (string.IsNullOrWhiteSpace(categoryId)) throw new ArgumentException("类目标识不能为空。", nameof(categoryId));
+            ValidateSymbol(symbol);
+
+            // 首次使用独立形状时才建立索引，并通知绘图区刷新。
+            if (_categorySymbols == null)
+                _categorySymbols = new Dictionary<string, PictorialSymbol>(StringComparer.Ordinal);
+            _categorySymbols[categoryId] = symbol;
+            RequestRefresh();
+        }
+
+        /// <summary>检查符号是否有对应的几何轮廓。</summary>
+        /// <param name="symbol">需要检查的符号。</param>
+        private static void ValidateSymbol(PictorialSymbol symbol)
+        {
+            // 拒绝越界枚举值，保证提交时能够使用同一轮廓索引。
+            if ((uint)symbol >= (uint)Shapes.Length) throw new ArgumentOutOfRangeException(nameof(symbol));
         }
 
         /// <summary>在各实际柱槽的覆盖区域输出完整或不足一个单位的符号。</summary>
@@ -98,8 +135,21 @@ namespace JH
             var axes = Group.Axes;
             if (frame.TryGetProjection(axes.Horizontal, axes.Vertical, out var projection))
             {
-                // 象形图和实心柱可以参加同一组槽位的计算。
-                foreach (var column in Columns) DrawColumn(geometry, projection, column, horizontal, unit);
+                // 只有配置过独立形状时才读取类目轴，每个柱槽的位置对应当前类目顺序。
+                var categories = _categorySymbols == null ? null :
+                    Chart.GetAxis(horizontal ? axes.Vertical : axes.Horizontal)?.Categories;
+                foreach (var column in Columns)
+                {
+                    // 以类目标识查找独立轮廓，其余柱槽使用默认轮廓。
+                    var symbol = _symbol;
+                    int categoryIndex = (int)column.Category;
+                    if (categories != null && (uint)categoryIndex < (uint)categories.Count &&
+                        _categorySymbols.TryGetValue(categories[categoryIndex].Id, out var configured))
+                        symbol = configured;
+
+                    // 柱槽布局、间隔和尾端裁切继续使用系列共用的参数。
+                    DrawColumn(geometry, projection, column, horizontal, unit, Shapes[(int)symbol]);
+                }
             }
 
             // 实际单位、网格与可见拾取在同次提交中更新。
@@ -114,7 +164,9 @@ namespace JH
         /// <param name="column">来自公用布局的柱段及源数据。</param>
         /// <param name="horizontal">是否沿横向轴重复铺放。</param>
         /// <param name="unit">一个间隔的实际数值长度。</param>
-        private void DrawColumn(ChartGeometry geometry, ChartProjection projection, BarColumn column, bool horizontal, double unit)
+        /// <param name="shape">当前柱段使用的归一化符号轮廓。</param>
+        private void DrawColumn(ChartGeometry geometry, ChartProjection projection, BarColumn column, bool horizontal,
+            double unit, Vector2[] shape)
         {
             // 将槽宽和值方向分开计算，堆叠负值时从起点向反方向展开。
             double category = horizontal ? column.Start.y : column.Start.x;
@@ -139,7 +191,8 @@ namespace JH
             if (first >= last) return;
             int begin = Math.Max(0, (int)Math.Floor(first));
             int count = Math.Min(MaxSymbols, (int)Math.Ceiling(last));
-            var shape = _symbol == PictorialSymbol.Diamond ? Diamond : _symbol == PictorialSymbol.Hexagon ? Hexagon : Block;
+
+            // 所有符号均返回这根柱子对应的原始记录。
             var hit = new ChartHit(Id, column.Origin.Index, new Vector2(column.Category, column.Origin.Value),
                 0f, column.Origin.Id);
 
