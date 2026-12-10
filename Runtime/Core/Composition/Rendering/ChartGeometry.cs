@@ -62,7 +62,9 @@ namespace JH
             BatchCount = 0;
             HasEdgeCoverage = false;
             HasBatchMaterials = false;
+            HasBatchTextures = false;
             _elementAppearance = default;
+            _effectTexture = null;
         }
 
         /// <summary>向图层添加三角形。</summary>
@@ -90,14 +92,29 @@ namespace JH
         /// <param name="color">四边形填充色。</param>
         public void AddQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color)
         {
-            // 两个三角形共享同一颜色以及同一批次中的四个顶点。
+            // 没有指定独立精灵的四边形占用完整纹理坐标。
+            AddQuad(a, b, c, d, color, new Vector4(0f, 0f, 1f, 1f));
+        }
+
+        /// <summary>写入带有指定纹理位置的四边形。</summary>
+        /// <param name="a">左下角顶点。</param>
+        /// <param name="b">左上角顶点。</param>
+        /// <param name="c">右上角顶点。</param>
+        /// <param name="d">右下角顶点。</param>
+        /// <param name="color">四边形填充的默认颜色。</param>
+        /// <param name="uv">由左下角和右上角组成的纹理区域。</param>
+        /// <param name="texture">使用的精灵纹理，空值交给批次材质选择。</param>
+        private void AddQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color, Vector4 uv,
+            Texture texture = null)
+        {
+            // 两个三角形共享同一颜色和纹理，以及同一批次中的四个顶点。
             color = _elementAppearance.Color ?? color;
-            var batch = GetBatch(4);
+            var batch = GetBatch(4, texture);
             int first = batch.Vertices.Count;
-            batch.AddVertex(a, color, Vector2.zero);
-            batch.AddVertex(b, color, Vector2.up);
-            batch.AddVertex(c, color, Vector2.one);
-            batch.AddVertex(d, color, Vector2.right);
+            batch.AddVertex(a, color, new Vector2(uv.x, uv.y));
+            batch.AddVertex(b, color, new Vector2(uv.x, uv.w));
+            batch.AddVertex(c, color, new Vector2(uv.z, uv.w));
+            batch.AddVertex(d, color, new Vector2(uv.z, uv.y));
             batch.AddTriangle(first, first + 1, first + 2);
             batch.AddTriangle(first, first + 2, first + 3);
         }
@@ -403,8 +420,8 @@ namespace JH
             // 先处理完整的三角形，并保留网格特效设置的全部顶点通道。
             for (int index = 0; index + 2 < stream.Count; index += 3)
             {
-                // 三角形从头到尾由同一个 Canvas 批次持有。
-                var batch = GetBatch(3);
+                // 特效输出仍使用原来图元的纹理和材质。
+                var batch = GetBatch(3, _effectTexture);
                 int first = batch.Vertices.Count;
                 batch.AddEffectVertex(stream[index]);
                 batch.AddEffectVertex(stream[index + 1]);
@@ -442,21 +459,24 @@ namespace JH
 
         /// <summary>为当前图元取得还有足够空间的连续批次。</summary>
         /// <param name="vertices">当前图元使用的顶点数量。</param>
+        /// <param name="texture">图元直接使用的纹理。</param>
         /// <returns>能够容纳当前图元的批次。</returns>
-        private Batch GetBatch(int vertices)
+        private Batch GetBatch(int vertices, Texture texture = null)
         {
-            // 连续图形只有在材质相同并且剩余容量足够时才合并。
+            // 连续图形在使用相同绘制资源并且剩余容量足够时复用批次。
             var current = BatchCount > 0 ? _batches[BatchCount - 1] : null;
             var material = _elementAppearance.Material;
             if (current != null && current.Vertices.Count + vertices <= MaxVerticesPerBatch &&
-                ReferenceEquals(current.Material, material)) return current;
+                ReferenceEquals(current.Material, material) && ReferenceEquals(current.Texture, texture)) return current;
 
             // 从连续批次缓存取出下一组，维持图形原有的覆盖顺序。
             if (BatchCount == _batches.Count) _batches.Add(new Batch());
             current = _batches[BatchCount++];
             current.Clear();
             current.Material = material;
+            current.Texture = texture;
             if (material) HasBatchMaterials = true;
+            if (texture) HasBatchTextures = true;
             return current;
         }
 
@@ -465,6 +485,9 @@ namespace JH
         {
             /// <summary>Canvas 提交这个批次时使用的独立材质。</summary>
             internal Material Material { get; set; }
+
+            /// <summary>该批次独立使用的精灵纹理。</summary>
+            internal Texture Texture { get; set; }
 
             /// <summary>按图元写入顺序排列的顶点。</summary>
             internal readonly List<PackedVertex> Vertices = new List<PackedVertex>();

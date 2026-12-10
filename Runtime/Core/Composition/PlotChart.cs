@@ -408,6 +408,10 @@ namespace JH
         {
             // 复用与既有图表相同的生命周期取消策略。
             _scheduler?.Disable();
+#if UNITY_EDITOR
+            // 停用图表组件时同一绘图区的原生预览也应关闭。
+            _columnImagePreview?.Clear();
+#endif
         }
 
         /// <summary>解除坐标轴和系列对当前绘图区的引用。</summary>
@@ -530,6 +534,30 @@ namespace JH
 
             // 最后一根轴被移除时同时清空之前的轴标签和网格。
             _axisLayer?.Submit(_axes, PlotRect);
+
+#if UNITY_EDITOR
+            // 原生图像需要收到本轮全部布局位置，包含显隐变化和裁剪结果。
+            var columnPreview = _columnImagePreview;
+            if (columnPreview != null)
+            {
+                // 发生异常时也收回这一轮未成功布局的原生图形。
+                columnPreview.BeginFrame();
+                try
+                {
+                    // 每个可见系列都会重新报告它拥有的柱形。
+                    foreach (var series in _series) series.Submit(frame);
+                }
+                finally
+                {
+                    // 已离开视图的原生组件不再保留旧尺寸。
+                    columnPreview.EndFrame();
+                }
+                _submittedSize = size;
+                return;
+            }
+#endif
+
+            // 运行时与普通预览继续按系列依赖复用已经存在的几何。
             foreach (var series in _series) series.Submit(frame, allowReuse);
             _submittedSize = size;
         }

@@ -20,13 +20,39 @@ namespace JH
         private bool _definitionApplied;
 
 #if UNITY_EDITOR
+        /// <summary>在编辑模式中由原生 Image 绘制的柱形布局。</summary>
+        private ChartColumnImagePreview _columnImagePreview;
+
+        /// <summary>安装这张图表需要使用真实 Image 绘制的编辑柱形。</summary>
+        /// <param name="images">按柱形图元身份关联的编辑组件，空值用于释放。</param>
+        public void SetAuthoringColumnImages(IReadOnlyDictionary<ChartElementKey, UnityEngine.UI.Image> images)
+        {
+            // 先清理旧的布局结果，再从下一次投影中获取每个原生组件的位置。
+            _columnImagePreview?.Clear();
+            _columnImagePreview = images != null && images.Count != 0
+                ? new ChartColumnImagePreview((RectTransform)transform, images)
+                : null;
+        }
+
+        /// <summary>尝试使用已经关联的原生绘制组件呈现一个柱形。</summary>
+        /// <param name="key">图元对应的业务记录和绘图用途。</param>
+        /// <param name="bounds">柱形经过坐标轴剪裁的区域。</param>
+        /// <returns>该柱形已由图像组件呈现时返回 true。</returns>
+        internal bool TryPresentColumnImage(ChartElementKey key, Rect bounds)
+        {
+            // 普通系列和正式 Play 模式继续使用现有的批量绘制。
+            return _columnImagePreview != null && !Application.IsPlaying(gameObject) &&
+                _columnImagePreview.TryPresent(key, bounds);
+        }
+
         /// <summary>报告已投影到预览图表的图元身份和局部边界。</summary>
         public event Action<ChartElementKey, Rect> ElementPresented;
 
         /// <summary>移除编辑预览的内容，让下次进入 Play 时重新加载编译配置。</summary>
         public void ClearAuthoringPreview()
         {
-            // 只清理由定义创建的轴和系列。
+            // 预览退出时先卸载原生图像，再移除这一份定义创建的轴和系列。
+            SetAuthoringColumnImages(null);
             ApplyDefinition(null);
             _definitionApplied = false;
         }

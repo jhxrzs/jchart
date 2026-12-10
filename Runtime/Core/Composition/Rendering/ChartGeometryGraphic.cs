@@ -58,8 +58,11 @@ namespace JH
         /// <summary>附带材质覆盖时，按提交顺序复用各批使用的材质列表。</summary>
         private List<Material> _multisampleMaterials;
 
-        /// <summary>前一次提交是否需要同步批次各自的 Canvas 材质。</summary>
-        private bool _hadBatchMaterials;
+        /// <summary>图元使用精灵纹理时按批次保留的实际采样纹理。</summary>
+        private List<Texture> _multisampleTextures;
+
+        /// <summary>前一次提交是否需要同步各批次的 Canvas 材质或纹理。</summary>
+        private bool _hadBatchAppearance;
 
         /// <summary>根图层设置的默认材质。</summary>
         private Material LayerMaterial => base.material;
@@ -115,8 +118,17 @@ namespace JH
             set => base.material = value;
         }
 
-        /// <summary>CanvasRenderer 采样的材质纹理，空材质纹理使用原生 Graphic 的白纹理。</summary>
-        public override Texture mainTexture => ChartEdgeCoverage.GetMainTexture(material, base.mainTexture);
+        /// <summary>CanvasRenderer 采样的批次纹理，由精灵或材质提供。</summary>
+        public override Texture mainTexture
+        {
+            get
+            {
+                // uGUI 的普通 Image 优先采样其精灵纹理，普通几何继续由材质决定。
+                var source = _source ? _source : this;
+                var texture = (source._presentation ?? source._displayed).GetBatchTexture(_batch);
+                return texture ? texture : ChartEdgeCoverage.GetMainTexture(material, base.mainTexture);
+            }
+        }
 
         /// <summary>开始一次图层几何写入。</summary>
         /// <returns>由图层复用的写入缓冲。</returns>
@@ -149,10 +161,10 @@ namespace JH
                     PreparePresentation();
                     SyncOverflow();
 
-                    // 有覆盖或刚移除覆盖时，让所有活动批次同步各自的材质。
-                    bool hasBatchMaterials = _presentation.HasBatchMaterials;
-                    if (hasBatchMaterials || _hadBatchMaterials) SetMaterialDirty();
-                    _hadBatchMaterials = hasBatchMaterials;
+                    // 绘制资源变化或恢复默认批次时同步原生 Canvas 材质和纹理。
+                    bool hasBatchAppearance = _presentation.HasBatchMaterials || _presentation.HasBatchTextures;
+                    if (hasBatchAppearance || _hadBatchAppearance) SetMaterialDirty();
+                    _hadBatchAppearance = hasBatchAppearance;
                 }
                 finally
                 {
@@ -196,16 +208,24 @@ namespace JH
             _multisampleSources.Clear();
             int count = geometry.BatchCount;
             List<Material> batchMaterials = null;
+            List<Texture> batchTextures = null;
             if (WantsChartMultisampling && count > 0)
             {
                 // 首批已提交，其余批次沿用对应子 Graphic 的可复用网格。
                 _multisampleSources.Add(_upload.UploadedMesh);
-                if (geometry.HasBatchMaterials)
+                if (geometry.HasBatchMaterials || geometry.HasBatchTextures)
                 {
-                    // 材质覆盖的批次与其网格使用完全相同的顺序。
+                    // 存在独立绘制资源时按网格次序保存实际材质。
                     if (_multisampleMaterials == null) _multisampleMaterials = new List<Material>();
                     batchMaterials = _multisampleMaterials;
                     batchMaterials.Add(material);
+                }
+                if (geometry.HasBatchTextures)
+                {
+                    // 精灵纹理可能与其材质自带纹理不同，使用 Canvas 同一套取纹理方式。
+                    if (_multisampleTextures == null) _multisampleTextures = new List<Texture>();
+                    batchTextures = _multisampleTextures;
+                    batchTextures.Add(mainTexture);
                 }
 
                 // 每个子批次提交自身材质支持的顶点格式。
@@ -216,6 +236,7 @@ namespace JH
                     geometry.SubmitBatch(i, child._upload, child.canvasRenderer, child.UsesEdgeCoverage);
                     _multisampleSources.Add(child._upload.UploadedMesh);
                     batchMaterials?.Add(child.material);
+                    batchTextures?.Add(child.mainTexture);
                 }
             }
             else if (IsCompositingChartMesh)
@@ -230,13 +251,14 @@ namespace JH
             }
 
             // 使用原根组件显示解析结果，子批次保留自身控制对象。
-            if (TryPresentChartMeshes(_multisampleSources, batchMaterials))
+            if (TryPresentChartMeshes(_multisampleSources, batchMaterials, batchTextures))
             {
                 // 已在同一目标绘制过子批次，避免原 Canvas 重复叠加。
                 for (int i = 1; i < count; i++) _overflow[i - 1].canvasRenderer.SetMesh(null);
             }
             _multisampleSources.Clear();
             batchMaterials?.Clear();
+            batchTextures?.Clear();
         }
 
         /// <summary>按 uGUI 组件顺序生成 Mesh 特效，再分配 Canvas 批次。</summary>
@@ -276,7 +298,7 @@ namespace JH
                     // 顶点流保留原始效果绘制顺序，并以实际顶点数约束提交。
                     _effectStream.Clear();
                     helper.GetUIVertexStream(_effectStream);
-                    _modified.SetEffectMaterial(_displayed.GetBatchMaterial(index));
+                    _modified.SetEffectAppearance(_displayed.GetBatchMaterial(index), _displayed.GetBatchTexture(index));
                     _modified.AppendTriangleStream(_effectStream);
                 }
             }

@@ -52,8 +52,25 @@ MonoBehaviour:
   - id: 0
   - id: 1
   - id: 2
-  styles: []
-  sourceHash: cMPkuqKSId4mQovEUNvc9YcHaYbfVr6KD0yq3ZvLn74=
+  styles:
+  - key:
+      seriesId: capacity
+      recordId: 303
+      otherRecordId: 0
+      role: 0
+      ordinal: 0
+    appearance:
+      overrideColor: 1
+      color:
+        serializedVersion: 2
+        rgba: 4293432025
+      material: {fileID: 0}
+      overrideShape: 0
+      shape: 0
+      columnSprite: {fileID: 0}
+      preserveSpriteAspect: 0
+      hidden: 0
+  sourceHash: Nt3+Rju1XEosO+byM6RuFC1M60xmc7qaQTaTKjXK9RI=
   references:
     version: 1
     00000000:

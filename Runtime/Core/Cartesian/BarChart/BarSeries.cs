@@ -43,9 +43,23 @@ namespace JH
                 {
                     // 超出视窗或无面积的柱子没有可见几何。
                     if (!projection.TryProjectRect(column.Start, column.End, out var rect)) continue;
-                    // 使用原记录身份取得图元的独立外观。
-                    using (geometry.BeginElement(this, column.Origin.Id, ChartElementRole.Column))
-                        geometry.AddRect(rect, Color);
+
+                    // 使用原记录身份取得覆盖外观，并在编译配置中保留原有柱槽。
+                    using (var element = geometry.BeginElement(this, column.Origin.Id, ChartElementRole.Column))
+                    {
+#if UNITY_EDITOR
+                        // 原生图像即使被关闭也要获得布局位置，重新开启时可直接绘制。
+                        bool drawnByImage = element.TryPresentColumnImage(rect);
+#endif
+                        // 隐藏的图元保留轴范围及堆叠布局，同时退出绘制和拾取。
+                        if (element.Hidden) continue;
+#if UNITY_EDITOR
+                        if (!drawnByImage)
+#endif
+                            geometry.AddColumn(rect, Color);
+                    }
+
+                    // 拾取仍以这个柱槽中经过裁剪的矩形为准。
                     _pending.Add(new VisibleColumn(rect, column));
                 }
             }

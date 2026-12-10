@@ -14,6 +14,14 @@ namespace JH
             var element = (ChartElementAuthoring)target;
             var key = element.Key;
             EditorGUILayout.LabelField("图元记录", $"{key.SeriesId} / {key.RecordId} / {ChartAuthoringHierarchy.RoleName(key.Role)}");
+            if (ChartColumnImageAuthoring.Find(element))
+            {
+                // 原生组件持有全部外观，这个面板只显示它绑定的记录。
+                EditorGUILayout.HelpBox("在同一对象的 Image 组件修改颜色、材质、精灵和启用状态。", MessageType.Info);
+                return;
+            }
+
+            // 按既有图种显示可以序列化的独立外观配置。
             serializedObject.Update();
 
             // 材质使用真实项目资产，拖入时应用到选中的图元。
@@ -53,7 +61,10 @@ namespace JH
         [DrawGizmo(GizmoType.Selected | GizmoType.Active)]
         private static void DrawSelection(ChartElementAuthoring element, GizmoType gizmoType)
         {
-            // 从已经投影的几何换算矩形位置，避免在 Inspector 中重复布局。
+            // 原生图像已经由 Unity 显示真实的 RectTransform 选中框。
+            if (ChartColumnImageAuthoring.Find(element)) return;
+
+            // 从已经投影的几何换算其他图元的选区位置。
             if (!ChartAuthoringPreview.TryGetBounds(element, out var chart, out var bounds)) return;
             var transform = (RectTransform)chart.transform;
             var offset = transform.rect.min;

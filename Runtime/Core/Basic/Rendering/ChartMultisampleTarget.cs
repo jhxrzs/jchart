@@ -100,9 +100,10 @@ namespace JH
         /// <param name="screenScale">图层局部坐标到屏幕的每轴像素倍率。</param>
         /// <param name="pixelOffset">图层原点相对于屏幕像素网格的小数偏移。</param>
         /// <param name="materials">与网格依次对应的独立材质，空值表示使用图层材质。</param>
+        /// <param name="textures">与各批次对应的实际采样纹理。</param>
         /// <returns>合成资源已成功绘制时返回 true。</returns>
         internal bool Render(IReadOnlyList<Mesh> meshes, Material source, Texture texture, Vector2 screenScale,
-            Vector2 pixelOffset, IReadOnlyList<Material> materials = null)
+            Vector2 pixelOffset, IReadOnlyList<Material> materials = null, IReadOnlyList<Texture> textures = null)
         {
             // 首次使用时加载打进 Player 的 Shader。
             if (meshes.Count == 0 || !CompositeMaterial) return false;
@@ -111,6 +112,7 @@ namespace JH
 
             // 含自定义材质的混合图层整体交给 Canvas，避免改变透明覆盖顺序。
             if (!CanCapture(source)) return false;
+            if (textures != null && (materials == null || textures.Count != meshes.Count)) return false;
             if (materials != null)
             {
                 // 申请离屏目标之前确认每个连续批次都能共享这个目标。
@@ -177,7 +179,8 @@ namespace JH
                     {
                         // 与 Canvas 直绘保持相同的材质纹理。
                         var batchMaterial = materials[i];
-                        PrepareProperties(batchMaterial, ChartEdgeCoverage.GetMainTexture(batchMaterial, null));
+                        var batchTexture = textures == null ? ChartEdgeCoverage.GetMainTexture(batchMaterial, null) : textures[i];
+                        PrepareProperties(batchMaterial, batchTexture);
                         _properties.SetVector("_PlotProjection", projection);
                     }
 

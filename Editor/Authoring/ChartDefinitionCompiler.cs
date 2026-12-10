@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
@@ -18,6 +19,16 @@ namespace JH
         /// <param name="source">用户保存在场景或预制体中的搭图对象。</param>
         /// <returns>供图表立即读取的内存配置，由调用方负责释放。</returns>
         public static ChartDefinition Compile(ChartAuthoring source)
+        {
+            // 保存和构建校验只需要可持久化的图表定义。
+            return Compile(source, null);
+        }
+
+        /// <summary>生成图表定义，并为编辑预览收集各柱形真实使用的图像组件。</summary>
+        /// <param name="source">拥有轴、系列和图元的编辑对象。</param>
+        /// <param name="columnImages">接收需要参与编辑预览的原生图像。</param>
+        /// <returns>供图表使用且已经校验的内存配置。</returns>
+        internal static ChartDefinition Compile(ChartAuthoring source, Dictionary<ChartElementKey, Image> columnImages)
         {
             // 对同一棵编辑树只读取直属这张图的轴和系列。
             if (!source || !source.Chart || source.Chart.transform.IsChildOf(source.transform))
@@ -47,8 +58,12 @@ namespace JH
                     if (key.SeriesId != entry.Configuration.Id || key.Ordinal < 0 || !keys.Add(key))
                         throw new InvalidOperationException($"{element.name} 的图元身份无效或重复。");
 
+                    // 普通柱形带有 Image 时使用同一个源组件描述真实外观并安排预览。
+                    var image = entry.Configuration is BarSeriesDefinition ? ChartColumnImageAuthoring.Find(element) : null;
+                    var appearance = image ? ChartColumnImageAuthoring.Read(image) : element.Appearance;
+                    if (image) columnImages?.Add(key, image);
+
                     // 持久化配置可以引用工程材质资产，确保 Player 能加载同一张材质。
-                    var appearance = element.Appearance;
                     if (appearance.Material && !EditorUtility.IsPersistent(appearance.Material))
                         throw new InvalidOperationException($"{element.name} 请使用已保存到项目中的材质。");
                     if (appearance.Shape.HasValue)
@@ -147,6 +162,18 @@ namespace JH
                 if (style.Appearance.Material &&
                     AssetDatabase.TryGetGUIDAndLocalFileIdentifier(style.Appearance.Material, out string guid, out long sub))
                     AppendField(text, guid + "/" + sub.ToString(CultureInfo.InvariantCulture));
+                else AppendField(text, string.Empty);
+
+                // 有原生柱形样式时，将可见性和精灵身份也写入摘要。
+                var sprite = style.Appearance.ColumnSprite;
+                if (!sprite && !style.Appearance.Hidden) continue;
+                AppendField(text, style.Appearance.Hidden ? "hidden-column" : "visible-column");
+                if (sprite && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite, out string spriteGuid, out long spriteId))
+                {
+                    // 同一图集内的不同子资源及等比设置都会影响编译结果。
+                    AppendField(text, spriteGuid + "/" + spriteId.ToString(CultureInfo.InvariantCulture));
+                    AppendField(text, style.Appearance.PreserveSpriteAspect ? "preserve-aspect" : "stretch");
+                }
                 else AppendField(text, string.Empty);
             }
 
