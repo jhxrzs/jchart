@@ -89,6 +89,10 @@ chart.Layout = BarChartLayout.Stacked;
 
 在 Package Manager 导入 `CompositeChartSample` 或 `ChartGallerySample`，打开同名场景并进入 Play Mode。组合图展示双纵轴、图例显隐、曲线缺测和业务来源。画廊提供 34 个独立页面，鼠标悬停查看当前记录，空间页用左键拖动旋转、右键切换投影。[组合样例](Samples~/CompositeChartSample) · [图表画廊](Samples~/ChartGallerySample)
 
+### 在 Inspector 中直接搭图
+
+通过 **GameObject → JH Chart → 可编辑图表** 创建图表，在 Hierarchy 的 **图表编辑** 下增删轴和系列并录入记录。展开系列可选中具体图元，设置项目材质、颜色和支持的形状。保存场景或预制体时自动生成 Player 配置。四套示例均提供可以直接展开的源层级及编译产物。 [编辑器搭图和动态加载说明](Documentation~/ChartAuthoring.md)
+
 ### 将折线图加入自己的场景
 
 1. 在场景中准备一个 uGUI `Canvas` 和一个 `EventSystem`。Canvas 上需要有 `GraphicRaycaster`，EventSystem 使用 `InputSystemUIInputModule` 接收鼠标事件。

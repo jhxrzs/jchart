@@ -65,13 +65,9 @@ public sealed class JChartAuthoringPlayerProbe : MonoBehaviour
     private static bool HasMesh(ChartGeometryGraphic graphic)
     {
         // 旧版 Unity 通过库实际持有的上传网格验证顶点。
-#if UNITY_2021_3_OR_NEWER
-        var mesh = graphic.canvasRenderer.GetMesh();
-#else
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         var upload = typeof(ChartGeometryGraphic).GetField("_upload", members)?.GetValue(graphic);
         var mesh = upload?.GetType().GetProperty("UploadedMesh", members)?.GetValue(upload) as Mesh;
-#endif
         return mesh && mesh.vertexCount >= 3;
     }
 }

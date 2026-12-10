@@ -99,8 +99,8 @@ namespace JH
         /// <param name="texture">原 Canvas 指定的纹理。</param>
         /// <param name="screenScale">图层局部坐标到屏幕的每轴像素倍率。</param>
         /// <param name="pixelOffset">图层原点相对于屏幕像素网格的小数偏移。</param>
-        /// <returns>合成资源已成功绘制时返回 true。</returns>
         /// <param name="materials">与网格依次对应的独立材质，空值表示使用图层材质。</param>
+        /// <returns>合成资源已成功绘制时返回 true。</returns>
         internal bool Render(IReadOnlyList<Mesh> meshes, Material source, Texture texture, Vector2 screenScale,
             Vector2 pixelOffset, IReadOnlyList<Material> materials = null)
         {
@@ -115,8 +115,8 @@ namespace JH
             {
                 // 申请离屏目标之前确认每个连续批次都能共享这个目标。
                 if (materials.Count != meshes.Count) return false;
-                foreach (var material in materials)
-                    if (!CanCapture(material)) return false;
+                for (int index = 0; index < materials.Count; index++)
+                    if (!CanCapture(materials[index])) return false;
             }
 
             // 合并相同图层的分批几何，让透明形状和相邻色块共享同一次解析。

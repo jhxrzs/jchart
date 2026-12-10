@@ -18,6 +18,15 @@ public sealed class JChartAuthoringBenchmarkProbe : MonoBehaviour, IBarPointMapp
     /// <summary>每次测试按帧记录的指标限额。</summary>
     private const int MaxFrames = 64000;
 
+    /// <summary>复用每个压力窗口的帧间隔采样，避免把测试数组算入稳定分配。</summary>
+    private readonly double[] _frameTimes = new double[MaxFrames];
+
+    /// <summary>复用每个压力窗口的主线程采样。</summary>
+    private readonly double[] _cpuTimes = new double[MaxFrames];
+
+    /// <summary>复用每个压力窗口的真实 GPU 查询采样。</summary>
+    private readonly double[] _gpuTimes = new double[MaxFrames];
+
     /// <summary>加载新配置后可选的材质压力场景创建入口。</summary>
     public static Func<PlotChart, string, Action<float>> StyledChart { get; set; }
 
@@ -45,19 +54,22 @@ public sealed class JChartAuthoringBenchmarkProbe : MonoBehaviour, IBarPointMapp
         canvas.renderMode = RenderMode.ScreenSpaceCamera;
         canvas.worldCamera = camera;
         canvas.planeDistance = 1f;
-        Debug.Log($"JCHART AUTHORING BENCH GRAPHICS {SystemInfo.graphicsDeviceName} gpuRecorder={SystemInfo.supportsGpuRecorder}");
+        Debug.Log($"JCHART AUTHORING BENCH GRAPHICS {SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceType}");
         var samples = new Action<float>[ChartCount];
+        var charts = new PlotChart[ChartCount];
         for (int index = 0; index < samples.Length; index++)
         {
             // 一张图表使用自己的调度周期及实际渲染组件。
             var chart = CreateChart(canvas.transform, index);
+            charts[index] = chart;
             samples[index] = mode == "default" ? CreateDefault(chart) : StyledChart?.Invoke(chart, mode);
             if (samples[index] == null) throw new InvalidOperationException($"无法启动压力测试模式 {mode}。");
         }
 
-        // 将首次动态更新与预热后的持续运行分开计量。
-        yield return Measure(camera, samples, 2f, mode, "startup");
-        yield return Measure(camera, samples, 10f, mode, "steady");
+        // 将首次动态更新与预热后的持续运行分开计量，复用 GPU 句柄。
+        var gpu = new JChartBenchmarkGpu();
+        yield return Measure(camera, charts, samples, gpu, 2f, mode, "startup", 0);
+        yield return Measure(camera, charts, samples, gpu, 10f, mode, "steady", 2 * Rate);
 
         // 测量结束时先释放独立的纹理目标。
         Destroy(camera.targetTexture);
@@ -115,22 +127,20 @@ public sealed class JChartAuthoringBenchmarkProbe : MonoBehaviour, IBarPointMapp
 
     /// <summary>按真实帧测量 CPU、GPU 和渲染统计。</summary>
     /// <param name="camera">在后台真正绘制整张画布的相机。</param>
+    /// <param name="charts">按照创建次序保存的实际被测图表。</param>
     /// <param name="samples">二十张图分别执行的定时输入写入。</param>
+    /// <param name="gpu">记录真实 GPU 绘制区间的计时器。</param>
     /// <param name="seconds">以真实时间计量的测量长度。</param>
     /// <param name="mode">图表所采用的材质模式。</param>
     /// <param name="window">首次更新或稳定运行两个窗口之一。</param>
+    /// <param name="initialTick">使对照 Player 产生相同输入的起始采样序号。</param>
     /// <returns>持续绘制和记录数据，直到测量窗口结束的协程。</returns>
-    private static IEnumerator Measure(Camera camera, Action<float>[] samples, float seconds, string mode,
-        string window)
+    private IEnumerator Measure(Camera camera, PlotChart[] charts, Action<float>[] samples, JChartBenchmarkGpu gpu,
+        float seconds, string mode, string window, int initialTick)
     {
-        // 在计时前为采样分配数组，避免测试自身每帧创建数据。
-        var frameTimes = new double[MaxFrames];
-        var cpuTimes = new double[MaxFrames];
-        var gpuTimes = new double[MaxFrames];
+        // 压力窗口仅开启实际要使用的 Unity 记录器。
         var end = new WaitForEndOfFrame();
-        var gpu = new JChartBenchmarkGpu();
         using (var bytes = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame"))
-        using (var draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count"))
         using (var main = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread"))
         {
             // 两秒内收集初次填充缓冲的成本，十秒窗口覆盖随后帧。
@@ -141,7 +151,6 @@ public sealed class JChartAuthoringBenchmarkProbe : MonoBehaviour, IBarPointMapp
             int gpuCount = 0;
             int ticks = 0;
             long allocated = 0;
-            long drawTotal = 0;
             ulong primitives = 0;
             while (Time.realtimeSinceStartupAsDouble - first < seconds && frames < MaxFrames)
             {
@@ -149,8 +158,8 @@ public sealed class JChartAuthoringBenchmarkProbe : MonoBehaviour, IBarPointMapp
                 double now = Time.realtimeSinceStartupAsDouble;
                 while (now >= next)
                 {
-                    // 补齐超过一个采样周期的实际数据点。
-                    float phase = Mathf.Sin((float)next * 1.4f) * 1.9f;
+                    // 按采样序号补齐输入，两版收到完全相同的柱值。
+                    float phase = Mathf.Sin((initialTick + ticks) * (1.4f / Rate)) * 1.9f;
                     foreach (var sample in samples) sample(phase);
                     next += 1d / Rate;
                     ticks++;
@@ -164,42 +173,40 @@ public sealed class JChartAuthoringBenchmarkProbe : MonoBehaviour, IBarPointMapp
                 gpu.End();
 
                 // 使用上一完整帧的 CPU 主线程、GPU 样本和渲染统计。
-                frameTimes[frames++] = Time.unscaledDeltaTime * 1000d;
-                if (main.Valid && main.LastValue > 0) cpuTimes[cpuCount++] = main.LastValue / 1000000d;
+                _frameTimes[frames++] = Time.unscaledDeltaTime * 1000d;
+                if (main.Valid && main.LastValue > 0) _cpuTimes[cpuCount++] = main.LastValue / 1000000d;
                 if (gpu.TryRead(out double milliseconds, out ulong framePrimitives))
                 {
                     // 同时保留实际输入管线的数量，区分空画面和有真实图表的样本。
-                    gpuTimes[gpuCount++] = milliseconds;
+                    _gpuTimes[gpuCount++] = milliseconds;
                     primitives += framePrimitives;
                 }
+                // 读取真实 Player 本帧完成的全部托管分配。
                 if (bytes.Valid) allocated += bytes.LastValue;
-                if (draws.Valid) drawTotal += draws.LastValue;
+
+                // 返回正常的 Player 循环，下一帧重新读取刷新时间。
                 yield return null;
             }
 
             // 报告及时率、绘制开销及实际 GPU 计时样本数。
             double duration = Time.realtimeSinceStartupAsDouble - first;
             Debug.Log($"JCHART AUTHORING BENCH {mode}/{window} frames={frames} fps={frames / duration:F1} " +
-                $"updatesHz={ticks / duration:F1} frameP95={Percentile(frameTimes, frames):F3} " +
-                $"cpuP95={Percentile(cpuTimes, cpuCount):F3} gpuP95={Percentile(gpuTimes, gpuCount):F3} " +
-                $"gpuSamples={gpuCount} gcKiBps={allocated / duration / 1024d:F1} draws={drawTotal / (double)frames:F1} " +
-                $"batches={CountBatches()} gpuPrimitives={(gpuCount > 0 ? primitives / (double)gpuCount : 0d):F1}");
+                $"updatesHz={ticks / duration:F1} frameP95={Percentile(_frameTimes, frames):F3} " +
+                $"cpuP95={Percentile(_cpuTimes, cpuCount):F3} gpuP95={Percentile(_gpuTimes, gpuCount):F3} " +
+                $"gpuSamples={gpuCount} gcKiBps={allocated / duration / 1024d:F1} " +
+                $"batches={CountBatches(charts)} gpuPrimitives={(gpuCount > 0 ? primitives / (double)gpuCount : 0d):F1}");
         }
     }
 
     /// <summary>统计各图表已经提交的实际图层网格批次。</summary>
+    /// <param name="plots">本轮已经实际绘制的图表。</param>
     /// <returns>每个真实绘图区包含的系列批次总量。</returns>
-    private static int CountBatches()
+    private static int CountBatches(PlotChart[] plots)
     {
         // 读取图层已发布的几何，统计结果不依赖绘制调用被 Canvas 合并的方式。
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         var displayed = typeof(ChartGeometryGraphic).GetField("_displayed", members);
         int count = 0;
-#if UNITY_2022_2_OR_NEWER
-        var plots = FindObjectsByType<PlotChart>(FindObjectsSortMode.None);
-#else
-        var plots = FindObjectsOfType<PlotChart>();
-#endif
         foreach (var plot in plots)
         {
             // 两个对照 Player 都用同一公开图表入口和实际系列图层。

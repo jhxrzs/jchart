@@ -54,7 +54,7 @@ namespace JH
                     if (appearance.Shape.HasValue)
                     {
                         // 由实际图种决定形状列表，避免把其他图种的枚举值写入图元。
-                        var type = GetShapeType(entry.Configuration, key.Role);
+                        var type = entry.Configuration.GetElementShapeType(key.Role);
                         if (type == null || !Enum.IsDefined(type, appearance.Shape.Value))
                             throw new InvalidOperationException($"{element.name} 的形状与该图元类型不匹配。");
                     }
@@ -71,6 +71,8 @@ namespace JH
                     JsonUtility.FromJson<ChartAxisDefinition>(JsonUtility.ToJson(axis))).ToArray();
                 var savedSeries = series.ConvertAll(item =>
                     (ChartSeriesDefinition)JsonUtility.FromJson(JsonUtility.ToJson(item), item.GetType())).ToArray();
+                // 图元仅按业务身份查找，其在 Hierarchy 中的排列不影响发布内容。
+                styles.Sort(CompareStyles);
                 var savedStyles = styles.ToArray();
                 definition.SetContents(savedAxes, savedSeries, savedStyles);
                 definition.Validate();
@@ -88,18 +90,6 @@ namespace JH
             }
         }
 
-        /// <summary>查询某类图元允许设置的形状。</summary>
-        /// <param name="series">图元所属的系列配置。</param>
-        /// <param name="role">此图元承担的绘制用途。</param>
-        /// <returns>当前图元可以使用的形状枚举。</returns>
-        internal static Type GetShapeType(ChartSeriesDefinition series, ChartElementRole role)
-        {
-            // 只列出确实能用新轮廓绘制并拾取的图元。
-            if (role == ChartElementRole.Symbol && series is PictorialBarSeriesDefinition) return typeof(PictorialSymbol);
-            if (role == ChartElementRole.Point && series is ScatterSeriesDefinition) return typeof(ScatterMarker);
-            return null;
-        }
-
         /// <summary>检查某个轴、系列或图元是否位于指定编辑树内。</summary>
         /// <param name="component">需要核对归属的搭图组件。</param>
         /// <param name="source">正在编译的编辑树。</param>
@@ -108,6 +98,22 @@ namespace JH
         {
             // 通过父节点区分由其他预制体嵌套进来的图表。
             return ChartAuthoringHierarchy.FindAncestor<ChartAuthoring>(component) == source;
+        }
+
+        /// <summary>按图元完整身份排列外观配置，得到可重复的序列化顺序。</summary>
+        /// <param name="first">第一个图元的外观覆盖。</param>
+        /// <param name="second">第二个图元的外观覆盖。</param>
+        /// <returns>第一个图元相对第二个图元的顺序。</returns>
+        private static int CompareStyles(ChartElementStyle first, ChartElementStyle second)
+        {
+            // 依次比较系列、两端记录和绘图用途，同用途最后比较重复序号。
+            var left = first.Key;
+            var right = second.Key;
+            int order = string.CompareOrdinal(left.SeriesId, right.SeriesId);
+            if (order == 0) order = left.RecordId.CompareTo(right.RecordId);
+            if (order == 0) order = left.OtherRecordId.CompareTo(right.OtherRecordId);
+            if (order == 0) order = ((int)left.Role).CompareTo((int)right.Role);
+            return order == 0 ? left.Ordinal.CompareTo(right.Ordinal) : order;
         }
 
         /// <summary>根据轴、类型化数据和工程内的材质身份计算来源摘要。</summary>

@@ -34,6 +34,15 @@ namespace JH
             this.visible = visible;
         }
 
+        /// <summary>读取这个图种允许为指定图元设置的形状。</summary>
+        /// <param name="role">需要在图元上独立设置的绘制用途。</param>
+        /// <returns>该图元使用的枚举类型，使用固定图形时返回空值。</returns>
+        public virtual Type GetElementShapeType(ChartElementRole role)
+        {
+            // 由拥有该几何语义的图种公开实际支持的轮廓。
+            return null;
+        }
+
         /// <summary>为一张图表创建一个拥有独立数据的可运行系列。</summary>
         /// <param name="context">当前图表可以绑定的轴与共享布局。</param>
         /// <returns>构建完成且等待注册的系列。</returns>

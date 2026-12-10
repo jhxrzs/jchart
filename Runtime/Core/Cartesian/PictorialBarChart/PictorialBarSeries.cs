@@ -218,32 +218,32 @@ namespace JH
                     int shapeIndex = element.Shape ?? (int)symbol;
                     var shape = Shapes[(uint)shapeIndex < (uint)Shapes.Length ? shapeIndex : (int)symbol];
 #if NET_STANDARD_2_1
-                shape.AsSpan().CopyTo(polygon);
+                    shape.AsSpan().CopyTo(polygon);
 #else
-                Array.Copy(shape, polygon, shape.Length);
+                    Array.Copy(shape, polygon, shape.Length);
 #endif
-                int corners = ChartPolygonClip.Clip(polygon, shape.Length, buffer, 0, (float)left, true);
-                corners = ChartPolygonClip.Clip(buffer, corners, polygon, 0, (float)right, false);
-                corners = ChartPolygonClip.Clip(polygon, corners, buffer, 1, bottom, true);
-                corners = ChartPolygonClip.Clip(buffer, corners, polygon, 1, top, false);
-                if (corners < 3) continue;
+                    int corners = ChartPolygonClip.Clip(polygon, shape.Length, buffer, 0, (float)left, true);
+                    corners = ChartPolygonClip.Clip(buffer, corners, polygon, 0, (float)right, false);
+                    corners = ChartPolygonClip.Clip(polygon, corners, buffer, 1, bottom, true);
+                    corners = ChartPolygonClip.Clip(buffer, corners, polygon, 1, top, false);
+                    if (corners < 3) continue;
 
-                // 将剩余多边形映射到局部 Canvas，再以同一组面片参与交互。
-                for (int corner = 0; corner < corners; corner++)
-                {
-                    // 避免将超出有限轴值范围的中间计算结果交给投影。
-                    float categoryValue = (float)(category + width * polygon[corner].x);
-                    float value = (float)(start + signedUnit * (index + (1d - _gap) * polygon[corner].y));
-                    polygon[corner] = projection.Project(horizontal ? new Vector2(value, categoryValue) : new Vector2(categoryValue, value));
-                }
+                    // 将剩余多边形映射到局部 Canvas，再以同一组面片参与交互。
+                    for (int corner = 0; corner < corners; corner++)
+                    {
+                        // 避免将超出有限轴值范围的中间计算结果交给投影。
+                        float categoryValue = (float)(category + width * polygon[corner].x);
+                        float value = (float)(start + signedUnit * (index + (1d - _gap) * polygon[corner].y));
+                        polygon[corner] = projection.Project(horizontal ? new Vector2(value, categoryValue) : new Vector2(categoryValue, value));
+                    }
 
-                // 凸轮廓可以用第一个顶点构造一连串可拾取的三角形。
-                for (int corner = 2; corner < corners; corner++)
-                {
-                    // 共享轮廓的实际渲染与命中区域。
-                    geometry.AddTriangle(polygon[0], polygon[corner - 1], polygon[corner], Color);
-                    _areas.AddTriangle(polygon[0], polygon[corner - 1], polygon[corner], hit);
-                }
+                    // 凸轮廓可以用第一个顶点构造一连串可拾取的三角形。
+                    for (int corner = 2; corner < corners; corner++)
+                    {
+                        // 共享轮廓的实际渲染与命中区域。
+                        geometry.AddTriangle(polygon[0], polygon[corner - 1], polygon[corner], Color);
+                        _areas.AddTriangle(polygon[0], polygon[corner - 1], polygon[corner], hit);
+                    }
                 }
             }
         }

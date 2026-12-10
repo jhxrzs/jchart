@@ -8,7 +8,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 
-/// <summary>在独立 Windows Player 中验证跨版本安装的四套原始样例。</summary>
+/// <summary>在 Play Mode 或独立 Windows Player 中验证跨版本安装的四套样例。</summary>
 public sealed class JChartCompatibilityValidation : MonoBehaviour
 {
     /// <summary>访问诊断所需的内部网格，不要求旧 CanvasRenderer 提供读取 API。</summary>
@@ -76,7 +76,21 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         yield return SceneManager.LoadSceneAsync("ChartGallerySample");
         yield return VerifyGallery();
         Debug.Log($"JCHART COMPATIBILITY DONE unity={Application.unityVersion} failed={_failed}");
-        Application.Quit(_failed ? 1 : 0);
+        if (!Application.isEditor) Application.Quit(_failed ? 1 : 0);
+    }
+
+    /// <summary>等待测试图形的输入和 Canvas 提交完成。</summary>
+    /// <returns>在对应运行环境等待绘图的一帧。</returns>
+    private static IEnumerator WaitForPresentation()
+    {
+#if UNITY_EDITOR
+        // 批处理编辑器没有 Game 视图的帧尾回调，等待下一帧后主动更新 Canvas。
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+#else
+        // 独立 Player 在同一帧的正常绘制步骤后继续验证。
+        yield return new WaitForEndOfFrame();
+#endif
     }
 
     /// <summary>验证旧预制体首屏、数据刷新和重画。</summary>
@@ -142,7 +156,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             input.position = RectTransformUtility.WorldToScreenPoint(null,
                 lineRect.TransformPoint(displayed[displayed.Count / 3].OSPosition));
             hover.OnPointerEnter(input);
-            yield return new WaitForEndOfFrame();
+            yield return WaitForPresentation();
 
             // 旧版输入模块更新同一事件对象，新版 uGUI 另行派发移动事件。
             input.position = RectTransformUtility.WorldToScreenPoint(null,
@@ -150,7 +164,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
 #if UNITY_2021_3_OR_NEWER
             hover.OnPointerMove(input);
 #endif
-            yield return new WaitForEndOfFrame();
+            yield return WaitForPresentation();
 
             // 核对实际已消费的新位置并关闭交互。
             var field = typeof(LineChartMouseHover).GetField("_pointerPosition", PrivateInstance);
@@ -184,6 +198,11 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         var originalMode = canvas.renderMode;
         var originalCamera = canvas.worldCamera;
         var originalDistance = canvas.planeDistance;
+        var chartRect = (RectTransform)line.GetComponentInParent<Vector2LineChart>().transform;
+        var originalMin = chartRect.anchorMin;
+        var originalMax = chartRect.anchorMax;
+        var originalLower = chartRect.offsetMin;
+        var originalUpper = chartRect.offsetMax;
         bool enabled = ChartEdgeCoverage.Enabled;
         bool offscreen = ChartCanvasAntialiasing.OffscreenMultisamplingEnabled;
         var originalPolicy = ChartCanvasAntialiasing.CameraAntialiasingOverride;
@@ -208,7 +227,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             canvas.worldCamera = testCamera;
             canvas.planeDistance = 1f;
             Canvas.ForceUpdateCanvases();
-            yield return new WaitForEndOfFrame();
+            yield return WaitForPresentation();
 
             // 旧版切换 Camera 后需要按实际目标尺寸重新提交一次正常数据。
             line.Chart?.Refresh();
@@ -240,14 +259,46 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
                 line.materialForRendering.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF"),
                 "declared external antialiasing bypasses chart coverage");
 
-            // Overlay 在相机之外，即使项目宣称已处理也应该有自己的路径。
+            // 独立控制 Overlay 的图表尺寸，避免高 DPI 桌面直接超过图层的目标纹理限制。
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            chartRect.anchorMin = chartRect.anchorMax = Vector2.one * 0.5f;
+            chartRect.sizeDelta = new Vector2(420f, 250f);
             Canvas.ForceUpdateCanvases();
             line.Chart?.Refresh();
             yield return new WaitForSecondsRealtime(0.18f);
             if (hardwareSamples > 1)
-                Check(line.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display",
-                    "overlay keeps its own multisampling");
+            {
+                // 失败时记录实际屏幕尺寸、局部倍率和请求状态，方便定位渲染切换。
+                bool composited = line.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display";
+                if (!composited)
+                {
+                    // 把几何尺寸和 Canvas 的最后一次状态一并交给验收日志。
+                    var type = typeof(ChartCanvasGraphic);
+                    var scale = type.GetField("_screenScale", PrivateInstance)?.GetValue(line);
+                    var requested = type.GetField("_requestMultisampling", PrivateInstance)?.GetValue(line);
+                    Debug.Log($"JCHART OVERLAY STATE pixels={Screen.width}x{Screen.height} scale={scale} request={requested} " +
+                        $"size={line.rectTransform.rect.size} cull={line.canvasRenderer.cull} shader={line.materialForRendering.shader.name}");
+                }
+                Check(composited, "overlay keeps its own multisampling");
+
+                // 边界情况仍须维持直接绘制，不能因离屏目标过大而留下空画面。
+                chartRect.sizeDelta = new Vector2(5200f, 350f);
+                Canvas.ForceUpdateCanvases();
+                line.Chart?.Refresh();
+                yield return new WaitForSecondsRealtime(0.18f);
+                bool direct = line.materialForRendering.shader == line.material.shader;
+                bool visible = MeshVisible(line, "_lineMesh");
+                if (!direct || !visible)
+                {
+                    // 记录实际几何和 Canvas 材质，区分过大回退与图形不可见。
+                    var scale = typeof(ChartCanvasGraphic).GetField("_screenScale", PrivateInstance)?.GetValue(line);
+                    var mesh = ReadMesh(line, "_lineMesh");
+                    Debug.Log($"JCHART OVERSIZED scale={scale} chart={chartRect.rect.size} draw={line.rectTransform.rect.size} " +
+                        $"vertices={mesh?.vertexCount} bounds={mesh?.bounds.size} points={line.NoWidthVertexList.Count} " +
+                        $"cull={line.canvasRenderer.cull} materials={line.canvasRenderer.materialCount} direct={direct}");
+                }
+                Check(direct && visible, "oversized overlay remains visible through direct rendering");
+            }
         }
         finally
         {
@@ -255,6 +306,12 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             canvas.renderMode = originalMode;
             canvas.worldCamera = originalCamera;
             canvas.planeDistance = originalDistance;
+
+            // 后续测试仍使用样例保存的真实绘图区尺寸。
+            chartRect.anchorMin = originalMin;
+            chartRect.anchorMax = originalMax;
+            chartRect.offsetMin = originalLower;
+            chartRect.offsetMax = originalUpper;
             ChartEdgeCoverage.Enabled = enabled;
             ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = offscreen;
             ChartCanvasAntialiasing.CameraAntialiasingOverride = originalPolicy;
@@ -422,10 +479,20 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
     /// <returns>具有可提交三角形且没有被 Canvas 剔除时返回 true。</returns>
     private static bool MeshVisible(UnityEngine.UI.Graphic graphic, string fieldName)
     {
-        // Unity 2019.4 没有公开网格读取入口，检查库实际上传的资源。
-        var holder = graphic.GetType().GetField(fieldName, PrivateInstance)?.GetValue(graphic);
-        var mesh = holder?.GetType().GetField("_mesh", PrivateInstance)?.GetValue(holder) as Mesh;
+        // 直接路径需要同时保留几何和 Canvas 的材质提交。
+        var mesh = ReadMesh(graphic, fieldName);
         return mesh && mesh.vertexCount >= 3 && !graphic.canvasRenderer.cull && graphic.canvasRenderer.materialCount > 0;
+    }
+
+    /// <summary>读取跨版本验证目标实际持有的上传网格。</summary>
+    /// <param name="graphic">已加入场景的 uGUI 图形。</param>
+    /// <param name="fieldName">组件的动态网格容器字段。</param>
+    /// <returns>已经上传过的网格，或尚未上传时的空值。</returns>
+    private static Mesh ReadMesh(UnityEngine.UI.Graphic graphic, string fieldName)
+    {
+        // Unity 2019.4 的 CanvasRenderer 没有公开网格读取入口。
+        var holder = graphic.GetType().GetField(fieldName, PrivateInstance)?.GetValue(graphic);
+        return holder?.GetType().GetField("_mesh", PrivateInstance)?.GetValue(holder) as Mesh;
     }
 
     /// <summary>记录独立的通过或失败项。</summary>

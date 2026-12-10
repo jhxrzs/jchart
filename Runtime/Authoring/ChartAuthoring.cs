@@ -72,6 +72,13 @@ namespace JH
             NotifyChanged();
         }
 
+        /// <summary>隐藏编辑树时安排释放这张图的预览。</summary>
+        private void OnDisable()
+        {
+            // 禁用后的场景对象不继续持有活动的预览图层。
+            NotifyChanged();
+        }
+
         /// <summary>激活编辑树时重新登记预览。</summary>
         private void OnEnable()
         {

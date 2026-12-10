@@ -63,7 +63,7 @@ public sealed class JChartGalleryVisualProbe : MonoBehaviour
             string id = gallery.PageIdAt(index);
             if (!gallery.Select(id)) throw new InvalidOperationException($"无法打开样例 {id}。");
             yield return new WaitForSecondsRealtime(0.11f);
-            Capture(camera, target, resolved, screenshot, Path.Combine(directory, id + ".png"));
+            Capture(camera, target, resolved, screenshot, Path.Combine(directory, id + ".rgb"));
         }
 
         // 对照程序不保留此次采样除图像外的渲染资源。
@@ -78,7 +78,7 @@ public sealed class JChartGalleryVisualProbe : MonoBehaviour
     /// <summary>将当前页面提交到指定的相机目标并导出像素。</summary>
     /// <param name="camera">画廊自带的实际显示相机。</param>
     /// <param name="target">实际颜色和深度渲染目标。</param>
-    /// <param name="resolved">读取 PNG 之前用于解析的单采样目标。</param>
+    /// <param name="resolved">读取 RGB 像素之前用于解析的单采样目标。</param>
     /// <param name="image">各页复用的像素读取纹理。</param>
     /// <param name="path">当前页面的输出文件。</param>
     private static void Capture(Camera camera, RenderTexture target, RenderTexture resolved, Texture2D image, string path)
@@ -93,7 +93,8 @@ public sealed class JChartGalleryVisualProbe : MonoBehaviour
             Graphics.Blit(target, resolved);
             RenderTexture.active = resolved;
             image.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
-            File.WriteAllBytes(path, image.EncodeToPNG());
+            // 原始 RGB24 像素在对照工具中统一转换，不改变 Player 的包依赖。
+            File.WriteAllBytes(path, image.GetRawTextureData());
         }
         finally
         {

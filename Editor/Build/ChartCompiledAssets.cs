@@ -34,7 +34,7 @@ namespace JH
                 {
                     // 按稳定路径更新配置，维持已被其他对象引用的资产 GUID。
                     var source = sources[index];
-                    var compiled = Publish(scene.path, source, definitions[index]);
+                    var compiled = FindInherited(source, definitions[index]) ?? Publish(scene.path, source, definitions[index]);
                     changed |= Bind(source, compiled);
                 }
                 if (changed) EditorSceneManager.MarkSceneDirty(scene);
@@ -54,8 +54,9 @@ namespace JH
         {
             // 跳过这套工具生成的运行版及包里的只读输入。
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePath);
-            if (!IsSourcePath(sourcePath) || !asset || asset.GetComponentsInChildren<ChartAuthoring>(true).Length == 0)
-                return null;
+            if (!IsSourcePath(sourcePath) || !asset) return null;
+            int chartCount = asset.GetComponentsInChildren<ChartAuthoring>(true).Length;
+            if (chartCount == 0) return null;
 
             // 已导出的预制体只有来源或生成资源变化时才需要重写。
             string outputPath = OutputPath(sourcePath, "Player.prefab");
@@ -63,7 +64,7 @@ namespace JH
             var existing = AssetDatabase.LoadAssetAtPath<GameObject>(outputPath);
             var existingImporter = AssetImporter.GetAtPath(outputPath);
             if (existing && existingImporter != null && existingImporter.userData == stamp &&
-                HasRuntimeDefinitions(existing)) return outputPath;
+                HasRuntimeDefinitions(existing, sourcePath, chartCount)) return outputPath;
 
             // 使用隔离的预制体场景读取已保存的编辑对象和变体覆盖。
             var root = PrefabUtility.LoadPrefabContents(sourcePath);
@@ -165,20 +166,32 @@ namespace JH
             var parts = data.Split(':');
             string input = parts.Length == 3 ? AssetDatabase.GUIDToAssetPath(parts[1]) : null;
             var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (string.IsNullOrEmpty(input) || PrefabStamp(input) != data || !HasRuntimeDefinitions(existing))
-                throw new InvalidOperationException($"{path} 的图表运行版预制体过期，请保存 {input}。");
+            var source = string.IsNullOrEmpty(input) ? null : AssetDatabase.LoadAssetAtPath<GameObject>(input);
+            int charts = source ? source.GetComponentsInChildren<ChartAuthoring>(true).Length : 0;
+            if (charts == 0 || PrefabStamp(input) != data || !HasRuntimeDefinitions(existing, input, charts))
+                throw new InvalidOperationException($"{path} 的图表运行版预制体过期或缺少定义，请保存设计预制体 {input}。");
         }
 
         /// <summary>检查运行版预制体的图表配置是否完整。</summary>
         /// <param name="root">自动生成的预制体根对象。</param>
-        /// <returns>运行版拥有已编译图表且不含编辑树时返回 true。</returns>
-        private static bool HasRuntimeDefinitions(GameObject root)
+        /// <param name="input">对应的设计预制体路径。</param>
+        /// <param name="count">该设计中应生成定义的编辑树数量。</param>
+        /// <returns>每张作者图表均引用独立定义且没有编辑树时返回 true。</returns>
+        private static bool HasRuntimeDefinitions(GameObject root, string input, int count)
         {
-            // 被用户移除或出现缺失引用的产物会在下一次正常保存时重新生成。
+            // 检查剥离结果和设计身份，忽略预制体里用代码管理的额外图表。
             if (!root || root.GetComponentInChildren<ChartAuthoring>(true)) return false;
+            string prefix = AssetDatabase.AssetPathToGUID(input) + "-";
+            var definitions = new HashSet<ChartDefinition>();
             foreach (var chart in root.GetComponentsInChildren<PlotChart>(true))
-                if (chart.Definition && !string.IsNullOrEmpty(chart.Definition.SourceHash)) return true;
-            return false;
+            {
+                // 同一份定义不能掩盖另一张图表缺少配置的问题。
+                var definition = chart.Definition;
+                if (!definition || string.IsNullOrEmpty(definition.SourceHash)) continue;
+                string name = Path.GetFileName(AssetDatabase.GetAssetPath(definition));
+                if (name.StartsWith(prefix, StringComparison.Ordinal)) definitions.Add(definition);
+            }
+            return definitions.Count == count;
         }
 
         /// <summary>判断路径是否可作为需要编译的项目资产。</summary>
@@ -209,6 +222,26 @@ namespace JH
             serialized.ApplyModifiedPropertiesWithoutUndo();
             PrefabUtility.RecordPrefabInstancePropertyModifications(source.Chart);
             return true;
+        }
+
+        /// <summary>为未改变图表配置的场景实例取得其设计预制体的编译资源。</summary>
+        /// <param name="source">当前场景里的图表编辑树。</param>
+        /// <param name="current">合并所有实例覆盖之后实际得到的配置。</param>
+        /// <returns>可由这个场景实例共享的运行配置，存在独立覆盖时返回空值。</returns>
+        private static ChartDefinition FindInherited(ChartAuthoring source, ChartDefinition current)
+        {
+            // 预制体实例把数据和外观确实改变后才拥有自己的配置。
+            if (!PrefabUtility.IsPartOfPrefabInstance(source)) return null;
+            var original = PrefabUtility.GetCorrespondingObjectFromSource(source);
+            var path = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(source);
+            if (!original || string.IsNullOrEmpty(path)) return null;
+
+            // 使用当前变体或基础预制体自身已生成的资源。
+            string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            string guid = AssetDatabase.AssetPathToGUID(path);
+            var inherited = AssetDatabase.LoadAssetAtPath<ChartDefinition>(
+                $"{parent}/{OutputDirectory}/{guid}-{original.AuthoringId}.asset");
+            return inherited && inherited.SourceHash == current.SourceHash ? inherited : null;
         }
 
         /// <summary>将经过验证的配置发布到固定的生成路径。</summary>
@@ -307,9 +340,16 @@ namespace JH
             var definitions = new ChartDefinition[sources.Count];
             try
             {
-                // 报告具体出错的源对象，不使用部分完成的配置。
+                // 一个绘图区只能由一棵编辑树生成配置。
+                var charts = new HashSet<PlotChart>();
                 for (int index = 0; index < definitions.Length; index++)
-                    definitions[index] = ChartDefinitionCompiler.Compile(sources[index]);
+                {
+                    // 在发布任何资源前报告重复归属及当前对象名称。
+                    var source = sources[index];
+                    if (source.Chart && !charts.Add(source.Chart))
+                        throw new InvalidOperationException($"{source.Chart.name} 同时关联了多个图表编辑对象。");
+                    definitions[index] = ChartDefinitionCompiler.Compile(source);
+                }
                 return definitions;
             }
             catch

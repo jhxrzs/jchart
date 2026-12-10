@@ -63,7 +63,12 @@ namespace JH
                 definition = ChartDefinitionCompiler.Compile(source);
                 var chartRect = (RectTransform)source.Chart.transform;
                 if (state.Hash == definition.SourceHash && state.Size == chartRect.rect.size &&
-                    state.Chart == source.Chart && state.Error == null) return;
+                    state.Chart == source.Chart && state.Error == null)
+                {
+                    // 删除默认图元不改变绘制内容，沿用已记录的身份补齐其编辑对象。
+                    if (synchronizeElements) ChartAuthoringHierarchy.AddMissingElements(source, state.Bounds.Keys);
+                    return;
+                }
 
                 // 先让布局基于真实的 Canvas 尺寸完成，再记录每个图元生成的几何。
                 Canvas.ForceUpdateCanvases();

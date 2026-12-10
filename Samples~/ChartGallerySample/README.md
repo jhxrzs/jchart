@@ -1,10 +1,12 @@
-# ChartGallerySample
+# 图表画廊
 
-在 Unity 6 的 Package Manager 中找到 **JH_Chart**，导入 **ChartGallerySample**，打开 `ChartGallerySample.unity` 后进入 Play Mode。首次运行的 Unity 工程需要启用 Input System，并导入 **TMP Essential Resources**。
+在 Unity Package Manager 中找到 **JH_Chart**，导入 **ChartGallerySample** 后打开 `ChartGallerySample.unity`。首次运行的工程需启用 Input System 并导入 **TMP Essential Resources**。
 
-- 左侧列表选择图种，鼠标悬停可以读取业务记录、实际数值和稳定记录 ID。
+编辑态选中 **画廊编辑预览**，在 Inspector 的 **预览图种** 中选择一页。展开该页的 **图表编辑** 可以修改轴、记录和单个图元的外观。保存场景后，Play 导航会读取这一页的新配置。
+
+- 进入 Play 后，从左侧列表选择图种。鼠标悬停可以读取业务记录、实际数值和稳定记录 ID。
 - 在 3D 图中按下左键拖动以旋转画面，使用右键在透视和正交之间切换。
-- `Treemap detail` 聚焦一棵子树。`Network map` 和 `Force graph` 使用同一组关系数据，分别展示固定站点位置与自动布局。
+- 矩形树图详情聚焦一棵子树。关系图和力导向关系图使用同一组关系数据，分别展示固定站点位置与自动布局。
 - 组合数据、双轴和图例单独见 [CompositeChartSample](../CompositeChartSample)。[图种覆盖清单](../../Documentation~/ChartCoverage.md)
 
 如果工程里已经有采用分部脚本的画廊示例，先将之前导入的 `ChartGallerySample` 目录移出 `Assets`，再从 Package Manager 导入当前样例，以免同一组示例方法被加载两次。

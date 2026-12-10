@@ -34,6 +34,15 @@ namespace JH
             this.categoryShapes = categoryShapes ?? Array.Empty<PictorialCategoryShape>();
         }
 
+        /// <summary>返回单枚象形图符可以替换使用的轮廓。</summary>
+        /// <param name="role">当前图元在象形柱中的用途。</param>
+        /// <returns>图符使用的形状枚举。</returns>
+        public override Type GetElementShapeType(ChartElementRole role)
+        {
+            // 只有重复图符使用这个图种的轮廓参数。
+            return role == ChartElementRole.Symbol ? typeof(PictorialSymbol) : null;
+        }
+
         /// <summary>使用现有柱形布局创建一个象形柱系列。</summary>
         /// <param name="group">多个柱形共用的布局。</param>
         /// <param name="color">此系列图符的默认颜色。</param>

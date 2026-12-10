@@ -27,7 +27,7 @@ public static class JChartAuthoringRoundTrip
         }
 
         // 中间版本也要实际导出一份新设计，而不是只检查 C# 是否编译。
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var parent = new GameObject("Import canvas", typeof(RectTransform), typeof(Canvas));
         var chart = MakeChart(parent.transform);
         AddInput(chart);
@@ -100,7 +100,7 @@ public static class JChartAuthoringRoundTrip
         selected = FindSymbol(source, 1801, 2);
         Require(selected.Appearance.Material == material, "重开场景后图符材质引用丢失。");
 
-        // 设计预制体生成运行版，将其复制到 Resources 检查动态实例化。
+        // 设计预制体生成运行版，之后从 Player 检查动态实例化。
         const string design = Fixture + "/DesignedChart.prefab";
         var designRoot = PrefabUtility.SaveAsPrefabAsset(source.Chart.gameObject, design);
         Require(designRoot, "设计预制体未保存。");
@@ -124,17 +124,209 @@ public static class JChartAuthoringRoundTrip
         Require(runtimeVariant && runtimeVariant.GetComponent<PlotChart>().Definition != runtime.GetComponent<PlotChart>().Definition,
             "预制体变体复用了源定义。");
 
-        // 通过真实序列化的运行版引用测试 Instantiation 和首帧显示。
+        // 检查相同预制体和场景独立覆盖的定义能共存，再切换回专用测试场景。
+        VerifySceneCopyAndOrder(sceneStamp, material);
+        scene = EditorSceneManager.OpenScene(ScenePath);
+        source = FindSource(scene);
+        VerifyScenePrefabInstances(scene, source, designRoot, runtime);
+
+        // 通过真实的序列化预制体引用测试动态加载和首帧显示。
         var probe = FindCanvas(scene).gameObject.AddComponent<JChartAuthoringPlayerProbe>();
         probe.Configure(runtimeVariant, material);
+        selected = FindSymbol(source, 1801, 2);
+
+        // 保存后立即走标准 Build，确认待发布的配置由构建回调完成写盘。
+        string previousHash = source.Compiled.SourceHash;
+        selected.Configure(selected.Key,
+            new ChartElementAppearance(new Color32(245, 247, 250, 255), material, (int)PictorialSymbol.Diamond));
+        EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
-        ChartAuthoringSave.Flush();
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        BuildPlayer(output);
+        Require(source.Compiled.SourceHash != previousHash, "保存后立即构建仍使用了旧定义。");
         ChartCompiledAssets.ValidateScene(scene);
+
+        // 在同一个目标路径再次构建，覆盖 Unity 的增量资源处理。
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-jchart-verify-incremental") >= 0)
+        {
+            // 不改动输入，重复构建后的产物应继续通过同一构建校验。
+            BuildPlayer(output);
+            Debug.Log("JCHART AUTHORING INCREMENTAL PASS");
+        }
+        Debug.Log("JCHART AUTHORING EDITOR PASS");
+    }
+
+    /// <summary>用真实 Build 入口检查两类错误都会指出对应资产。</summary>
+    public static void RejectInvalidBuildInputs()
+    {
+        // 使用正向验证中已经持久化的完整图表场景和预制体。
+        var scene = EditorSceneManager.OpenScene(ScenePath);
+        var source = FindSource(scene);
+        var probe = FindCanvas(scene).GetComponent<JChartAuthoringPlayerProbe>();
+        var design = AssetDatabase.LoadAssetAtPath<GameObject>(Fixture + "/DesignedChart.prefab");
+        var generated = LoadGeneratedPrefab(Fixture + "/DesignedChartVariant.prefab");
+        var material = AssetDatabase.LoadAssetAtPath<Material>(Fixture + "/ChartRoundTripMaterial.mat");
+        Require(probe && design && generated && material && source.Compiled, "缺少正向验证创建的测试资源。");
+
+        // 故意指向设计预制体，保留正常的场景保存和最终生产构建入口。
+        try
+        {
+            // 构建应报告真实组件字段与它引用的设计资产。
+            probe.Configure(design, material);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            ExpectBuildRejection("runtimePrefab", "是图表设计预制体");
+        }
+        finally
+        {
+            // 还原合法引用，以便下一项只触发配置过期错误。
+            probe.Configure(generated, material);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            ChartAuthoringSave.Flush();
+        }
+
+        // 模拟生成定义被另一个旧版本替换而源场景未发生修改。
+        var stored = new SerializedObject(source.Compiled);
+        var hash = stored.FindProperty("sourceHash");
+        string valid = hash.stringValue;
+        try
+        {
+            // 构建主动重新计算来源，能够检测过期的实际资产。
+            hash.stringValue = "previous-build";
+            stored.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssets();
+            ExpectBuildRejection(ScenePath, "图表编译产物过期");
+        }
+        finally
+        {
+            // 让临时工程继续保留可以正常构建的验证场景。
+            hash.stringValue = valid;
+            stored.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssets();
+        }
+        Debug.Log("JCHART AUTHORING INVALID BUILD INPUTS PASS");
+    }
+
+    /// <summary>执行一次标准构建，并核查失败诊断明确定位错误源。</summary>
+    /// <param name="location">必须出现在诊断中的场景或引用字段。</param>
+    /// <param name="reason">需要验证的具体失败原因。</param>
+    private static void ExpectBuildRejection(string location, string reason)
+    {
+        // 记录原生构建日志，校验实际失败原因而不是依赖进程退出代码。
+        string output = Environment.GetEnvironmentVariable("JCHART_AUTHORING_PLAYER");
+        Require(!string.IsNullOrWhiteSpace(output), "缺少错误构建的独立输出路径。");
+        bool diagnostic = false;
+        Application.LogCallback receive = (message, _, __) =>
+        {
+            // 只有同一诊断同时包含字段和原因才算定位成功。
+            diagnostic |= message.Contains(location) && message.Contains(reason);
+        };
+        Application.logMessageReceived += receive;
+        try
+        {
+            // 此测试必须走标准构建流程，确保回调订阅在真实工程生效。
+            var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, output, BuildTarget.StandaloneWindows64,
+                BuildOptions.None);
+            Require(report.summary.result == BuildResult.Failed && diagnostic, $"未定位构建错误 {location} / {reason}。");
+        }
+        finally
+        {
+            // 错误验证结束时解除原生日志订阅。
+            Application.logMessageReceived -= receive;
+        }
+    }
+
+    /// <summary>用标准构建步骤产出带动态实例的 Windows Player。</summary>
+    /// <param name="output">测试外部调用方指定的构建产物路径。</param>
+    private static void BuildPlayer(string output)
+    {
+        // 同一场景列表在两个端点版本都走原生构建回调。
         var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, output, BuildTarget.StandaloneWindows64,
             BuildOptions.None);
         Require(report.summary.result == BuildResult.Succeeded && report.summary.totalWarnings == 0,
             $"构建结果 {report.summary.result}，警告 {report.summary.totalWarnings}。");
-        Debug.Log("JCHART AUTHORING EDITOR PASS");
+    }
+
+    /// <summary>检查复制场景、类目重排和关闭源场景后的发布。</summary>
+    /// <param name="originalHash">未改动图表的编译摘要。</param>
+    /// <param name="material">覆盖对应象形图符的材质。</param>
+    private static void VerifySceneCopyAndOrder(string originalHash, Material material)
+    {
+        // 首次复制时源场景仍保留初次保存的配置引用。
+        string path = $"{Fixture}/ChartAuthoringCopy-{Guid.NewGuid():N}.unity";
+        Require(AssetDatabase.CopyAsset(ScenePath, path), "无法复制包含编辑树的场景。");
+        var scene = EditorSceneManager.OpenScene(path);
+        var source = FindSource(scene);
+        ChartAuthoringPreview.Refresh(source);
+        var symbol = FindSymbol(source, 1801, 2);
+        Require(ChartAuthoringPreview.TryGetBounds(symbol, out _, out var before), "复制前没有图符预览。");
+
+        // 交换首尾类目并修改名称，选中的外观必须仍然跟随原有业务记录。
+        foreach (var axis in source.GetComponentsInChildren<ChartAxisAuthoring>(true))
+        {
+            // 值轴继续使用原范围；只变换类目的映射顺序。
+            if (axis.Configuration.Id != "station") continue;
+            axis.SetConfiguration(new ChartAxisDefinition("station", ChartAxisSide.Bottom, categories: new[]
+            {
+                new ChartCategoryDefinition("hill", "Hill"), new ChartCategoryDefinition("dock", "Dock"),
+                new ChartCategoryDefinition("market", "Market"), new ChartCategoryDefinition("east", "Eastern")
+            }));
+        }
+        symbol.name = "重命名的业务图符";
+        ChartAuthoringPreview.Refresh(source);
+        Require(ChartAuthoringPreview.TryGetBounds(symbol, out _, out var after) &&
+            before.center.x < after.center.x &&
+            symbol.Appearance.Material == material && symbol.Appearance.Shape == (int)PictorialSymbol.Diamond,
+            "类目重排后图符位置或外观没有沿用原记录。");
+
+        // 保存复制后的已改动场景，再立即切换场景，核对延迟发布仍能生成独立配置。
+        EditorSceneManager.MarkSceneDirty(scene);
+        Require(EditorSceneManager.SaveScene(scene), "图表复制场景未保存。");
+        var original = EditorSceneManager.OpenScene(ScenePath);
+        ChartAuthoringSave.Flush();
+        Require(FindSource(original).Compiled.SourceHash == originalHash, "复制场景改写了原场景定义。");
+
+        // 重开复制件，检查已持久化的引用、摘要及业务记录身份。
+        var reopened = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+        ChartCompiledAssets.ValidateScene(reopened);
+        var copy = FindSource(reopened);
+        Require(copy.Compiled != FindSource(original).Compiled && copy.Compiled.SourceHash != originalHash &&
+            FindSymbol(copy, 1801, 2).Appearance.Material == material, "复制场景未生成独立的最新定义。");
+        EditorSceneManager.CloseScene(reopened, true);
+        Debug.Log("JCHART AUTHORING SCENE COPY AND ORDER PASS");
+    }
+
+    /// <summary>检查预制体编辑源允许在场景中使用原配置和独立覆盖。</summary>
+    /// <param name="scene">这次测试添加两个预制体实例的场景。</param>
+    /// <param name="source">该场景已有的独立图表。</param>
+    /// <param name="design">可以通过场景实例继承的设计预制体。</param>
+    /// <param name="runtime">无外观覆盖时应该共享定义的运行版。</param>
+    private static void VerifyScenePrefabInstances(Scene scene, ChartAuthoring source, GameObject design, GameObject runtime)
+    {
+        // 在同一场景区分一个原样实例和一个应用实际材质覆盖的实例。
+        var parent = source.Chart.transform.parent;
+        var inherited = (GameObject)PrefabUtility.InstantiatePrefab(design, parent);
+        var customized = (GameObject)PrefabUtility.InstantiatePrefab(design, parent);
+        var inheritedSource = inherited.GetComponentInChildren<ChartAuthoring>(true);
+        var customizedSource = customized.GetComponentInChildren<ChartAuthoring>(true);
+        var symbol = FindSymbol(customizedSource, 1801, 2);
+        symbol.Configure(symbol.Key, new ChartElementAppearance(new Color32(122, 198, 246, 255)));
+        PrefabUtility.RecordPrefabInstancePropertyModifications(symbol);
+
+        // 同一保存动作发布三个来源并保留两个实例原生的 Prefab Overrides。
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        ChartAuthoringSave.Flush();
+        ChartCompiledAssets.ValidateScene(scene);
+        Require(inheritedSource.Compiled == runtime.GetComponent<PlotChart>().Definition &&
+            customizedSource.Compiled && customizedSource.Compiled != inheritedSource.Compiled,
+            "预制体继承与场景实例外观覆盖未区分配置归属。");
+
+        // 最终 Player 只保留一个场景图表，动态实例仍由验证脚本加载。
+        UnityEngine.Object.DestroyImmediate(inherited);
+        UnityEngine.Object.DestroyImmediate(customized);
+        Debug.Log("JCHART AUTHORING PREFAB INSTANCE OVERRIDES PASS");
     }
 
     /// <summary>读取自动保存工作流已经写到生成目录的运行版。</summary>

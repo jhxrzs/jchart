@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -9,31 +10,63 @@ using UnityEngine.SceneManagement;
 namespace JH
 {
     /// <summary>校验 Player 使用的图表配置并移除场景中的作者对象。</summary>
+#if UNITY_2022_3_OR_NEWER
+    internal sealed class ChartBuildValidation : BuildPlayerProcessor, IProcessSceneWithReport
+#else
     internal sealed class ChartBuildValidation : IPreprocessBuildWithReport, IProcessSceneWithReport
+#endif
     {
         /// <summary>在默认构建步骤中运行本图表校验。</summary>
+#if UNITY_2022_3_OR_NEWER
+        public override int callbackOrder => 0;
+#else
         public int callbackOrder => 0;
+#endif
 
-        /// <summary>在构建前核对已选场景及 Resources 中引用的图表。</summary>
+#if UNITY_2022_3_OR_NEWER
+        /// <summary>核对这次 Player 构建实际选中的场景和资源。</summary>
+        /// <param name="context">当前构建传入的场景与平台选项。</param>
+        public override void PrepareForBuild(BuildPlayerContext context)
+        {
+            // 新版 Unity 在增量构建前也会交出命令行指定的场景。
+            ValidateBuild(context.BuildPlayerOptions.scenes);
+        }
+#else
+        /// <summary>在旧版 Unity 开始构建前校验构建列表和运行期资源。</summary>
         /// <param name="report">当前这次 Player 构建的报告。</param>
         public void OnPreprocessBuild(BuildReport report)
         {
-            // 立即构建前先完成已保存场景排队等待发布的配置。
+            // 旧版报告没有提供明确场景列表，显式指定的场景由场景处理回调补验。
+            var paths = new List<string>();
+            foreach (var entry in EditorBuildSettings.scenes)
+                if (entry.enabled) paths.Add(entry.path);
+            ValidateBuild(paths);
+        }
+#endif
+
+        /// <summary>检查用于标准构建的源场景及 Resources 中的动态图表。</summary>
+        /// <param name="paths">这次需要核对的场景路径列表。</param>
+        private static void ValidateBuild(IEnumerable<string> paths)
+        {
+            // 立即构建前先发布已经保存的场景和预制体配置。
             ChartAuthoringSave.Flush();
             try
             {
-                // 增量构建可能复用场景缓存，仍应检查标准构建列表里的作者内容。
-                foreach (var entry in EditorBuildSettings.scenes)
+                // 增量构建可能复用场景缓存，构建前仍需检查已选场景。
+                if (paths != null)
                 {
-                    // 只检查此配置下实际启用的场景。
-                    if (!entry.enabled || string.IsNullOrEmpty(entry.path) ||
-                        !AssetDatabase.LoadAssetAtPath<SceneAsset>(entry.path)) continue;
-                    ValidateSavedScene(entry.path);
+                    // 逐个检查 Unity 实际收到的可用场景。
+                    foreach (var path in paths)
+                    {
+                        // 不存在的项目场景由 Unity 原有构建流程报告。
+                        if (string.IsNullOrEmpty(path) || !AssetDatabase.LoadAssetAtPath<SceneAsset>(path)) continue;
+                        ValidateSavedScene(path);
 
-                    // 校验这个场景引用的运行版预制体与相应设计资源。
-                    foreach (var dependency in AssetDatabase.GetDependencies(entry.path))
-                        if (dependency.EndsWith("-Player.prefab", StringComparison.Ordinal))
-                            ChartCompiledAssets.ValidateGeneratedPrefab(dependency);
+                        // 校验间接引用的运行版预制体与相应设计资源。
+                        foreach (var dependency in AssetDatabase.GetDependencies(path))
+                            if (dependency.EndsWith("-Player.prefab", StringComparison.Ordinal))
+                                ChartCompiledAssets.ValidateGeneratedPrefab(dependency);
+                    }
                 }
 
                 // Resources 内容可以在运行期不通过已构建场景直接加载。
@@ -92,7 +125,7 @@ namespace JH
             }
 
             // 无需改动用户当前打开的场景集合就能读取构建列表。
-#if UNITY_2021_3_OR_NEWER
+#if UNITY_6000_0_OR_NEWER
             var preview = EditorSceneManager.OpenPreviewScene(path);
 #else
             // 旧版 Unity 临时附加打开场景，并在核对后恢复工作区。
@@ -108,7 +141,7 @@ namespace JH
             finally
             {
                 // 校验完成后关闭临时打开的场景。
-#if UNITY_2021_3_OR_NEWER
+#if UNITY_6000_0_OR_NEWER
                 EditorSceneManager.ClosePreviewScene(preview);
 #else
                 // 恢复原来的活动场景，再关掉仅用于校验的附加场景。
@@ -132,11 +165,23 @@ namespace JH
                 {
                     // 仅受影响的可动态加载预制体需要通过产物验证。
                     if (property.propertyType != SerializedPropertyType.ObjectReference) continue;
+                    if (property.depth == 0 && (property.name == "m_CorrespondingSourceObject" ||
+                        property.name == "m_PrefabInstance" || property.name == "m_PrefabAsset")) continue;
                     var value = property.objectReferenceValue;
                     if (!(value is Component) && !(value is GameObject)) continue;
                     if (!EditorUtility.IsPersistent(value)) continue;
                     var path = AssetDatabase.GetAssetPath(value);
-                    if (path.EndsWith(".prefab", StringComparison.Ordinal)) ValidatePrefab(path);
+                    if (!path.EndsWith(".prefab", StringComparison.Ordinal)) continue;
+                    try
+                    {
+                        // 动态引用出错时同时标出源组件和字段。
+                        ValidatePrefab(path);
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        // 补齐引用位置，方便在 Inspector 定位具体对象。
+                        throw new InvalidOperationException($"{component.name}.{property.propertyPath} / {exception.Message}");
+                    }
                 }
             }
         }

@@ -33,6 +33,15 @@ namespace JH
         /// <summary>由 Unity 持久化的记录集合。</summary>
         protected override List<ScatterRecord> SavedRecords => records;
 
+        /// <summary>返回一个实心散点允许使用的标记轮廓。</summary>
+        /// <param name="role">当前图元在散点系列中的用途。</param>
+        /// <returns>散点标记使用的形状枚举。</returns>
+        public override Type GetElementShapeType(ChartElementRole role)
+        {
+            // 光环沿用自己的动画轮廓，实心标记同时改变绘制和拾取。
+            return role == ChartElementRole.Point ? typeof(ScatterMarker) : null;
+        }
+
         /// <summary>建立负责实际数据准备与绘制的泛型系列。</summary>
         /// <param name="context">当前图表允许使用的布局与坐标轴。</param>
         /// <returns>配置完成且等待写入数据的系列。</returns>

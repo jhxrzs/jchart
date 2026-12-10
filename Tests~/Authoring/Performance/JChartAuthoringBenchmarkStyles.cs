@@ -17,7 +17,7 @@ internal static class JChartAuthoringBenchmarkStyles
 
     /// <summary>建立一张拥有指定材质覆盖的实际柱形图。</summary>
     /// <param name="chart">需要安装配置的独立图表。</param>
-    /// <param name="mode">所有图元共用或各自使用材质。</param>
+    /// <param name="mode">没有覆盖、所有图元共用或各自使用材质。</param>
     /// <returns>给这张图按 30 Hz 更新数据的操作。</returns>
     private static Action<float> CreateChart(PlotChart chart, string mode)
     {
@@ -36,19 +36,23 @@ internal static class JChartAuthoringBenchmarkStyles
         settings.SetLayout("station", "value", widthRatio: 0.53f);
         settings.SetSymbols(PictorialSymbol.Hexagon, 10f, 0.16f);
 
-        // 共享材质或真正不同的材质实例在基准之前建立。
+        // 只有显式指定材质压力时才创建覆盖，默认配置走相同的运行时编译产物入口。
         var styles = new List<ChartElementStyle>();
-        var stock = new Material(Shader.Find("UI/Default"));
-        for (int category = 1; category <= 4; category++)
+        if (mode == "shared" || mode == "unique")
         {
             // 为从最低到最高值过程中可能显示的每枚图符准备材质。
-            for (int ordinal = 0; ordinal < 9; ordinal++)
+            var stock = new Material(Shader.Find("UI/Default"));
+            for (int category = 1; category <= 4; category++)
             {
-                // 每种模式保持相同的顶点和原有绘制次序。
-                var material = mode == "unique" ? new Material(stock) : stock;
-                var appearance = new ChartElementAppearance(material: material);
-                styles.Add(new ChartElementStyle(new ChartElementKey("values", category, ChartElementRole.Symbol, ordinal),
-                    appearance));
+                // 共享或独立材质的用例保留相同的数据记录和绘制顺序。
+                for (int ordinal = 0; ordinal < 9; ordinal++)
+                {
+                    // 两种压力模式仅在材质实例数量上有区别。
+                    var material = mode == "unique" ? new Material(stock) : stock;
+                    var appearance = new ChartElementAppearance(material: material);
+                    styles.Add(new ChartElementStyle(new ChartElementKey("values", category, ChartElementRole.Symbol, ordinal),
+                        appearance));
+                }
             }
         }
 

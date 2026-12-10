@@ -72,7 +72,8 @@ namespace JH
         /// <param name="color">三角形填充色。</param>
         public void AddTriangle(Vector2 a, Vector2 b, Vector2 c, Color32 color)
         {
-            // 每个图元连续写入一个可被 Canvas 提交的批次。
+            // 同一图元的顶点复用一次解析后的颜色和连续批次。
+            color = _elementAppearance.Color ?? color;
             var batch = GetBatch(3);
             int first = batch.Vertices.Count;
             batch.AddVertex(a, color, Vector2.zero);
@@ -89,7 +90,8 @@ namespace JH
         /// <param name="color">四边形填充色。</param>
         public void AddQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color)
         {
-            // 两个三角形共享同一批次中的四个顶点。
+            // 两个三角形共享同一颜色以及同一批次中的四个顶点。
+            color = _elementAppearance.Color ?? color;
             var batch = GetBatch(4);
             int first = batch.Vertices.Count;
             batch.AddVertex(a, color, Vector2.zero);
@@ -113,7 +115,8 @@ namespace JH
             var normal = new Vector2(-direction.y, direction.x).normalized;
             var offset = normal * (width * 0.5f);
 
-            // 保留原始线宽和索引，UV0 的后两个分量记录外扩方向。
+            // 写入实际颜色和原有描边参数，UV0 的后两个分量记录外扩方向。
+            color = _elementAppearance.Color ?? color;
             HasEdgeCoverage = true;
             var batch = GetBatch(4);
             int first = batch.Vertices.Count;
@@ -134,7 +137,8 @@ namespace JH
         internal void AddStrokePiece(Vector2 start, Vector2 end, in ChartStrokeJoin startJoin,
             in ChartStrokeJoin endJoin, Color32 color)
         {
-            // 每个线身保持四个连续顶点，批次之间也可以用相同接头拼接。
+            // 每个线身使用同一颜色，批次之间继续用相同接头拼接。
+            color = _elementAppearance.Color ?? color;
             HasEdgeCoverage = true;
             var batch = GetBatch(4);
             int first = batch.Vertices.Count;
@@ -155,7 +159,8 @@ namespace JH
             // 普通斜接和路径端头已经由线身覆盖。
             if (join.BevelSide == 0) return;
 
-            // 用同一内角连接两侧的外缘，顶点位置和边缘参数与线身一致。
+            // 补面使用当前图元颜色，按线身原有边缘参数连接两侧外缘。
+            color = _elementAppearance.Color ?? color;
             HasEdgeCoverage = true;
             var batch = GetBatch(3);
             int first = batch.Vertices.Count;
@@ -230,8 +235,11 @@ namespace JH
             if (!ChartRuntimeCompatibility.IsFinite(innerRadius) || !ChartRuntimeCompatibility.IsFinite(outerRadius) || !ChartRuntimeCompatibility.IsFinite(start) ||
                 !ChartRuntimeCompatibility.IsFinite(sweep) || innerRadius < 0f || outerRadius <= innerRadius || sweep == 0f) return;
 
-            // 曲线分段密度考虑半径和角度，并限制单个图元的最大成本。
+            // 整个扇区和覆盖带共享当前图元颜色。
+            color = _elementAppearance.Color ?? color;
             HasEdgeCoverage = true;
+
+            // 曲线分段密度考虑半径和角度，并限制单个图元的最大成本。
             sweep = Mathf.Clamp(sweep, -360f, 360f);
             int maximum = Mathf.Clamp(Mathf.CeilToInt(outerRadius * 0.45f), 32, 144);
             int segments = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(sweep) * maximum / 360f));
@@ -440,19 +448,15 @@ namespace JH
             // 连续图形只有在材质相同并且剩余容量足够时才合并。
             var current = BatchCount > 0 ? _batches[BatchCount - 1] : null;
             var material = _elementAppearance.Material;
-            if (current == null || current.Vertices.Count + vertices > MaxVerticesPerBatch ||
-                !ReferenceEquals(current.Material, material))
-            {
-                // 从连续批次缓存取出下一组，维持图形原有的覆盖顺序。
-                if (BatchCount == _batches.Count) _batches.Add(new Batch());
-                current = _batches[BatchCount++];
-                current.Clear();
-                current.Material = material;
-                if (material) HasBatchMaterials = true;
-            }
+            if (current != null && current.Vertices.Count + vertices <= MaxVerticesPerBatch &&
+                ReferenceEquals(current.Material, material)) return current;
 
-            // 颜色可以与前一个图元不同，并写入当前图元新增的顶点。
-            current.OverrideColor = _elementAppearance.Color;
+            // 从连续批次缓存取出下一组，维持图形原有的覆盖顺序。
+            if (BatchCount == _batches.Count) _batches.Add(new Batch());
+            current = _batches[BatchCount++];
+            current.Clear();
+            current.Material = material;
+            if (material) HasBatchMaterials = true;
             return current;
         }
 
@@ -461,9 +465,6 @@ namespace JH
         {
             /// <summary>Canvas 提交这个批次时使用的独立材质。</summary>
             internal Material Material { get; set; }
-
-            /// <summary>后续写入顶点时可选的覆盖颜色。</summary>
-            internal Color32? OverrideColor { get; set; }
 
             /// <summary>按图元写入顺序排列的顶点。</summary>
             internal readonly List<PackedVertex> Vertices = new List<PackedVertex>();
@@ -558,7 +559,7 @@ namespace JH
             internal void AddVertex(Vector2 position, Color32 color, Vector2 uv)
             {
                 // 基础图元与经过 uGUI 特效的顶点共用同一个批次入口。
-                AddVertex(new PackedVertex(position, OverrideColor ?? color, uv));
+                AddVertex(new PackedVertex(position, color, uv));
             }
 
             /// <summary>保存含有抗锯齿参数的原始图元顶点。</summary>
@@ -570,7 +571,7 @@ namespace JH
             {
                 // 保持位置及颜色，边缘参数与原有纹理坐标使用同一通道。
                 HasEdgeCoverage = true;
-                AddVertex(new PackedVertex(position, OverrideColor ?? color, uv, edgeCoverage));
+                AddVertex(new PackedVertex(position, color, uv, edgeCoverage));
             }
 
             /// <summary>追加网格特效输出的顶点并记录实际深度。</summary>

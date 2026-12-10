@@ -26,7 +26,7 @@ namespace JH
 
             // 从实际系列读取支持的形状类型。
             var series = ChartAuthoringHierarchy.FindAncestor<ChartSeriesAuthoring>(element);
-            var shapeType = ChartDefinitionCompiler.GetShapeType(series ? series.Configuration : null, key.Role);
+            var shapeType = series ? series.Configuration?.GetElementShapeType(key.Role) : null;
             if (shapeType != null)
             {
                 // 关闭覆盖时继续读取所属系列或类目的默认形状。
