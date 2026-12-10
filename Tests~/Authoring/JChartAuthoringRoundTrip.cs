@@ -73,16 +73,19 @@ public static class JChartAuthoringRoundTrip
         }
         Undo.IncrementCurrentGroup();
         int edit = Undo.GetCurrentGroup();
-        Undo.RecordObject(selected, "改变图符外观");
-        selected.Configure(selected.Key, new ChartElementAppearance(material: material, shape: (int)PictorialSymbol.Diamond));
+        var drawing = selected.GetComponent<ChartElementGraphic>();
+        Require(drawing, "图符对象没有实际的 Graphic。");
+        Undo.RecordObjects(new UnityEngine.Object[] { selected, drawing }, "改变图符外观");
+        selected.Configure(selected.Key, new ChartElementAppearance(shape: (int)PictorialSymbol.Diamond));
+        drawing.material = material;
         Undo.FlushUndoRecordObjects();
         Undo.CollapseUndoOperations(edit);
 
         // 撤销应恢复作者对象的字段，重做后重新从真实预览输出读取。
         Undo.PerformUndo();
-        Require(!selected.Appearance.Material && !selected.Appearance.Shape.HasValue, "图元撤销未恢复原配置。");
+        Require(drawing.material == drawing.defaultMaterial && !selected.Appearance.Shape.HasValue, "图元撤销未恢复原配置。");
         Undo.PerformRedo();
-        Require(selected.Appearance.Material == material && selected.Appearance.Shape == (int)PictorialSymbol.Diamond,
+        Require(drawing.material == material && selected.Appearance.Shape == (int)PictorialSymbol.Diamond,
             "图元重做未恢复材质和轮廓。");
         ChartAuthoringPreview.Refresh(source);
         Require(ChartAuthoringPreview.TryGetBounds(selected, out _, out _), "图元没有实际投影区域。");
@@ -98,7 +101,7 @@ public static class JChartAuthoringRoundTrip
         Require(source.Compiled.SourceHash == sceneStamp, "重开场景后配置已改变。");
         ChartCompiledAssets.ValidateScene(scene);
         selected = FindSymbol(source, 1801, 2);
-        Require(selected.Appearance.Material == material, "重开场景后图符材质引用丢失。");
+        Require(selected.GetComponent<ChartElementGraphic>().material == material, "重开场景后图符材质引用丢失。");
 
         // 设计预制体生成运行版，之后从 Player 检查动态实例化。
         const string design = Fixture + "/DesignedChart.prefab";
@@ -113,8 +116,11 @@ public static class JChartAuthoringRoundTrip
         var variantInstance = (GameObject)PrefabUtility.InstantiatePrefab(designRoot, scene);
         var variantSource = variantInstance.GetComponentInChildren<ChartAuthoring>(true);
         var variantSymbol = FindSymbol(variantSource, 1801, 2);
-        variantSymbol.Configure(variantSymbol.Key, new ChartElementAppearance(new Color32(75, 198, 182, 255), material));
+        var variantDrawing = variantSymbol.GetComponent<ChartElementGraphic>();
+        variantSymbol.Configure(variantSymbol.Key);
+        variantDrawing.color = new Color32(75, 198, 182, 255);
         PrefabUtility.RecordPrefabInstancePropertyModifications(variantSymbol);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(variantDrawing);
         const string variant = Fixture + "/DesignedChartVariant.prefab";
         Require(PrefabUtility.SaveAsPrefabAsset(variantInstance, variant), "变体未保存。");
         UnityEngine.Object.DestroyImmediate(variantInstance);
@@ -137,8 +143,8 @@ public static class JChartAuthoringRoundTrip
 
         // 保存后立即走标准 Build，确认待发布的配置由构建回调完成写盘。
         string previousHash = source.Compiled.SourceHash;
-        selected.Configure(selected.Key,
-            new ChartElementAppearance(new Color32(245, 247, 250, 255), material, (int)PictorialSymbol.Diamond));
+        var selectedDrawing = selected.GetComponent<ChartElementGraphic>();
+        selectedDrawing.color = new Color32(245, 247, 250, 255);
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -265,7 +271,7 @@ public static class JChartAuthoringRoundTrip
         ChartAuthoringPreview.Refresh(source);
         Require(ChartAuthoringPreview.TryGetBounds(symbol, out _, out var after) &&
             before.center.x < after.center.x &&
-            symbol.Appearance.Material == material && symbol.Appearance.Shape == (int)PictorialSymbol.Diamond,
+            symbol.GetComponent<ChartElementGraphic>().material == material && symbol.Appearance.Shape == (int)PictorialSymbol.Diamond,
             "类目重排后图符位置或外观没有沿用原记录。");
 
         // 保存复制后的已改动场景，再立即切换场景，核对延迟发布仍能生成独立配置。
@@ -280,7 +286,7 @@ public static class JChartAuthoringRoundTrip
         ChartCompiledAssets.ValidateScene(reopened);
         var copy = FindSource(reopened);
         Require(copy.Compiled != FindSource(original).Compiled && copy.Compiled.SourceHash != originalHash &&
-            FindSymbol(copy, 1801, 2).Appearance.Material == material, "复制场景未生成独立的最新定义。");
+            FindSymbol(copy, 1801, 2).GetComponent<ChartElementGraphic>().material == material, "复制场景未生成独立的最新定义。");
         EditorSceneManager.CloseScene(reopened, true);
         Debug.Log("JCHART AUTHORING SCENE COPY AND ORDER PASS");
     }
@@ -299,8 +305,9 @@ public static class JChartAuthoringRoundTrip
         var inheritedSource = inherited.GetComponentInChildren<ChartAuthoring>(true);
         var customizedSource = customized.GetComponentInChildren<ChartAuthoring>(true);
         var symbol = FindSymbol(customizedSource, 1801, 2);
-        symbol.Configure(symbol.Key, new ChartElementAppearance(new Color32(122, 198, 246, 255)));
-        PrefabUtility.RecordPrefabInstancePropertyModifications(symbol);
+        var drawing = symbol.GetComponent<ChartElementGraphic>();
+        drawing.color = new Color32(122, 198, 246, 255);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(drawing);
 
         // 同一保存动作发布三个来源并保留两个实例原生的 Prefab Overrides。
         EditorSceneManager.MarkSceneDirty(scene);

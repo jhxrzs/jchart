@@ -59,6 +59,7 @@ MonoBehaviour:
       otherRecordId: 0
       role: 0
       ordinal: 0
+      part: 0
     appearance:
       overrideColor: 1
       color:
@@ -70,7 +71,22 @@ MonoBehaviour:
       columnSprite: {fileID: 0}
       preserveSpriteAspect: 0
       hidden: 0
-  sourceHash: Nt3+Rju1XEosO+byM6RuFC1M60xmc7qaQTaTKjXK9RI=
+      overrideTint: 0
+      graphicTint: {r: 0, g: 0, b: 0, a: 0}
+      hasImageSettings: 0
+      imageSettings:
+        type: 0
+        preserveAspect: 0
+        fillCenter: 0
+        fillMethod: 0
+        fillOrigin: 0
+        fillAmount: 0
+        fillClockwise: 0
+        useSpriteMesh: 0
+        pixelsPerUnitMultiplier: 0
+      raycastTarget: 0
+      ignoreMask: 0
+  sourceHash: NfjsVqx6Ja44s3kQc40QO77PJQ2VNhsAt0D/VuYkE4I=
   references:
     version: 1
     00000000:

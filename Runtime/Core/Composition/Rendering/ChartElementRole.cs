@@ -40,6 +40,18 @@ namespace JH
         Indicator,
 
         /// <summary>当前数值所依附的轨道或底板。</summary>
-        Track
+        Track,
+
+        /// <summary>图层中独立显示的参考轮廓、底板或装饰。</summary>
+        Decoration,
+
+        /// <summary>坐标轴主体。</summary>
+        Axis,
+
+        /// <summary>从刻度延伸到绘图区的参考线。</summary>
+        Grid,
+
+        /// <summary>表示一个轴刻度位置的短线。</summary>
+        Tick
     }
 }

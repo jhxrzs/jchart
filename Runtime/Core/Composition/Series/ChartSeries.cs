@@ -121,15 +121,27 @@ namespace JH
             return false;
         }
 
+        /// <summary>定位系列自己的实际绘制对象。</summary>
+        /// <param name="key">系列中正在绘制的图元。</param>
+        /// <returns>用户可以控制的原生绘制组件。</returns>
+        internal Graphic FindElementGraphic(ChartElementKey key)
+        {
+            // 专用 UI 图层仍由该图种自己控制。
+            return (Graphic as ChartGeometryGraphic)?.FindElementGraphic(key);
+        }
+
+        /// <summary>关闭源对象上的当前预览网格。</summary>
+        internal void ClearElementViews()
+        {
+            // 编辑对象的生命周期由源场景管理。
+            (Graphic as ChartGeometryGraphic)?.ReleaseElementViews();
+        }
+
         /// <summary>此系列正在覆盖的图元外观，首次覆盖时创建。</summary>
         private Dictionary<ChartElementKey, ChartElementAppearance> _elementAppearances;
 
-        /// <summary>该系列是否需要完成逐图元的外观查找或编辑预览。</summary>
-        internal bool UsesElementScopes => _elementAppearances != null
-#if UNITY_EDITOR
-            || (Chart && Chart.HasElementObserver)
-#endif
-            ;
+        /// <summary>该系列是否持有需要随几何查找的独立外观。</summary>
+        internal bool HasElementAppearances => _elementAppearances != null;
 
         /// <summary>为这个系列保存编译生成的图元外观。</summary>
         /// <param name="style">系列内一个稳定图元的外观。</param>
@@ -186,6 +198,7 @@ namespace JH
                     throw new InvalidOperationException("系列图形必须安装到由图表提供的图层。");
                 Graphic = graphic;
                 Graphic.raycastTarget = false;
+                if (graphic is ChartGeometryGraphic geometry) geometry.EnableElementViews(chart, this);
                 _layer.SetActive(false);
             }
             catch
@@ -202,6 +215,7 @@ namespace JH
             // 先清除引用和可见性，再销毁 Unity 图层。
             Chart = null;
             _presentationDirty = true;
+            if (Graphic is ChartGeometryGraphic geometry) geometry.ReleaseElementViews();
             Graphic = null;
             _layerLabels = null;
             if (!_layer) return;
@@ -252,6 +266,9 @@ namespace JH
             _presentationDirty = false;
             _layer.SetActive(Visible);
             if (Visible) Present(frame);
+#if UNITY_EDITOR
+            else if (!Application.IsPlaying(_layer) && Graphic is ChartGeometryGraphic geometry) geometry.ReleaseElementViews();
+#endif
         }
 
         /// <summary>判断屏幕坐标是否通过该系列的 uGUI 遮罩和射线过滤。</summary>
@@ -272,7 +289,8 @@ namespace JH
         internal bool QueryHit(Vector2 localPoint, float radius, out ChartHit hit)
         {
             // 以实际显示状态为准，排队的显隐变化在提交后生效。
-            if (Graphic && Graphic.isActiveAndEnabled) return TryHit(localPoint, radius, out hit);
+            if (Graphic && Graphic.isActiveAndEnabled && TryHit(localPoint, radius, out hit))
+                return !(Graphic is ChartGeometryGraphic renderer) || renderer.IsHitVisible(hit, localPoint, radius);
 
             // 尚未提交或已经隐藏的系列不参与。
             hit = default;

@@ -7,8 +7,13 @@
 将 `JChartAuthoringPlayerProbe.cs` 放到 `Assets/JChartAuthoringVerification`，将 `JChartAuthoringRoundTrip.cs` 放到其 `Editor` 子目录。设置环境变量 `JCHART_AUTHORING_PLAYER` 为独立 Windows 构建输出路径，再以 `-executeMethod JChartAuthoringRoundTrip.Build` 启动 Unity。
 
 - 使用 `-jchart-verify-incremental` 在同一个位置再构建一次。正常日志包含 `JCHART AUTHORING EDITOR PASS`。
-- 用 `-jchart-authoring` 启动产出的 Player。日志包含实际图表数、已提交的覆盖材质批次数和编辑对象数。
+- 用 `-jchart-authoring` 启动产出的 Player。日志包含实际图表数、具有独立材质的图元数和编辑对象数。
 - 首次正向验证成功后，可以用 `-executeMethod JChartAuthoringRoundTrip.RejectInvalidBuildInputs` 验证构建错误。请使用另一个构建输出路径，日志应定位到误用的设计预制体和过期的场景产物。
+
+## 原生图元验收
+
+- 把四套示例导入 `Assets/Samples`，将 `JChartElementSampleMigration.cs` 放入 `Editor` 子目录，执行 `JChartElementSampleMigration.Verify`。它检查 37 个绘图区的实际对象和保存的组件，其中画廊有 34 页。维护包内场景时可用同一脚本的 `Upgrade` 从编辑源补齐实际组件。
+- 把组合图导入独立验收工程的 `Assets/JChartNativeColumn`，将 `JChartNativeColumnPlayerProbe.cs` 放入该项目的 `Assets`，将 `JChartNativeColumnVerification.cs` 放入 `Editor`。设置 `JCHART_NATIVE_COLUMN_PLAYER` 并执行 `JChartNativeColumnVerification.VerifyAndBuild`，用 `-jchart-native-column` 启动 Windows Player。它核对相邻两根柱的实际材质像素、撤销、保存、可见性、精灵填充以及邻柱独立性。
 
 ## Play Mode
 

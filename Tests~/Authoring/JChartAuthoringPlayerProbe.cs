@@ -51,11 +51,11 @@ public sealed class JChartAuthoringPlayerProbe : MonoBehaviour
         {
             // 展示出来的系列必须可以追溯到编译的定义。
             if (chart.Definition && chart.Series.Count == 1) visible++;
-            foreach (var graphic in chart.GetComponentsInChildren<ChartGeometryGraphic>())
+            foreach (var view in chart.GetComponentsInChildren<ChartElementView>())
             {
-                // 单枚图符的材质批次可以核查实际上传的轮廓三角形。
-                if (graphic.material != overriddenMaterial) continue;
-                int vertices = ReadVertexCount(graphic);
+                // 从实际绘制的单枚图符观察自己的材质和网格轮廓。
+                if (!view.Graphic || view.Graphic.material != overriddenMaterial) continue;
+                int vertices = ReadVertexCount(view.Graphic);
                 if (vertices < 3) continue;
                 styledBatches++;
                 if (vertices == 6) diamonds++;
@@ -73,12 +73,18 @@ public sealed class JChartAuthoringPlayerProbe : MonoBehaviour
     /// <summary>读取该图层实际向 Canvas 上传的顶点数量。</summary>
     /// <param name="graphic">当前实际处于活动状态的渲染组件。</param>
     /// <returns>可供 Canvas 绘制的顶点数，未提交时返回零。</returns>
-    private static int ReadVertexCount(ChartGeometryGraphic graphic)
+    private static int ReadVertexCount(UnityEngine.UI.Graphic graphic)
     {
-        // 旧版 Unity 通过库实际持有的上传网格验证顶点。
+        // 从实际绘制组件读取自己的 Canvas 三角形。
+        if (!graphic.isActiveAndEnabled || graphic.canvasRenderer.materialCount == 0) return 0;
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
-        var upload = typeof(ChartGeometryGraphic).GetField("_upload", members)?.GetValue(graphic);
-        var mesh = upload?.GetType().GetProperty("UploadedMesh", members)?.GetValue(upload) as Mesh;
-        return mesh ? mesh.vertexCount : 0;
+        using (var vertices = new UnityEngine.UI.VertexHelper())
+        {
+            // 通过实际 Graphic 生成单图元的本地网格，兼容早期的 CanvasRenderer。
+            var populate = graphic.GetType().GetMethod("OnPopulateMesh", members, null,
+                new[] { typeof(UnityEngine.UI.VertexHelper) }, null);
+            populate?.Invoke(graphic, new object[] { vertices });
+            return vertices.currentVertCount;
+        }
     }
 }

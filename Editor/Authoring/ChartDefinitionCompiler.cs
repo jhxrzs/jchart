@@ -5,7 +5,6 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace JH
 {
@@ -13,22 +12,12 @@ namespace JH
     public static class ChartDefinitionCompiler
     {
         /// <summary>参与内容校验的配置格式版本。</summary>
-        private const string FormatVersion = "1";
+        private const string FormatVersion = "2";
 
         /// <summary>读取一个编辑层级，并为预览或持久化建立经过验证的定义。</summary>
         /// <param name="source">用户保存在场景或预制体中的搭图对象。</param>
         /// <returns>供图表立即读取的内存配置，由调用方负责释放。</returns>
         public static ChartDefinition Compile(ChartAuthoring source)
-        {
-            // 保存和构建校验只需要可持久化的图表定义。
-            return Compile(source, null);
-        }
-
-        /// <summary>生成图表定义，并为编辑预览收集各柱形真实使用的图像组件。</summary>
-        /// <param name="source">拥有轴、系列和图元的编辑对象。</param>
-        /// <param name="columnImages">接收需要参与编辑预览的原生图像。</param>
-        /// <returns>供图表使用且已经校验的内存配置。</returns>
-        internal static ChartDefinition Compile(ChartAuthoring source, Dictionary<ChartElementKey, Image> columnImages)
         {
             // 对同一棵编辑树只读取直属这张图的轴和系列。
             if (!source || !source.Chart || source.Chart.transform.IsChildOf(source.transform))
@@ -37,7 +26,8 @@ namespace JH
             foreach (var axis in source.GetComponentsInChildren<ChartAxisAuthoring>(true))
                 if (BelongsTo(axis, source)) axes.Add(axis.Configuration);
 
-            // 只保存有效的覆盖，允许未主动设置外观的图元保留在 Hierarchy 中。
+
+            // 读取这棵编辑树真正拥有的系列，并为持久化覆盖准备独立集合。
             var series = new List<ChartSeriesDefinition>();
             var styles = new List<ChartElementStyle>();
             var keys = new HashSet<ChartElementKey>();
@@ -48,33 +38,32 @@ namespace JH
                 if (entry.Configuration == null)
                     throw new InvalidOperationException($"{entry.name} 缺少系列类型。");
                 series.Add(entry.Configuration);
+            }
 
-                // 避免把嵌套的另一条系列的外观计入当前系列。
-                foreach (var element in entry.GetComponentsInChildren<ChartElementAuthoring>(true))
+            // 源图元保存实际 Image 或自定义 Graphic 的外观，未覆盖的结果沿用图种默认值。
+            foreach (var element in source.GetComponentsInChildren<ChartElementAuthoring>(true))
+            {
+                // 嵌套预制体的其他图表由各自的编译过程处理。
+                if (!BelongsTo(element, source)) continue;
+                var key = element.Key;
+                var owner = ChartAuthoringHierarchy.FindAncestor<ChartSeriesAuthoring>(element)?.Configuration;
+                var axis = ChartAuthoringHierarchy.FindAncestor<ChartAxisAuthoring>(element)?.Configuration;
+                if (key.SeriesId != (key.IsAxisElement ? axis?.Id : owner?.Id) ||
+                    string.IsNullOrEmpty(key.SeriesId) || key.Ordinal < 0 || key.Part < 0 || !keys.Add(key))
+                    throw new InvalidOperationException($"{element.name} 的图元身份无效或重复。");
+
+                // 材质来自实际绘制组件，Player 可以直接引用 Unity 工程里的原始材质。
+                var appearance = ChartAuthoringGraphics.ReadAppearance(element);
+                if (appearance.Material && !EditorUtility.IsPersistent(appearance.Material))
+                    throw new InvalidOperationException($"{element.name} 请使用已保存到项目中的材质。");
+                if (appearance.Shape.HasValue)
                 {
-                    // 作者对象可以重命名和移动，实际绑定仍以系列和记录身份为准。
-                    if (ChartAuthoringHierarchy.FindAncestor<ChartSeriesAuthoring>(element) != entry || !BelongsTo(element, source)) continue;
-                    var key = element.Key;
-                    if (key.SeriesId != entry.Configuration.Id || key.Ordinal < 0 || !keys.Add(key))
-                        throw new InvalidOperationException($"{element.name} 的图元身份无效或重复。");
-
-                    // 普通柱形带有 Image 时使用同一个源组件描述真实外观并安排预览。
-                    var image = entry.Configuration is BarSeriesDefinition ? ChartColumnImageAuthoring.Find(element) : null;
-                    var appearance = image ? ChartColumnImageAuthoring.Read(image) : element.Appearance;
-                    if (image) columnImages?.Add(key, image);
-
-                    // 持久化配置可以引用工程材质资产，确保 Player 能加载同一张材质。
-                    if (appearance.Material && !EditorUtility.IsPersistent(appearance.Material))
-                        throw new InvalidOperationException($"{element.name} 请使用已保存到项目中的材质。");
-                    if (appearance.Shape.HasValue)
-                    {
-                        // 由实际图种决定形状列表，避免把其他图种的枚举值写入图元。
-                        var type = entry.Configuration.GetElementShapeType(key.Role);
-                        if (type == null || !Enum.IsDefined(type, appearance.Shape.Value))
-                            throw new InvalidOperationException($"{element.name} 的形状与该图元类型不匹配。");
-                    }
-                    if (appearance.HasOverride) styles.Add(new ChartElementStyle(key, appearance));
+                    // 可变形状的取值由对应图种决定。
+                    var type = owner?.GetElementShapeType(key.Role);
+                    if (type == null || !Enum.IsDefined(type, appearance.Shape.Value))
+                        throw new InvalidOperationException($"{element.name} 的形状与该图元类型不匹配。");
                 }
+                if (appearance.HasOverride) styles.Add(new ChartElementStyle(key, appearance));
             }
 
             // 哈希基于定义中的实际输入，名称改变但定义相同的图元无需再写资产。
@@ -128,7 +117,8 @@ namespace JH
             if (order == 0) order = left.RecordId.CompareTo(right.RecordId);
             if (order == 0) order = left.OtherRecordId.CompareTo(right.OtherRecordId);
             if (order == 0) order = ((int)left.Role).CompareTo((int)right.Role);
-            return order == 0 ? left.Ordinal.CompareTo(right.Ordinal) : order;
+            if (order == 0) order = left.Ordinal.CompareTo(right.Ordinal);
+            return order == 0 ? left.Part.CompareTo(right.Part) : order;
         }
 
         /// <summary>根据轴、类型化数据和工程内的材质身份计算来源摘要。</summary>
@@ -156,30 +146,25 @@ namespace JH
             {
                 // 图元身份及已启用的外观共同组成设置。
                 AppendField(text, JsonUtility.ToJson(style.Key));
-                var color = style.Appearance.Color;
-                AppendField(text, color.HasValue ? ColorUtility.ToHtmlStringRGBA(color.Value) : string.Empty);
-                AppendField(text, style.Appearance.Shape?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
-                if (style.Appearance.Material &&
-                    AssetDatabase.TryGetGUIDAndLocalFileIdentifier(style.Appearance.Material, out string guid, out long sub))
-                    AppendField(text, guid + "/" + sub.ToString(CultureInfo.InvariantCulture));
-                else AppendField(text, string.Empty);
-
-                // 有原生柱形样式时，将可见性和精灵身份也写入摘要。
-                var sprite = style.Appearance.ColumnSprite;
-                if (!sprite && !style.Appearance.Hidden) continue;
-                AppendField(text, style.Appearance.Hidden ? "hidden-column" : "visible-column");
-                if (sprite && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite, out string spriteGuid, out long spriteId))
-                {
-                    // 同一图集内的不同子资源及等比设置都会影响编译结果。
-                    AppendField(text, spriteGuid + "/" + spriteId.ToString(CultureInfo.InvariantCulture));
-                    AppendField(text, style.Appearance.PreserveSpriteAspect ? "preserve-aspect" : "stretch");
-                }
-                else AppendField(text, string.Empty);
+                AppendField(text, JsonUtility.ToJson(style.Appearance.WithoutAssetReferences()));
+                AppendAsset(text, style.Appearance.Material);
+                AppendAsset(text, style.Appearance.ColumnSprite);
             }
 
             // 让摘要独立于 .NET 每次运行分配的字符串散列。
             using (var hash = SHA256.Create())
                 return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
+        }
+
+        /// <summary>把 Unity 资产的持久化身份写入外观摘要。</summary>
+        /// <param name="target">包含本次图表配置的摘要文本。</param>
+        /// <param name="asset">实际绘制组件引用的工程资源。</param>
+        private static void AppendAsset(StringBuilder target, UnityEngine.Object asset)
+        {
+            // 同一素材中的子资源使用自己的本地文件序号区分。
+            if (asset && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(asset, out string guid, out long sub))
+                AppendField(target, guid + "/" + sub.ToString(CultureInfo.InvariantCulture));
+            else AppendField(target, string.Empty);
         }
 
         /// <summary>将一个带有明确边界的字段加入待计算内容。</summary>

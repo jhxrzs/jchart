@@ -65,6 +65,8 @@ namespace JH
             HasBatchTextures = false;
             _elementAppearance = default;
             _effectTexture = null;
+            _elementKey = null;
+            _anonymousElement = 0;
         }
 
         /// <summary>向图层添加三角形。</summary>
@@ -104,7 +106,8 @@ namespace JH
         /// <param name="color">四边形填充的默认颜色。</param>
         /// <param name="uv">由左下角和右上角组成的纹理区域。</param>
         /// <param name="texture">使用的精灵纹理，空值交给批次材质选择。</param>
-        private void AddQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color, Vector4 uv,
+        /// <returns>写入该四边形的几何区域。</returns>
+        private Batch AddQuad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color, Vector4 uv,
             Texture texture = null)
         {
             // 两个三角形共享同一颜色和纹理，以及同一批次中的四个顶点。
@@ -117,6 +120,7 @@ namespace JH
             batch.AddVertex(d, color, new Vector2(uv.z, uv.y));
             batch.AddTriangle(first, first + 1, first + 2);
             batch.AddTriangle(first, first + 2, first + 3);
+            return batch;
         }
 
         /// <summary>在图层中添加一条独立的线段。</summary>
@@ -220,8 +224,16 @@ namespace JH
         {
             // 空矩形无需分配网格空间。
             if (rect.width <= 0f || rect.height <= 0f) return;
-            AddQuad(rect.min, new Vector2(rect.xMin, rect.yMax), rect.max,
-                new Vector2(rect.xMax, rect.yMin), color);
+            var batch = AddQuad(rect.min, new Vector2(rect.xMin, rect.yMax), rect.max,
+                new Vector2(rect.xMax, rect.yMin), color, new Vector4(0f, 0f, 1f, 1f));
+
+            // 单独的纯色矩形能由原生 Image 直接绘制。
+            if (SeparateElements && batch.Vertices.Count == 4)
+            {
+                // 原始系列颜色可以随数据变化，由实际 Image 自己管理外观。
+                batch.ImageRect = rect;
+                batch.ImageColor = _elementAppearance.Color ?? color;
+            }
         }
 
         /// <summary>绘制实心扇区、圆环扇区或整圆。</summary>
@@ -467,7 +479,8 @@ namespace JH
             var current = BatchCount > 0 ? _batches[BatchCount - 1] : null;
             var material = _elementAppearance.Material;
             if (current != null && current.Vertices.Count + vertices <= MaxVerticesPerBatch &&
-                ReferenceEquals(current.Material, material) && ReferenceEquals(current.Texture, texture)) return current;
+                ReferenceEquals(current.Material, material) && ReferenceEquals(current.Texture, texture) &&
+                (!SeparateElements || (_elementKey.HasValue && System.Nullable.Equals(current.Element, _elementKey)))) return current;
 
             // 从连续批次缓存取出下一组，维持图形原有的覆盖顺序。
             if (BatchCount == _batches.Count) _batches.Add(new Batch());
@@ -475,6 +488,7 @@ namespace JH
             current.Clear();
             current.Material = material;
             current.Texture = texture;
+            current.Element = _elementKey;
             if (material) HasBatchMaterials = true;
             if (texture) HasBatchTextures = true;
             return current;
@@ -488,6 +502,15 @@ namespace JH
 
             /// <summary>该批次独立使用的精灵纹理。</summary>
             internal Texture Texture { get; set; }
+
+            /// <summary>绘制本区域时所属的业务图元。</summary>
+            internal ChartElementKey? Element { get; set; }
+
+            /// <summary>单纯用 Image 绘制时使用的矩形尺寸。</summary>
+            internal Rect ImageRect { get; set; }
+
+            /// <summary>单纯用 Image 绘制时默认使用的数据颜色。</summary>
+            internal Color32 ImageColor { get; set; }
 
             /// <summary>按图元写入顺序排列的顶点。</summary>
             internal readonly List<PackedVertex> Vertices = new List<PackedVertex>();
@@ -536,6 +559,7 @@ namespace JH
                 Indices.Clear();
                 HasEdgeCoverage = false;
                 HasSectorCuts = false;
+                ImageRect = default;
                 _verticesWithoutEdgeCoverage?.Clear();
                 _depthMinimum = _depthMaximum = 0f;
             }

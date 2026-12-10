@@ -10,6 +10,31 @@ namespace JH
     /// </summary>
     public sealed class ChartAxis
     {
+        /// <summary>轴线、网格和刻度使用的独立外观。</summary>
+        private Dictionary<ChartElementKey, ChartElementAppearance> _elementAppearances;
+
+        /// <summary>安装由图表定义保存的一项坐标轴外观。</summary>
+        /// <param name="style">和当前轴的绘制对象对应的外观。</param>
+        internal void AddElementAppearance(ChartElementStyle style)
+        {
+            // 只有用户编辑过的对象才为这根轴创建独立外观表。
+            if (!style.Appearance.HasOverride) return;
+            if (_elementAppearances == null) _elementAppearances = new Dictionary<ChartElementKey, ChartElementAppearance>();
+            if (_elementAppearances.ContainsKey(style.Key))
+                throw new InvalidOperationException($"坐标轴 {Id} 的图元外观重复。");
+            _elementAppearances.Add(style.Key, style.Appearance);
+        }
+
+        /// <summary>取得指定轴图元使用的独立外观。</summary>
+        /// <param name="key">这一根轴内的轴线、网格或刻度身份。</param>
+        /// <returns>作者选择的外观，未配置时使用默认外观。</returns>
+        internal ChartElementAppearance ReadElementAppearance(ChartElementKey key)
+        {
+            // 没有覆盖的坐标轴沿用原有颜色和绘制设置。
+            return _elementAppearances != null && _elementAppearances.TryGetValue(key, out var appearance)
+                ? appearance : default;
+        }
+
         /// <summary>设置改变后由所属绘图区安排刷新。</summary>
         private Action _changed;
 

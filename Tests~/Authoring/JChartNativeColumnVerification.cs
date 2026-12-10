@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-/// <summary>检验组合图中的柱形从原生编辑组件到批量运行绘制的转换。</summary>
+/// <summary>检验组合图中的柱形在编辑器和 Windows Player 内均直接由 Image 绘制。</summary>
 public static class JChartNativeColumnVerification
 {
     /// <summary>独立回归工程导入的正式组合图场景路径。</summary>
@@ -44,9 +44,10 @@ public static class JChartNativeColumnVerification
     /// <summary>检查原生 Image 负责实际绘制，并构建显示和隐藏两种保存结果。</summary>
     public static void VerifyAndBuild()
     {
-        // 从包中实际导入的组合图场景读取唯一一个直接绘制的柱形。
+        // 从包中实际导入的场景取出两根相邻且各自绘制的柱形。
         var scene = EditorSceneManager.OpenScene(SamplePath);
         var image = FindColumn(scene, out var authoring, out _);
+        var neighbor = FindColumn(scene, out _, out _, 304);
         ChartAuthoringPreview.Refresh(authoring);
         Require(string.IsNullOrEmpty(ChartAuthoringPreview.GetError(authoring)), "初始编辑预览失败。");
 
@@ -76,9 +77,10 @@ public static class JChartNativeColumnVerification
         Require(image.rectTransform.rect.width > 0f, "恢复系列后没有重新布局原生图像。");
 
         // 用真实项目资产验证 Image 的纹理、材质和停用状态都通过场景保存进入 Player。
-        var (material, sprite) = CreateAssets();
-        string shownPath = CreateScenario("NativeColumnShown", material, sprite, true);
-        string hiddenPath = CreateScenario("NativeColumnHidden", material, sprite, false);
+        var (material, otherMaterial, sprite) = CreateAssets();
+        VerifySeparateMaterials(image, neighbor, material, otherMaterial);
+        string shownPath = CreateScenario("NativeColumnShown", material, otherMaterial, sprite, true);
+        string hiddenPath = CreateScenario("NativeColumnHidden", material, otherMaterial, sprite, false);
         string output = Environment.GetEnvironmentVariable("JCHART_NATIVE_COLUMN_PLAYER");
         Require(!string.IsNullOrEmpty(output), "缺少独立测试 Player 的构建路径。");
         var report = BuildPipeline.BuildPlayer(new[] { shownPath, hiddenPath }, output, BuildTarget.StandaloneWindows64,
@@ -176,7 +178,7 @@ public static class JChartNativeColumnVerification
 
     /// <summary>建立可在 Windows Player 读回的持久材质和纹理资源。</summary>
     /// <returns>组合图测试 Image 实际引用的材质和精灵。</returns>
-    private static (Material material, Sprite sprite) CreateAssets()
+    private static (Material material, Material otherMaterial, Sprite sprite) CreateAssets()
     {
         // 将测试资源保存在独立工程中，便于验证实际构建资源引用。
         Directory.CreateDirectory(PlayerResources);
@@ -186,8 +188,18 @@ public static class JChartNativeColumnVerification
         if (!material)
         {
             // 使用可参与现有 Canvas 合成的 uGUI 材质。
-            material = new Material(Shader.Find("UI/Default")) { color = new Color(0.95f, 0.9f, 1f) };
+            material = new Material(Shader.Find("UI/Default")) { color = new Color(1f, 0.22f, 0.24f) };
             AssetDatabase.CreateAsset(material, materialPath);
+        }
+
+        // 邻柱使用不同的项目材质，核对更换其中一根时不会污染另一根。
+        string otherPath = PlayerResources + "/NeighborMaterial.mat";
+        var otherMaterial = AssetDatabase.LoadAssetAtPath<Material>(otherPath);
+        if (!otherMaterial)
+        {
+            // 第二枚材质拥有自己的颜色和资源身份。
+            otherMaterial = new Material(Shader.Find("UI/Default")) { color = new Color(0.25f, 0.68f, 1f) };
+            AssetDatabase.CreateAsset(otherMaterial, otherPath);
         }
 
         // 非正方形源图能让等比模式和实际 UV 得到验证。
@@ -214,17 +226,40 @@ public static class JChartNativeColumnVerification
         }
 
         // 强制测试使用真实保存的素材。
-        Require(material && sprite, "未能创建原生柱形验证资源。");
-        return (material, sprite);
+        Require(material && otherMaterial && sprite, "未能创建原生柱形验证资源。");
+        return (material, otherMaterial, sprite);
+    }
+
+    /// <summary>从实际预览像素验证两根柱子可独立分配材质。</summary>
+    /// <param name="image">第一根柱用来直接显示的 Image。</param>
+    /// <param name="neighbor">保持原样的邻柱 Image。</param>
+    /// <param name="first">第一根柱采用的项目材质。</param>
+    /// <param name="second">第二根柱独立使用的项目材质。</param>
+    private static void VerifySeparateMaterials(Image image, Image neighbor, Material first, Material second)
+    {
+        // 先为两根柱分别指定材质和白色顶点色，区分素材差异。
+        image.color = Color.white;
+        neighbor.color = Color.white;
+        image.material = first;
+        neighbor.material = second;
+        var original = RenderColumn(image);
+        var adjacent = RenderColumn(neighbor);
+        Require(ColorDistance(original, adjacent) > 70, $"两种材质没有分别显示。{original} / {adjacent}");
+
+        // 改动第一根柱身的材质，用相机再次读取两个实际绘制点。
+        image.material = second;
+        Require(ColorDistance(RenderColumn(image), original) > 70 &&
+            ColorDistance(RenderColumn(neighbor), adjacent) <= 8, "替换一根柱的材质时影响了邻柱。");
     }
 
     /// <summary>创建一份真实组合图场景并使用原生保存入口记录柱形属性。</summary>
     /// <param name="name">运行时区分可见和隐藏情况的场景名。</param>
     /// <param name="material">由 Image 引用的项目材质。</param>
+    /// <param name="neighborMaterial">邻柱自己引用的项目材质。</param>
     /// <param name="sprite">由 Image 采样的项目精灵。</param>
     /// <param name="visible">是否在场景保存前启用这一枚 Image。</param>
     /// <returns>用于 Windows Player 构建的场景路径。</returns>
-    private static string CreateScenario(string name, Material material, Sprite sprite, bool visible)
+    private static string CreateScenario(string name, Material material, Material neighborMaterial, Sprite sprite, bool visible)
     {
         // 每种输入使用独立的场景和编译产物，正式样例继续保留原始状态。
         var sample = EditorSceneManager.OpenScene(SamplePath);
@@ -232,13 +267,21 @@ public static class JChartNativeColumnVerification
         Require(EditorSceneManager.SaveScene(sample, path, true), "未能复制组合测试场景。");
         var scene = EditorSceneManager.OpenScene(path);
         var image = FindColumn(scene, out var authoring, out _);
+        var neighbor = FindColumn(scene, out _, out _, 304);
 
         // 模拟使用 Unity 的原生组件操作，然后通过场景保存发布数据。
         image.color = PlayerColor;
         image.material = material;
         image.sprite = sprite;
         image.preserveAspect = true;
+        image.type = Image.Type.Filled;
+        image.fillMethod = Image.FillMethod.Vertical;
+        image.fillOrigin = (int)Image.OriginVertical.Bottom;
+        image.fillAmount = 0.65f;
         image.enabled = visible;
+
+        // 另一个图元通过自己的材料引用独立绘制。
+        neighbor.material = neighborMaterial;
         EditorSceneManager.SaveScene(scene);
         ChartAuthoringSave.Flush();
         ChartCompiledAssets.ValidateScene(scene);
@@ -262,27 +305,29 @@ public static class JChartNativeColumnVerification
     /// <summary>从当前组合图找到真正挂在记录 303 上的 Image。</summary>
     /// <param name="scene">独立工程中的组合样例场景。</param>
     /// <param name="authoring">柱形所属的编辑树。</param>
-    /// <param name="element">记录 303 自己的编辑组件。</param>
+    /// <param name="element">该柱形自己的编辑组件。</param>
+    /// <param name="recordId">用于定位柱形的数据记录编号。</param>
     /// <returns>负责这根柱形实际预览的原生图像。</returns>
-    private static Image FindColumn(Scene scene, out ChartAuthoring authoring, out ChartElementAuthoring element)
+    private static Image FindColumn(Scene scene, out ChartAuthoring authoring, out ChartElementAuthoring element,
+        long recordId = 303)
     {
         // 按业务身份查找，不依赖中文对象名或文件实例 ID。
         foreach (var root in scene.GetRootGameObjects())
         {
-            // 当前示例只允许这一根普通柱形绑定原生图像。
+            // 组合样例每根矩形柱都拥有自己的原生 Image。
             foreach (var item in root.GetComponentsInChildren<ChartElementAuthoring>(true))
             {
                 // 同样的数字可能出现在其他系列或其他图元用途中。
-                if (item.Key.SeriesId != "capacity" || item.Key.RecordId != 303 ||
+                if (item.Key.SeriesId != "capacity" || item.Key.RecordId != recordId ||
                     item.Key.Role != ChartElementRole.Column) continue;
                 element = item;
                 authoring = item.GetComponentInParent<ChartAuthoring>();
                 var image = item.GetComponent<Image>();
-                Require(authoring && image && item.GetComponent<CanvasRenderer>(), "未找到柱形 303 的真实组件。");
+                Require(authoring && image && item.GetComponent<CanvasRenderer>(), $"未找到柱形 {recordId} 的真实组件。");
                 return image;
             }
         }
-        throw new InvalidOperationException("组合图中缺少柱形 303。");
+        throw new InvalidOperationException($"组合图中缺少柱形 {recordId}。");
     }
 
     /// <summary>使批处理报告能够明确定位失败的行为。</summary>

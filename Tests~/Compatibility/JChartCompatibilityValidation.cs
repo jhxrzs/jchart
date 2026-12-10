@@ -461,15 +461,29 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
 #endif
     }
 
-    /// <summary>统计已经向 Canvas 提交内容的组合图层。</summary>
-    /// <param name="plot">当前可见样例绘图区。</param>
-    /// <returns>至少包含一个三角形的活动批次数。</returns>
+    /// <summary>统计已经在 Canvas 中提交可见内容的独立图元。</summary>
+    /// <param name="plot">当前可见的实际样例绘图区。</param>
+    /// <returns>有真实三角形且没有被剔除的活动图元数。</returns>
     private static int VisibleBatches(PlotChart plot)
     {
-        // 子批次使用相同的网格上传路径。
+        // Unity 2019.4 通过实际组件的网格入口检查顶点，再核对 Canvas 的提交状态。
         int count = 0;
-        foreach (var graphic in plot.GetComponentsInChildren<ChartGeometryGraphic>())
-            if (MeshVisible(graphic, "_upload")) count++;
+        using (var vertices = new UnityEngine.UI.VertexHelper())
+        {
+            // 包含标准 Image 和由真实 Graphic 逐个绘制的自定义形状。
+            foreach (var view in plot.GetComponentsInChildren<ChartElementView>())
+            {
+                // 每次经过自己的原生显示方法，避免空 GameObject 通过检查。
+                var graphic = view.Graphic;
+                if (!graphic || !graphic.isActiveAndEnabled || graphic.canvasRenderer.materialCount == 0 ||
+                    graphic.canvasRenderer.cull) continue;
+                var populate = graphic.GetType().GetMethod("OnPopulateMesh", PrivateInstance, null,
+                    new[] { typeof(UnityEngine.UI.VertexHelper) }, null);
+                vertices.Clear();
+                populate?.Invoke(graphic, new object[] { vertices });
+                if (vertices.currentIndexCount >= 3) count++;
+            }
+        }
         return count;
     }
 

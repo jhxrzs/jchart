@@ -2,7 +2,7 @@
 
 在 Unity Package Manager 中找到 **JH_Chart**，导入 **ChartGallerySample** 后打开 `ChartGallerySample.unity`。首次运行的工程需启用 Input System 并导入 **TMP Essential Resources**。
 
-编辑态选中 **画廊编辑预览**，在 Inspector 的 **预览图种** 中选择一页。展开该页的 **图表编辑** 可以修改轴、记录和单个图元的外观。保存场景后，Play 导航会读取这一页的新配置。
+编辑态选中 **画廊编辑预览**，在 Inspector 的 **预览图种** 中选择一页。展开该页的 **图表编辑** 可以选择独立的实际绘制对象。打开 **象形柱状图 → 图表编辑 → 交付箱数**，选中任意图符，用 **Chart Element Graphic** 修改它自己的材质和颜色，用 **Chart Element Authoring** 改轮廓。饼图、热力格、网络节点和连线同样可以独立选择。保存后，Play 导航会加载这一页的配置。
 
 - 进入 Play 后，从左侧列表选择图种。鼠标悬停可以读取业务记录、实际数值和稳定记录 ID。
 - 在 3D 图中按下左键拖动以旋转画面，使用右键在透视和正交之间切换。

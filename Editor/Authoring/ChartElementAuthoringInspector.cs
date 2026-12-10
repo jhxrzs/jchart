@@ -13,24 +13,18 @@ namespace JH
             // 编辑时显示业务身份，用户可以直接找到它所属的数据记录。
             var element = (ChartElementAuthoring)target;
             var key = element.Key;
-            EditorGUILayout.LabelField("图元记录", $"{key.SeriesId} / {key.RecordId} / {ChartAuthoringHierarchy.RoleName(key.Role)}");
-            if (ChartColumnImageAuthoring.Find(element))
+            EditorGUILayout.LabelField("图元记录", $"{key.SeriesId} / {key.RecordId} / {ChartElementNames.Describe(key.Role)}");
+            var graphic = ChartAuthoringGraphics.FindGraphic(element);
+            if (graphic)
             {
-                // 原生组件持有全部外观，这个面板只显示它绑定的记录。
-                EditorGUILayout.HelpBox("在同一对象的 Image 组件修改颜色、材质、精灵和启用状态。", MessageType.Info);
-                return;
+                // 材质、颜色和可见性由此 GameObject 自己绘制和保存。
+                string component = graphic is UnityEngine.UI.Image ? "Image" : "Chart Element Graphic";
+                EditorGUILayout.HelpBox($"在同一对象的 {component} 上直接修改材质、颜色和启用状态。", MessageType.Info);
             }
 
-            // 按既有图种显示可以序列化的独立外观配置。
+            // 图种形状仍来自业务几何，材质、颜色和精灵通过原生组件设置。
             serializedObject.Update();
-
-            // 材质使用真实项目资产，拖入时应用到选中的图元。
             var appearance = serializedObject.FindProperty("appearance");
-            var color = appearance.FindPropertyRelative("overrideColor");
-            EditorGUILayout.PropertyField(appearance.FindPropertyRelative("material"), new GUIContent("材质"));
-            EditorGUILayout.PropertyField(color, new GUIContent("使用独立颜色"));
-            if (color.boolValue)
-                EditorGUILayout.PropertyField(appearance.FindPropertyRelative("color"), new GUIContent("颜色"));
 
             // 从实际系列读取支持的形状类型。
             var series = ChartAuthoringHierarchy.FindAncestor<ChartSeriesAuthoring>(element);
@@ -61,8 +55,8 @@ namespace JH
         [DrawGizmo(GizmoType.Selected | GizmoType.Active)]
         private static void DrawSelection(ChartElementAuthoring element, GizmoType gizmoType)
         {
-            // 原生图像已经由 Unity 显示真实的 RectTransform 选中框。
-            if (ChartColumnImageAuthoring.Find(element)) return;
+            // 已有真实绘制组件时，Unity 自己展示当前对象的 RectTransform 选中框。
+            if (ChartAuthoringGraphics.FindGraphic(element)) return;
 
             // 从已经投影的几何换算其他图元的选区位置。
             if (!ChartAuthoringPreview.TryGetBounds(element, out var chart, out var bounds)) return;

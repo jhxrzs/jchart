@@ -91,7 +91,7 @@ chart.Layout = BarChartLayout.Stacked;
 
 ### 在 Inspector 中直接搭图
 
-通过 **GameObject → JH Chart → 可编辑图表** 创建图表，在 Hierarchy 的 **图表编辑** 下增删轴和系列并录入记录。展开系列可选中具体图元，设置项目材质、颜色和支持的形状。保存场景或预制体时自动生成 Player 配置。四套示例均提供可以直接展开的源层级及编译产物。 [编辑器搭图和动态加载说明](Documentation~/ChartAuthoring.md)
+通过 **GameObject → JH Chart → 可编辑图表** 创建图表，在 Hierarchy 的 **图表编辑** 下增删轴和系列并录入记录。每根矩形柱和热力格由自己身上的原生 `Image` 绘制，扇区、图符和曲线段各自使用支持 Unity UI 遮罩的 `ChartElementGraphic`。直接选中图元即可修改实际绘制组件的材质和颜色。保存后，Play 和 Player 中的独立绘制对象会载入对应设置。四套示例包含可展开的编辑层级与配置。 [编辑器搭图和动态加载说明](Documentation~/ChartAuthoring.md)
 
 ### 将折线图加入自己的场景
 
@@ -157,7 +157,7 @@ public sealed class ChartFeed : MonoBehaviour
 
 JChart 的折线和组合图边缘着色器基于 Unity 的 `UI/Default`。材质沿用 uGUI 的纹理、颜色、模板遮罩和矩形软裁切。内置材质默认开启边缘抗锯齿。
 
-运行时，`Screen Space - Overlay` 和未使用相机抗锯齿的 `Screen Space - Camera` 默认在绘图图层使用 4× MSAA。设备只支持 2× 时按实际能力使用 2×。折线、柱形、扇区、多边形和投影到 UI 的 3D 图表都走相同路径。图层的网格批次在同一目标中绘制，解析结果在原 Graphic 位置合成，现有遮罩、绘制顺序和拾取入口仍由 uGUI 处理。
+运行时，`Screen Space - Overlay` 和未启用相机抗锯齿的 `Screen Space - Camera` 上，支持离屏解析的图表 Graphic 默认使用 4× MSAA。设备只支持 2× 时使用 2×。使用自定义轮廓的独立图元可执行各自的边缘抗锯齿，原生 `Image` 依照所属 Canvas 和项目材质绘制。遮罩、绘制顺序和颜色由各自的组件交给 uGUI。
 
 当内置前向相机已经为其 Canvas 使用 MSAA 时，JChart 直接在相机目标绘制，并关闭相应材质的图表边缘覆盖。URP、自定义管线和 FXAA、SMAA 等后处理可以通过 `ChartCanvasAntialiasing.CameraAntialiasingOverride` 显式确认某个相机和 Canvas 已被算法覆盖。只有确定 UI 在对应处理前进入相机图像时才应返回 `true`。Overlay 不受相机设置影响。
 

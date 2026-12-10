@@ -50,7 +50,12 @@ namespace JH
 
             // 仅当文本变化时重建文字内容，位置随当前布局计算。
             if (_chart && _chart.LabelFont && label.font != _chart.LabelFont) label.font = _chart.LabelFont;
-            if (label.text != value) label.text = value;
+            if (label.text != value)
+            {
+                // 在 Hierarchy 中用当前文本标出这项原生标签。
+                label.text = value;
+                label.gameObject.name = $"标签 {value}";
+            }
             if (label.fontSize != size) label.fontSize = size;
             if (!((Color32)label.color).Equals(color)) label.color = color;
             var rect = label.rectTransform;
@@ -71,7 +76,7 @@ namespace JH
         private TextMeshProUGUI Create()
         {
             // 各图种都可以用自己的局部坐标放置文本。
-            var host = new GameObject("Series label", typeof(RectTransform));
+            var host = new GameObject("标签", typeof(RectTransform));
             var rect = (RectTransform)host.transform;
             rect.SetParent(_parent, false);
             rect.anchorMin = rect.anchorMax = Vector2.zero;

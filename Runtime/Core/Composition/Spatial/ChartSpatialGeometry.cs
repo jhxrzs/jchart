@@ -156,8 +156,10 @@ namespace JH
             _faces.Sort(CompareFaces);
             foreach (var face in _faces)
             {
-                // 深度排序发生在材质批次划分之前，同一物体的散布面片仍保留相同外观。
-                using (geometry.BeginElement(series, face.Hit?.RecordId, face.Role, otherRecordId: face.OtherRecordId))
+                // 数据面片按深度依次绘制。网格和装饰面独立于任何业务记录。
+                using (face.Hit.HasValue
+                    ? geometry.BeginElement(series, face.Hit.Value.RecordId, face.Role, otherRecordId: face.OtherRecordId)
+                    : default(ChartGeometry.ElementScope))
                 {
                     // 几何与拾取都沿用已经计算的投影和表面排序。
                     if (face.Quad)

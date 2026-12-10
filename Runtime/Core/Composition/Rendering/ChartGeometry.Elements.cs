@@ -10,6 +10,15 @@ namespace JH
         /// <summary>接下来写入的图元或特效批次使用的外观。</summary>
         private ChartElementAppearance _elementAppearance;
 
+        /// <summary>当前几何区域所属的业务图元。</summary>
+        private ChartElementKey? _elementKey;
+
+        /// <summary>没有业务标识的运行时数据在本轮布局中的图元序号。</summary>
+        private int _anonymousElement;
+
+        /// <summary>是否将几何交给各个真实绘制对象。</summary>
+        internal bool SeparateElements { get; set; }
+
         /// <summary>当前画面是否至少有一批使用了独立材质。</summary>
         internal bool HasBatchMaterials { get; private set; }
 
@@ -29,13 +38,23 @@ namespace JH
         internal ElementScope BeginElement(ChartSeries series, long? recordId, ChartElementRole role, int ordinal = 0,
             long otherRecordId = 0)
         {
-            // 常规系列无需创建身份索引或记录任何编辑期几何。
-            if (!recordId.HasValue || !series.UsesElementScopes) return default;
+            // 独立图元使用稳定业务身份；无标识的实时数据按本轮图元次序分配临时身份。
+            if (!SeparateElements && (!recordId.HasValue || !series.HasElementAppearances)) return default;
+            var key = new ChartElementKey(series.Id, recordId.GetValueOrDefault(), role, ordinal, otherRecordId);
+            if (!recordId.HasValue) key = key.WithPart(--_anonymousElement);
 
-            // 即使单个图元跨越网格批次，也只开一次外观作用域。
-            var key = new ChartElementKey(series.Id, recordId.Value, role, ordinal, otherRecordId);
-            var appearance = series.ReadElementAppearance(key);
-            return new ElementScope(this, series, key, appearance);
+            // 已知记录继续使用源系列自己的数据和形状配置。
+            var appearance = recordId.HasValue ? series.ReadElementAppearance(key) : default;
+            return new ElementScope(this, key, appearance);
+        }
+
+        /// <summary>开始一块已有明确身份的轴线、刻度或背景几何。</summary>
+        /// <param name="key">独立图形在绘图区使用的身份。</param>
+        /// <returns>退出后恢复前一个绘图对象的作用域。</returns>
+        internal ElementScope BeginElement(ChartElementKey key)
+        {
+            // 标准图层的轴线处理支持直接由对应 Graphic 呈现。
+            return SeparateElements ? new ElementScope(this, key, default) : default;
         }
 
         /// <summary>读取实际写入该几何批次的材质。</summary>
@@ -73,9 +92,9 @@ namespace JH
         {
             // 没有精灵时复用原有矩形入口。
             var sprite = _elementAppearance.ColumnSprite;
-            if (!sprite)
+            if (SeparateElements || !sprite)
             {
-                // 普通柱形可以继续合并到原来的无纹理批次。
+                // 独立柱形交给 Image 自己处理 Sprite、填充、裁剪与尺寸。
                 AddRect(rect, color);
                 return;
             }
@@ -114,19 +133,8 @@ namespace JH
             /// <summary>在写入图元前正在使用的外观。</summary>
             private readonly ChartElementAppearance _previous;
 
-#if UNITY_EDITOR
-            /// <summary>需要收到此次几何范围的图表。</summary>
-            private readonly PlotChart _observer;
-
-            /// <summary>当前图元对应的业务身份。</summary>
-            private readonly ChartElementKey _key;
-
-            /// <summary>写入开始时的末尾批次。</summary>
-            private readonly int _firstBatch;
-
-            /// <summary>写入开始时末尾批次的顶点数。</summary>
-            private readonly int _firstVertex;
-#endif
+            /// <summary>进入该范围前使用的业务身份。</summary>
+            private readonly ChartElementKey? _previousElement;
 
             /// <summary>当前已设置的图种专用形状。</summary>
             internal int? Shape => _geometry == null ? (int?)null : _geometry._elementAppearance.Shape;
@@ -134,38 +142,18 @@ namespace JH
             /// <summary>当前记录是否关闭这个图元的绘制。</summary>
             internal bool Hidden => _geometry != null && _geometry._elementAppearance.Hidden;
 
-#if UNITY_EDITOR
-            /// <summary>向绑定的原生 Image 提供实际柱形位置。</summary>
-            /// <param name="bounds">图元在绘图区局部坐标中的裁剪结果。</param>
-            /// <returns>当前柱形由编辑对象的 Image 绘制时返回 true。</returns>
-            internal bool TryPresentColumnImage(Rect bounds)
-            {
-                // 由真正绘制的图像接收同一次投影，选中框也沿用这个区域。
-                if (!_observer || !_observer.TryPresentColumnImage(_key, bounds)) return false;
-                _observer.ReportElement(_key, bounds);
-                return true;
-            }
-#endif
-
             /// <summary>按业务身份开始一组图元写入。</summary>
             /// <param name="geometry">当前系列的工作几何缓冲。</param>
-            /// <param name="series">绘制图元的系列。</param>
             /// <param name="key">正在写入的图元身份。</param>
             /// <param name="appearance">该图元的覆盖设置。</param>
-            internal ElementScope(ChartGeometry geometry, ChartSeries series, ChartElementKey key,
-                ChartElementAppearance appearance)
+            internal ElementScope(ChartGeometry geometry, ChartElementKey key, ChartElementAppearance appearance)
             {
                 // 同一图元的全部顶点读取该覆盖，结束时恢复上一层。
                 _geometry = geometry;
                 _previous = geometry._elementAppearance;
+                _previousElement = geometry._elementKey;
                 geometry._elementAppearance = appearance;
-#if UNITY_EDITOR
-                // 编辑时只扫描这个图元实际贡献给预览的顶点。
-                _observer = series.Chart;
-                _key = key;
-                _firstBatch = Mathf.Max(0, geometry.BatchCount - 1);
-                _firstVertex = geometry.BatchCount == 0 ? 0 : geometry._batches[_firstBatch].Vertices.Count;
-#endif
+                geometry._elementKey = key;
             }
 
             /// <summary>结束这个图元的顶点写入并恢复此前的外观。</summary>
@@ -174,28 +162,7 @@ namespace JH
                 // 快速路径直接跳过，其他图元恢复此前的材质和颜色。
                 if (_geometry == null) return;
                 _geometry._elementAppearance = _previous;
-#if UNITY_EDITOR
-                // 从同一份投影几何读出范围，供 Hierarchy 中的选中框使用。
-                if (!_observer || !_observer.HasElementObserver) return;
-                var minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
-                var maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
-                for (int batch = _firstBatch; batch < _geometry.BatchCount; batch++)
-                {
-                    // 首批可能同时存有前一个图元，其余批次都是当前图元新增。
-                    var vertices = _geometry._batches[batch].Vertices;
-                    for (int index = batch == _firstBatch ? _firstVertex : 0; index < vertices.Count; index++)
-                    {
-                        // 跨批次计算同一图元的可见范围。
-                        var position = vertices[index].Position;
-                        minimum = Vector2.Min(minimum, position);
-                        maximum = Vector2.Max(maximum, position);
-                    }
-                }
-
-                // 完全裁掉的图形没有可供选中的绘制区域。
-                if (minimum.x <= maximum.x)
-                    _observer.ReportElement(_key, Rect.MinMaxRect(minimum.x, minimum.y, maximum.x, maximum.y));
-#endif
+                _geometry._elementKey = _previousElement;
             }
         }
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
@@ -20,29 +21,26 @@ namespace JH
         private bool _definitionApplied;
 
 #if UNITY_EDITOR
-        /// <summary>在编辑模式中由原生 Image 绘制的柱形布局。</summary>
-        private ChartColumnImagePreview _columnImagePreview;
+        /// <summary>编辑预览按图元身份寻找真实绘制组件的回调。</summary>
+        private Func<ChartElementKey, bool, Color32, Graphic> _authoringGraphics;
 
-        /// <summary>安装这张图表需要使用真实 Image 绘制的编辑柱形。</summary>
-        /// <param name="images">按柱形图元身份关联的编辑组件，空值用于释放。</param>
-        public void SetAuthoringColumnImages(IReadOnlyDictionary<ChartElementKey, UnityEngine.UI.Image> images)
+        /// <summary>使用当前源层级中的原生图形绘制编辑预览。</summary>
+        /// <param name="resolve">按身份、组件种类和默认颜色查找编辑图元的回调。</param>
+        public void BindAuthoringGraphics(Func<ChartElementKey, bool, Color32, Graphic> resolve)
         {
-            // 先清理旧的布局结果，再从下一次投影中获取每个原生组件的位置。
-            _columnImagePreview?.Clear();
-            _columnImagePreview = images != null && images.Count != 0
-                ? new ChartColumnImagePreview((RectTransform)transform, images)
-                : null;
+            // 下次投影时每个系列从同一个源对象读取原生组件。
+            _authoringGraphics = resolve;
         }
 
-        /// <summary>尝试使用已经关联的原生绘制组件呈现一个柱形。</summary>
-        /// <param name="key">图元对应的业务记录和绘图用途。</param>
-        /// <param name="bounds">柱形经过坐标轴剪裁的区域。</param>
-        /// <returns>该柱形已由图像组件呈现时返回 true。</returns>
-        internal bool TryPresentColumnImage(ChartElementKey key, Rect bounds)
+        /// <summary>定位用于直接显示该数据图元的实际编辑对象。</summary>
+        /// <param name="key">正在准备的图元身份。</param>
+        /// <param name="usesImage">该图元需要使用标准矩形图像。</param>
+        /// <param name="color">自然布局为矩形图像计算的颜色。</param>
+        /// <returns>已经由作者保存或预览生成的真实绘制组件。</returns>
+        internal Graphic ResolveAuthoringGraphic(ChartElementKey key, bool usesImage, Color32 color)
         {
-            // 普通系列和正式 Play 模式继续使用现有的批量绘制。
-            return _columnImagePreview != null && !Application.IsPlaying(gameObject) &&
-                _columnImagePreview.TryPresent(key, bounds);
+            // 进入 Play 后按保存的配置创建实际运行对象。
+            return Application.IsPlaying(gameObject) ? null : _authoringGraphics?.Invoke(key, usesImage, color);
         }
 
         /// <summary>报告已投影到预览图表的图元身份和局部边界。</summary>
@@ -51,8 +49,8 @@ namespace JH
         /// <summary>移除编辑预览的内容，让下次进入 Play 时重新加载编译配置。</summary>
         public void ClearAuthoringPreview()
         {
-            // 预览退出时先卸载原生图像，再移除这一份定义创建的轴和系列。
-            SetAuthoringColumnImages(null);
+            // 移除这一份定义创建的轴和系列，解除对原生编辑图形的持有。
+            BindAuthoringGraphics(null);
             ApplyDefinition(null);
             _definitionApplied = false;
         }

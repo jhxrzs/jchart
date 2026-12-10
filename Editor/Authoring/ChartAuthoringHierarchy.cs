@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace JH
@@ -52,42 +50,6 @@ namespace JH
             return component;
         }
 
-        /// <summary>为已经投影到预览中但尚未存在于层级内的图元创建编辑对象。</summary>
-        /// <param name="source">要更新的图表编辑树。</param>
-        /// <param name="elements">与实际可见预览关联的图元集合。</param>
-        public static void AddMissingElements(ChartAuthoring source, IEnumerable<ChartElementKey> elements)
-        {
-            // 从现有源对象读取身份，保留作者已完成的名称、位置和外观设置。
-            var existing = new HashSet<ChartElementKey>();
-            foreach (var element in source.GetComponentsInChildren<ChartElementAuthoring>(true))
-                if (FindAncestor<ChartAuthoring>(element) == source) existing.Add(element.Key);
-            var series = new Dictionary<string, ChartSeriesAuthoring>(StringComparer.Ordinal);
-            foreach (var item in source.GetComponentsInChildren<ChartSeriesAuthoring>(true))
-            {
-                // 保存层级中这张图实际拥有的系列。
-                if (item.Configuration != null && FindAncestor<ChartAuthoring>(item) == source)
-                    series[item.Configuration.Id] = item;
-            }
-
-            // 自动补齐的图元从数据派生，用户的撤销栈保留数据和外观编辑操作。
-            bool created = false;
-            foreach (var key in elements)
-            {
-                // 整条图元的多个几何片段仍然具有同一个编辑对象。
-                if (existing.Add(key) && series.TryGetValue(key.SeriesId, out var owner))
-                {
-                    // 新对象继承默认外观，独立覆盖由 Inspector 写入。
-                    var component = AddObject<ChartElementAuthoring>(owner.transform, ElementName(key));
-                    component.Configure(key);
-                    created = true;
-                }
-            }
-
-            // 将新图元纳入本次场景或 Prefab Stage 保存。
-            if (created && source.gameObject.scene.IsValid())
-                EditorSceneManager.MarkSceneDirty(source.gameObject.scene);
-        }
-
         /// <summary>在父子层级中查找最近的图表编辑组件，包括处于停用状态的父对象。</summary>
         /// <typeparam name="T">需要定位的编辑组件类型。</typeparam>
         /// <param name="child">从该组件所在的层级开始查找。</param>
@@ -102,45 +64,6 @@ namespace JH
                 if (match) return match;
             }
             return null;
-        }
-
-        /// <summary>根据绘图用途和记录为图元生成可浏览的初始名称。</summary>
-        /// <param name="key">图元关联的记录。</param>
-        /// <returns>选中编辑对象时显示的名称。</returns>
-        private static string ElementName(ChartElementKey key)
-        {
-            // 象形柱显示一根柱中的图符编号，线段显示两条关联记录。
-            if (key.Role == ChartElementRole.Symbol)
-                return $"图符 {key.RecordId} · {key.Ordinal + 1}";
-            string role = RoleName(key.Role);
-            if (key.OtherRecordId != 0)
-                return $"{role} {key.RecordId} → {key.OtherRecordId}";
-            return key.Ordinal == 0 ? $"{role} {key.RecordId}" : $"{role} {key.RecordId} · {key.Ordinal + 1}";
-        }
-
-        /// <summary>返回用来浏览图元用途的中文显示名称。</summary>
-        /// <param name="role">图元所属的实际绘图用途。</param>
-        /// <returns>Hierarchy 和 Inspector 共用的名称。</returns>
-        internal static string RoleName(ChartElementRole role)
-        {
-            // 按已有图元类型说明用户可调的对象。
-            switch (role)
-            {
-                case ChartElementRole.Column: return "柱形";
-                case ChartElementRole.Symbol: return "图符";
-                case ChartElementRole.Segment: return "线段";
-                case ChartElementRole.Area: return "面积";
-                case ChartElementRole.Point: return "标记";
-                case ChartElementRole.Sector: return "扇区";
-                case ChartElementRole.Cell: return "格子";
-                case ChartElementRole.Node: return "节点";
-                case ChartElementRole.Link: return "连线";
-                case ChartElementRole.Interval: return "区段";
-                case ChartElementRole.SpatialItem: return "三维图元";
-                case ChartElementRole.Indicator: return "指示";
-                case ChartElementRole.Track: return "轨道";
-                default: return "图元";
-            }
         }
 
         /// <summary>在指定父节点之下创建一项图表编辑对象。</summary>

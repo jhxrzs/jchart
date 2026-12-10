@@ -22,6 +22,9 @@ namespace JH
         /// <summary>相同用途下从零开始的重复序号。</summary>
         [SerializeField] private int ordinal;
 
+        /// <summary>同一记录因绘制顺序或容量被分开的面片序号。</summary>
+        [SerializeField] private int part;
+
         /// <summary>拥有图元的系列标识。</summary>
         public string SeriesId => seriesId;
 
@@ -36,6 +39,12 @@ namespace JH
 
         /// <summary>相同用途下从零开始的重复序号。</summary>
         public int Ordinal => ordinal;
+
+        /// <summary>同一图元按绘制顺序出现的面片序号。</summary>
+        public int Part => part;
+
+        /// <summary>此身份是否对应坐标轴的轴线、网格或刻度。</summary>
+        public bool IsAxisElement => role == ChartElementRole.Axis || role == ChartElementRole.Grid || role == ChartElementRole.Tick;
 
         /// <summary>定位指定系列的一个图元。</summary>
         /// <param name="seriesId">拥有图元的系列标识。</param>
@@ -52,6 +61,18 @@ namespace JH
             this.role = role;
             this.ordinal = ordinal;
             this.otherRecordId = otherRecordId;
+            part = 0;
+        }
+
+        /// <summary>从原有业务身份派生一个独立绘制面片的身份。</summary>
+        /// <param name="index">当前图元的面片序号。</param>
+        /// <returns>保留原始记录并带有所指定面片号的图元身份。</returns>
+        internal ChartElementKey WithPart(int index)
+        {
+            // 拆分绘制不改变这个图元对应的原始业务记录。
+            var key = this;
+            key.part = index;
+            return key;
         }
 
         /// <summary>判断两个身份是否指向同一张图表内的同一个图元。</summary>
@@ -61,7 +82,7 @@ namespace JH
         {
             // 将两个记录标识分别比较，保留线段的起止顺序。
             return seriesId == other.seriesId && recordId == other.recordId &&
-                otherRecordId == other.otherRecordId && role == other.role && ordinal == other.ordinal;
+                otherRecordId == other.otherRecordId && role == other.role && ordinal == other.ordinal && part == other.part;
         }
 
         /// <summary>比较放入通用集合的图元身份。</summary>
@@ -85,7 +106,8 @@ namespace JH
                 hash = hash * 397 ^ recordId.GetHashCode();
                 hash = hash * 397 ^ otherRecordId.GetHashCode();
                 hash = hash * 397 ^ (int)role;
-                return hash * 397 ^ ordinal;
+                hash = hash * 397 ^ ordinal;
+                return hash * 397 ^ part;
             }
         }
     }

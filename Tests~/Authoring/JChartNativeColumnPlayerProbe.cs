@@ -4,8 +4,9 @@ using System.Reflection;
 using JH;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
-/// <summary>在 Windows Player 中核对原生柱形编译后提交的真实网格和绘制资源。</summary>
+/// <summary>在 Windows Player 核对各柱形实际使用的 Unity 组件和绘制资产。</summary>
 public sealed class JChartNativeColumnPlayerProbe : MonoBehaviour
 {
     /// <summary>编辑验证保存给运行样例的原生 Image 颜色。</summary>
@@ -15,12 +16,11 @@ public sealed class JChartNativeColumnPlayerProbe : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Launch()
     {
-        // 普通打开组合示例时继续由场景自身提供交互。
+        // 普通打开组合示例时由自己的场景提供交互。
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-jchart-native-column") < 0) return;
-
-        // 核查原始素材和真实网格时使用直接提交的图层。
         Application.runInBackground = true;
-        ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = false;
+
+        // 验证独立原生对象，留给 Canvas 最终提交这些 Image。
         var probe = new GameObject("JChart 原生柱形验收");
         DontDestroyOnLoad(probe);
         probe.AddComponent<JChartNativeColumnPlayerProbe>();
@@ -30,75 +30,117 @@ public sealed class JChartNativeColumnPlayerProbe : MonoBehaviour
     /// <returns>等待各图表完成当次提交的协程。</returns>
     private IEnumerator Start()
     {
-        // 先读取带颜色、材质和精灵的真实柱形。
-        yield return new WaitForSecondsRealtime(0.4f);
+        // 核对经过保存与构建的材质和精灵，以及相邻柱保持独立。
+        yield return new WaitForSecondsRealtime(0.5f);
         bool shown = VerifyScene(true);
         yield return SceneManager.LoadSceneAsync("NativeColumnHidden");
 
-        // 第二个场景的原生 Image 已停用，其他六根柱继续绘制。
-        yield return new WaitForSecondsRealtime(0.4f);
+        // 核对其中一根柱保存为停用时其他原生图像正常显示。
+        yield return new WaitForSecondsRealtime(0.5f);
         bool hidden = VerifyScene(false);
         Debug.Log($"JCHART NATIVE COLUMN PLAYER PASS={shown && hidden} unity={Application.unityVersion}");
         Application.Quit(shown && hidden ? 0 : 1);
     }
 
-    /// <summary>核对当前组合图的网格批次、材质、纹理和剥离结果。</summary>
-    /// <param name="shown">本场景中的柱形原生 Image 在保存时是否启用。</param>
-    /// <returns>真实 Canvas 已收到符合配置的图形时返回 true。</returns>
+    /// <summary>核对当前组合图的原生对象、材质、精灵、填充模式和剥离结果。</summary>
+    /// <param name="shown">核对的第一根柱在编辑场景保存时是否启用。</param>
+    /// <returns>所有单图元绘制和加载检查成立时返回 true。</returns>
     private static bool VerifyScene(bool shown)
     {
-        // 查找普通 Player 真正建立的 PlotChart，并遍历场景内所有保留对象。
+        // 从实际加载的样例按数据身份读取要检查的两根柱。
         PlotChart plot = null;
         int authoringObjects = 0;
         foreach (var root in SceneManager.GetActiveScene().GetRootGameObjects())
         {
-            // 已剥离的编辑树不能在 Player 里残留一份独立柱形。
+            // 保存的编辑树已经被构建剥离，运行时容器由图表自己创建。
             if (!plot) plot = root.GetComponentInChildren<PlotChart>();
             foreach (var node in root.GetComponentsInChildren<Transform>(true))
-                if (node.CompareTag("EditorOnly") || node.name.StartsWith("柱形 ", StringComparison.Ordinal)) authoringObjects++;
+                if (node.CompareTag("EditorOnly")) authoringObjects++;
         }
 
-        // 使用场景实际发布的系列节点，检查全部活动的 Canvas 批次。
-        var layer = plot ? plot.transform.Find("计划运力") : null;
+        // 素材均由实际 Assets 中的 Image 引用，经场景、定义和构建进入当前 Canvas。
         var material = Resources.Load<Material>("JChartNativeColumn/ColumnMaterial");
+        var adjacent = Resources.Load<Material>("JChartNativeColumn/NeighborMaterial");
         var sprite = Resources.Load<Sprite>("JChartNativeColumn/ColumnSprite");
-        int vertices = 0;
-        int overrides = 0;
-        if (layer)
-        {
-            // 统计六根普通柱和带精灵柱提交的真实顶点数。
-            foreach (var graphic in layer.GetComponentsInChildren<ChartGeometryGraphic>())
-            {
-                // 只核对已经绑定到 Canvas 并且有可见几何的批次。
-                var mesh = ReadMesh(graphic);
-                if (!mesh || graphic.canvasRenderer.materialCount == 0) continue;
-                vertices += mesh.vertexCount;
-                if (graphic.material != material || !sprite || graphic.mainTexture != sprite.texture ||
-                    mesh.vertexCount != 4) continue;
+        var image = GetColumn(plot, 303);
+        var neighbor = GetColumn(plot, 304);
+        if (!image || !neighbor || !material || !adjacent || !sprite || authoringObjects != 0) return false;
 
-                // 原生 Image 的颜色和保持比例选项都必须实际写入批量几何。
-                var size = mesh.bounds.size;
-                if (mesh.colors32[0].Equals(ExpectedColor) && size.y > 0f &&
-                    Mathf.Abs(size.x / size.y - sprite.rect.width / sprite.rect.height) < 0.002f) overrides++;
-            }
-        }
+        // 核对独立 Image 实际使用了给定的模式，并保持两根柱分别读自己的材质。
+        bool matches = image != neighbor && image.material == material && neighbor.material == adjacent &&
+            image.sprite == sprite && ((Color32)image.color).Equals(ExpectedColor) &&
+            image.preserveAspect && image.type == Image.Type.Filled && image.fillMethod == Image.FillMethod.Vertical &&
+            Mathf.Approximately(image.fillAmount, 0.65f) && image.enabled == shown &&
+            neighbor.isActiveAndEnabled && neighbor.canvasRenderer.materialCount > 0;
 
-        // 保持将实际检查结果写入日志，便于比较各 Unity 版本的相同输入。
-        bool passed = layer && material && sprite && authoringObjects == 0 &&
-            vertices == (shown ? 28 : 24) && overrides == (shown ? 1 : 0);
-        Debug.Log($"JCHART NATIVE COLUMN SCENE shown={shown} vertices={vertices} overrides={overrides} " +
-            $"editorObjects={authoringObjects} passed={passed}");
-        return passed;
+        // 编辑态自带的填充方式必须真正写入可用的原生网格。
+        bool meshValid = !shown || HasFilledMesh(image);
+        bool hitRespectsVisibility = HitsColumn(plot, image) == shown;
+
+        // 变化由真正的运行时对象持有，即使图表完整刷新也会保留。
+        image.material = adjacent;
+        var color = new Color(0.9f, 0.7f, 0.4f);
+        image.color = color;
+        plot.Refresh();
+        bool independent = GetColumn(plot, 303) == image && image.material == adjacent &&
+            image.color == color && neighbor.color != color && neighbor.material == adjacent;
+        Debug.Log($"JCHART NATIVE COLUMN SCENE shown={shown} settings={matches} fillMesh={meshValid} " +
+            $"hit={hitRespectsVisibility} independent={independent} editorObjects={authoringObjects}");
+        return matches && meshValid && hitRespectsVisibility && independent;
     }
 
-    /// <summary>从图层实际上传的资源读取本批次网格。</summary>
-    /// <param name="graphic">当前处于可见状态的绘制批次。</param>
-    /// <returns>运行时已经准备完成的 Canvas 网格。</returns>
-    private static Mesh ReadMesh(ChartGeometryGraphic graphic)
+    /// <summary>从绘图区读取负责单根柱实际绘制的标准图像。</summary>
+    /// <param name="plot">已经安装组合图定义的真实图表。</param>
+    /// <param name="record">运力数据中的柱形记录。</param>
+    /// <returns>该记录持有的带 CanvasRenderer 的原生 Image。</returns>
+    private static Image GetColumn(PlotChart plot, long record)
     {
-        // Unity 2019.4 没有公开的 CanvasRenderer 网格读取入口。
+        // 不需要依赖层级对象名称或一个共享的系列网格。
+        return plot && plot.TryGetElementGraphic(new ChartElementKey("capacity", record, ChartElementRole.Column),
+            out var graphic) ? graphic as Image : null;
+    }
+
+    /// <summary>核对当前运行时 Image 以配置的填充量生成了实际网格。</summary>
+    /// <param name="image">带垂直填充和非正方形精灵的实际柱形。</param>
+    /// <returns>网格有三角形且未占满整个 Image 矩形时返回 true。</returns>
+    private static bool HasFilledMesh(Image image)
+    {
+        // Unity 2019 和 Unity 6 均通过标准 Image 自己的网格入口生成。
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var upload = typeof(ChartGeometryGraphic).GetField("_upload", flags)?.GetValue(graphic);
-        return upload?.GetType().GetProperty("UploadedMesh", flags)?.GetValue(upload) as Mesh;
+        var populate = typeof(Image).GetMethod("OnPopulateMesh", flags, null, new[] { typeof(VertexHelper) }, null);
+        using (var vertices = new VertexHelper())
+        using (var draft = new MeshScope())
+        {
+            // 核对有真实索引、已绑定 Canvas 材质，并验证填充确实限制了顶部。
+            populate.Invoke(image, new object[] { vertices });
+            vertices.FillMesh(draft.Mesh);
+            return image.canvasRenderer.materialCount > 0 && vertices.currentIndexCount >= 3 &&
+                draft.Mesh.bounds.size.y < image.rectTransform.rect.height * 0.8f;
+        }
+    }
+
+    /// <summary>当指针位于柱身时检查具体业务记录是否可命中。</summary>
+    /// <param name="plot">当前显示柱子的组合图。</param>
+    /// <param name="image">要测试其可见性的真实柱形 Image。</param>
+    /// <returns>命中当前柱的业务记录时返回 true。</returns>
+    private static bool HitsColumn(PlotChart plot, Image image)
+    {
+        // 采用 Image 矩形内部的点，其他重叠系列不能代替当前柱的拾取结果。
+        var screen = RectTransformUtility.WorldToScreenPoint(null, image.transform.position);
+        return plot.TryHitScreen(screen, null, 0f, out var hit) && hit.RecordId == 303;
+    }
+
+    /// <summary>验证时用于保存实际 uGUI 网格的临时 Unity 资源。</summary>
+    private sealed class MeshScope : IDisposable
+    {
+        /// <summary>承接实际 Image 顶点并暴露几何尺寸的网格。</summary>
+        internal readonly Mesh Mesh = new Mesh();
+
+        /// <summary>归还临时验证用的 Unity 网格。</summary>
+        public void Dispose()
+        {
+            // 每次验证结束后归还原生网格内存。
+            Destroy(Mesh);
+        }
     }
 }

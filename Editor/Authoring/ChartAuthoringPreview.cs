@@ -4,7 +4,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 namespace JH
 {
@@ -60,17 +59,12 @@ namespace JH
             ChartDefinition definition = null;
             try
             {
-                // 读取同一棵编辑树的运行配置和由原生组件直接绘制的柱形。
-                var columnImages = new Dictionary<ChartElementKey, Image>();
-                definition = ChartDefinitionCompiler.Compile(source, columnImages);
+                // 编译图种和数据，再按身份把下一次投影交给真实的源对象。
+                definition = ChartDefinitionCompiler.Compile(source);
+                var graphics = new ChartAuthoringGraphics(source, synchronizeElements);
                 var chartRect = (RectTransform)source.Chart.transform;
                 if (state.Hash == definition.SourceHash && state.Size == chartRect.rect.size &&
-                    state.Chart == source.Chart && state.Error == null && SameColumnImages(state.ColumnImages, columnImages))
-                {
-                    // 删除默认图元不改变绘制内容，沿用已记录的身份补齐其编辑对象。
-                    if (synchronizeElements) ChartAuthoringHierarchy.AddMissingElements(source, state.Bounds.Keys);
-                    return;
-                }
+                    state.Chart == source.Chart && state.Error == null && graphics.Matches(state.Graphics)) return;
 
                 // 先让布局基于真实的 Canvas 尺寸完成，再记录每个图元生成的几何。
                 Canvas.ForceUpdateCanvases();
@@ -87,7 +81,7 @@ namespace JH
                 // 从预览和 Player 共用的图表安装入口取得已经投影的图元。
                 var chart = source.Chart;
                 if (state.Chart && state.Chart != chart) state.Chart.ClearAuthoringPreview();
-                chart.SetAuthoringColumnImages(columnImages);
+                chart.BindAuthoringGraphics(graphics.Resolve);
                 chart.ElementPresented += capture;
                 try
                 {
@@ -100,14 +94,14 @@ namespace JH
                     chart.ElementPresented -= capture;
                 }
 
-                // 先更新已显示的配置，再补齐 Hierarchy 中尚未建立的图元。
+                // 记录这一轮实际显示的组件与边界，保存时沿用本轮生成的 Hierarchy。
                 state.Chart = chart;
                 state.Hash = definition.SourceHash;
                 state.Size = chartRect.rect.size;
                 state.Bounds = bounds;
-                state.ColumnImages = columnImages;
+                state.Graphics = graphics;
                 state.Error = null;
-                if (synchronizeElements) ChartAuthoringHierarchy.AddMissingElements(source, bounds.Keys);
+                graphics.SaveNewObjects();
                 SceneView.RepaintAll();
             }
             catch (Exception exception)
@@ -120,20 +114,6 @@ namespace JH
                 // 此时图表已经复制出独立轴、布局和数据，不再占用临时配置。
                 if (definition) UnityEngine.Object.DestroyImmediate(definition);
             }
-        }
-
-        /// <summary>判断需要接管绘制的原生组件是否仍是上次绑定的对象。</summary>
-        /// <param name="previous">上次预览成功绑定的柱形组件。</param>
-        /// <param name="current">从当前源层级读取的柱形组件。</param>
-        /// <returns>每个图元仍引用相同组件时返回 true。</returns>
-        private static bool SameColumnImages(IReadOnlyDictionary<ChartElementKey, Image> previous,
-            IReadOnlyDictionary<ChartElementKey, Image> current)
-        {
-            // 即使外观值完全一样，添加、删除或替换 Image 时也重新分配绘制归属。
-            if (previous == null || previous.Count != current.Count) return false;
-            foreach (var pair in current)
-                if (!previous.TryGetValue(pair.Key, out var image) || !ReferenceEquals(image, pair.Value)) return false;
-            return true;
         }
 
         /// <summary>读取可见图元在最近一次预览中的局部边界。</summary>
@@ -251,8 +231,8 @@ namespace JH
             /// <summary>可见图元在图表局部坐标系中的边界。</summary>
             internal Dictionary<ChartElementKey, Rect> Bounds;
 
-            /// <summary>由原生图像组件接管对应柱形的绑定。</summary>
-            internal Dictionary<ChartElementKey, Image> ColumnImages;
+            /// <summary>当前真实绘制的源对象与图元身份对应表。</summary>
+            internal ChartAuthoringGraphics Graphics;
 
             /// <summary>最近一次编译或预览产生的错误。</summary>
             internal string Error;

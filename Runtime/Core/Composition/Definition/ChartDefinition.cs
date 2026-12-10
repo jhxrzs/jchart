@@ -95,6 +95,16 @@ namespace JH
             // 将外观写入所属系列，绘制时按业务身份取得对应设置。
             foreach (var style in styles)
             {
+                // 坐标轴外观跟随自己的轴，同名系列使用各自的图元空间。
+                if (style.Key.IsAxisElement)
+                {
+                    // 只有这份定义创建的轴由它负责安装外观。
+                    var axis = createdAxes.Find(candidate => candidate.Id == style.Key.SeriesId);
+                    if (axis == null) throw new InvalidOperationException($"图元引用了不存在的坐标轴 {style.Key.SeriesId}。");
+                    axis.AddElementAppearance(style);
+                    continue;
+                }
+
                 // 发现遗留的系列引用时指出具体的身份。
                 if (string.IsNullOrEmpty(style.Key.SeriesId) || !byId.TryGetValue(style.Key.SeriesId, out var owner))
                     throw new InvalidOperationException($"图元引用了不存在的系列 {style.Key.SeriesId}。");

@@ -43,17 +43,33 @@ namespace JH
         {
             // 轴网格在系列下方，文字和外部 UI 可以各自继续叠放。
             _chart = chart;
-            var layer = chart.CreateLayer("Chart axes");
+            var layer = chart.CreateLayer("坐标轴");
             layer.transform.SetAsFirstSibling();
             _graphic = layer.AddComponent<ChartGeometryGraphic>();
             _graphic.raycastTarget = false;
+            _graphic.EnableElementViews(chart);
+        }
+
+        /// <summary>查找轴线、网格或刻度当前使用的原生绘制组件。</summary>
+        /// <param name="key">坐标轴上的实际绘制图元。</param>
+        /// <returns>可在原生 UI 层级中操作的组件。</returns>
+        internal UnityEngine.UI.Graphic FindElementGraphic(ChartElementKey key) => _graphic.FindElementGraphic(key);
+
+        /// <summary>清空轴图元的编辑器网格，使下次启用重新提交。</summary>
+        internal void ClearElementViews()
+        {
+            // 清除绘制结果后必须重新比较轴和大小，避免相同布局一直为空。
+            _graphic.ReleaseElementViews();
+            _lastAxes.Clear();
         }
 
         /// <summary>释放当前绘图区创建的轴与标签。</summary>
         internal void Release()
         {
             // 由图表生命周期释放同一轴图层下的全部池化组件。
-            if (_graphic) PlotChart.ReleaseLayer(_graphic.gameObject);
+            if (!_graphic) return;
+            _graphic.ReleaseElementViews();
+            PlotChart.ReleaseLayer(_graphic.gameObject);
         }
 
         /// <summary>按当前绘图区和范围绘制所有已注册的轴。</summary>
@@ -119,7 +135,8 @@ namespace JH
             float edge = horizontal ? (far ? plot.yMax : plot.yMin) : (far ? plot.xMax : plot.xMin);
             var start = horizontal ? new Vector2(plot.xMin, edge) : new Vector2(edge, plot.yMin);
             var span = horizontal ? new Vector2(plot.width, 0f) : new Vector2(0f, plot.height);
-            geometry.AddLine(start, start + span, 1.5f, AxisColor);
+            using (geometry.BeginElement(new ChartElementKey(axis.Id, 0, ChartElementRole.Axis)))
+                geometry.AddLine(start, start + span, 1.5f, AxisColor);
 
             // 刻度模式可以使用配置好的真实类目，或按数值范围等分。
             var range = axis.Range;
@@ -141,7 +158,7 @@ namespace JH
                     // 反向类目轴同样可以转换为端点比例。
                     float fraction = range.x == range.y ? 0.5f :
                         (float)(((double)index - range.x) / ((double)range.y - range.x));
-                    DrawTick(geometry, axis, plot, start + span * fraction, index, far);
+                    DrawTick(geometry, axis, plot, start + span * fraction, index, index, far);
                 }
                 return;
             }
@@ -153,7 +170,7 @@ namespace JH
                 // 双精度插值保证极宽的浮点轴范围仍能显示有限刻度。
                 float fraction = count > 1 ? (float)index / (count - 1) : 0.5f;
                 float value = (float)(range.x + ((double)range.y - range.x) * fraction);
-                DrawTick(geometry, axis, plot, start + span * fraction, value, far);
+                DrawTick(geometry, axis, plot, start + span * fraction, value, index, far);
             }
         }
 
@@ -163,22 +180,28 @@ namespace JH
         /// <param name="plot">实际绘图区。</param>
         /// <param name="position">刻度在绘图区边缘的位置。</param>
         /// <param name="value">刻度对应的轴值。</param>
+        /// <param name="tickIndex">轴内的刻度位置，类目轴使用原始类目位置。</param>
         /// <param name="far">刻度位于右侧或上侧。</param>
-        private void DrawTick(ChartGeometry geometry, ChartAxis axis, Rect plot, Vector2 position, float value, bool far)
+        private void DrawTick(ChartGeometry geometry, ChartAxis axis, Rect plot, Vector2 position, float value,
+            int tickIndex, bool far)
         {
             // 小刻度从绘图区边缘指向标签。
             var outward = axis.IsHorizontal ? new Vector2(0f, far ? 1f : -1f) : new Vector2(far ? 1f : -1f, 0f);
-            geometry.AddLine(position, position + outward * 4f, 1f, AxisColor);
+            using (geometry.BeginElement(new ChartElementKey(axis.Id, tickIndex + 1, ChartElementRole.Tick)))
+                geometry.AddLine(position, position + outward * 4f, 1f, AxisColor);
             if (!far)
             {
                 // 参考线贯穿绘图区，避免两侧坐标轴重复画网格。
                 float length = axis.IsHorizontal ? plot.height : plot.width;
-                geometry.AddLine(position, position - outward * length, 1f, GridColor);
+                using (geometry.BeginElement(new ChartElementKey(axis.Id, tickIndex + 1, ChartElementRole.Grid)))
+                    geometry.AddLine(position, position - outward * length, 1f, GridColor);
             }
 
             // 使用与参考线相同的实际位置摆放刻度文字。
             if (_labelCount == _labels.Count) _labels.Add(new TickLabel(_graphic.transform));
-            _labels[_labelCount++].Set(axis, position + outward * 6f, value, _font);
+            var label = _labels[_labelCount++].Text;
+            label.gameObject.name = $"刻度文字 {axis.Id} · {tickIndex + 1}";
+            _labels[_labelCount - 1].Set(axis, position + outward * 6f, value, _font);
         }
 
         /// <summary>一次网格提交使用的完整轴状态。</summary>

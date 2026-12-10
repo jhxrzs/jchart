@@ -64,11 +64,17 @@ namespace JH
         /// <summary>前一次提交是否需要同步各批次的 Canvas 材质或纹理。</summary>
         private bool _hadBatchAppearance;
 
+        /// <summary>配置为逐图元绘制时管理各组件和投影的呈现器。</summary>
+        private ChartElementPresenter _elementPresenter;
+
+        /// <summary>所属系列通过自身图层给新图元提供的默认材质。</summary>
+        internal Material ElementDefaultMaterial => LayerMaterial == defaultMaterial ? null : LayerMaterial;
+
         /// <summary>根图层设置的默认材质。</summary>
         private Material LayerMaterial => base.material;
 
         /// <summary>是否由此组件负责根图层的抗锯齿和合成。</summary>
-        protected override bool OwnsChartPresentation => !_source;
+        protected override bool OwnsChartPresentation => !_source && _elementPresenter == null;
 
         /// <summary>额外批次沿用根图层选择的相机抗锯齿路径。</summary>
         protected override bool CameraProvidesChartAntialiasing =>
@@ -130,12 +136,48 @@ namespace JH
             }
         }
 
+        /// <summary>令此图层把投影交给真正绘制各个数据的 UI 组件。</summary>
+        /// <param name="chart">所属的绘图区。</param>
+        /// <param name="series">投影所属的系列，绘制轴线时为空。</param>
+        internal void EnableElementViews(PlotChart chart, ChartSeries series = null)
+        {
+            // 系列、坐标轴和字形始终使用同一个绘图区。
+            _elementPresenter = new ChartElementPresenter(chart, this, series);
+        }
+
+        /// <summary>按图元身份查找自己绘制该图元的原生组件。</summary>
+        /// <param name="key">当前图表中的图元身份。</param>
+        /// <returns>实际绘制组件，找不到时为空。</returns>
+        internal Graphic FindElementGraphic(ChartElementKey key) => _elementPresenter?.Find(key);
+
+        /// <summary>核对一个图元当前是否允许绘制或拾取。</summary>
+        /// <param name="key">图元对应的业务记录。</param>
+        /// <returns>当前图元启用或系列没有独立图形覆盖时返回 true。</returns>
+        internal bool IsElementEnabled(ChartElementKey key)
+        {
+            // 保留没有覆盖实际图元入口的自定义图层。
+            var graphic = FindElementGraphic(key);
+            return !graphic || graphic.isActiveAndEnabled;
+        }
+
+        /// <summary>核对当前拾取结果是否对应实际启用的图形。</summary>
+        /// <param name="hit">原系列对指针位置给出的结果。</param>
+        /// <param name="point">指针在图层内的位置。</param>
+        /// <param name="radius">实际命中的允许距离。</param>
+        /// <returns>图形可见或无需独立判断时返回 true。</returns>
+        internal bool IsHitVisible(ChartHit hit, Vector2 point, float radius)
+        {
+            // 独立图形的 enabled 和激活状态可以在两个数据帧之间变化。
+            return _elementPresenter == null || _elementPresenter.IsHitVisible(hit, point, radius);
+        }
+
         /// <summary>开始一次图层几何写入。</summary>
         /// <returns>由图层复用的写入缓冲。</returns>
         public ChartGeometry BeginFrame()
         {
             // 等本轮图元完整写入后才替换已有画面。
             _working.Clear();
+            _working.SeparateElements = _elementPresenter != null;
             return _working;
         }
 
@@ -144,13 +186,15 @@ namespace JH
         {
             // 优先发布新几何，然后用同一套刷新路径同步特效批次。
             (_displayed, _working) = (_working, _displayed);
-            SetVerticesDirty();
+            if (_elementPresenter == null) SetVerticesDirty();
+            else _elementPresenter.Present(_displayed);
         }
 
         /// <summary>同步数据和 uGUI 网格效果产生的顶点刷新请求。</summary>
         public override void SetVerticesDirty()
         {
             // uGUI 添加、移除或修改特效时也走此入口，静态图层无需再写数据。
+            if (_elementPresenter != null) return;
             if (!_source && !_preparing && isActiveAndEnabled)
             {
                 // 在 Canvas 处理队列开始前创建必要的批次图形。
@@ -189,6 +233,14 @@ namespace JH
         /// <summary>在 uGUI 重建阶段提交当前图形批次。</summary>
         protected override void UpdateGeometry()
         {
+            // 独立图元直接使用自己的 CanvasRenderer 提交，此处只保留系列容器。
+            if (_elementPresenter != null)
+            {
+                // 清掉初次增加组件时可能排队的空绘制。
+                canvasRenderer.Clear();
+                return;
+            }
+
             // 未添加特效的编辑器预览使用 uGUI 默认路径。
             var source = _source ? _source : this;
             if (!Application.isPlaying && source._presentation != source._modified)
@@ -324,10 +376,18 @@ namespace JH
             }
         }
 
+        /// <summary>释放不再使用的图层图元。</summary>
+        internal void ReleaseElementViews()
+        {
+            // 编辑源可能位于图层之外，系列停用时主动清空之前绑定的网格。
+            _elementPresenter?.Release();
+        }
+
         /// <summary>释放图层持有的运行时网格。</summary>
         protected override void OnDestroy()
         {
             // 先解除 Canvas 注册，再释放图形资源。
+            _elementPresenter?.Release();
             base.OnDestroy();
             _upload.Release();
         }
@@ -336,6 +396,14 @@ namespace JH
         /// <param name="vertices">由 uGUI 提供的顶点缓冲。</param>
         protected override void OnPopulateMesh(VertexHelper vertices)
         {
+            // 独立图元提交过几何时，整个系列的容器保持空网格。
+            if (_elementPresenter != null)
+            {
+                // 只使用各图元 CanvasRenderer 中已经存在的图形。
+                vertices.Clear();
+                return;
+            }
+
             // 追加 Graphic 和主 Graphic 读取同一份已经提交的缓冲。
             var source = _source ? _source : this;
             (source._presentation ?? source._displayed).CopyBatch(_batch, vertices, UsesEdgeCoverage);
