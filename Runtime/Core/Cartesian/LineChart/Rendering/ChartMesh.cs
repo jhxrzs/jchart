@@ -107,7 +107,7 @@ namespace JH
         /// <param name="position">顶点的局部坐标。</param>
         /// <param name="color">顶点颜色。</param>
         /// <param name="uv">材质使用的第一个 UV 通道。</param>
-        internal void SetVertex(int index, Vector2 position, Color32 color, Vector2 uv)
+        internal void SetVertex(int index, Vector2 position, Color32 color, Vector4 uv)
         {
             // 每次只修改参与图表绘制的通道。
             ref var vertex = ref _vertices[index];
@@ -126,7 +126,8 @@ namespace JH
         /// <param name="renderer">接收网格的 CanvasRenderer。</param>
         /// <param name="pointCount">本次绘制的数据点数。</param>
         /// <param name="area">是否使用面积填充的顶点顺序。</param>
-        internal void Submit(CanvasRenderer renderer, int pointCount, bool area)
+        /// <param name="usesEdgeCoverage">描边着色器是否会外扩顶点。</param>
+        internal void Submit(CanvasRenderer renderer, int pointCount, bool area, bool usesEdgeCoverage = false)
         {
             // 无几何时清理显示网格，同时保留已申请的缓冲。
             if (pointCount < 2)
@@ -146,9 +147,20 @@ namespace JH
             if (_pointCount != pointCount)
                 Configure(pointCount, area);
 
-            // 只上传本次用到的顶点并以同一份网格提交。
+            // 只上传本次用到的顶点。
             _mesh.SetVertexBufferData(_vertices, 0, 0, pointCount * 2, 0, UploadFlags);
-            _mesh.bounds = new Bounds((_min + _max) * 0.5f, _max - _min);
+
+            // 网格边界包含描边着色器外扩后仍可能写入的像素。
+            var bounds = new Bounds((_min + _max) * 0.5f, _max - _min);
+            if (usesEdgeCoverage)
+            {
+                // 包围盒尺寸等于两侧外扩量之和。
+                const float padding = ChartEdgeCoverage.MaximumLocalExpansion * 2f;
+                bounds.Expand(new Vector3(padding, padding, 0f));
+            }
+            _mesh.bounds = bounds;
+
+            // 由 CanvasRenderer 接收已更新的网格。
             renderer.SetMesh(_mesh);
         }
 

@@ -12,6 +12,9 @@ namespace JH
     /// </summary>
     public class Vector2LineRender : BasicGraphicRender<Vector2>
     {
+        /// <summary>识别能够解释折线边缘顶点参数的材质属性。</summary>
+        private static readonly int EdgeCoverageProperty = Shader.PropertyToID("_JChartStrokeEdgeCoverage");
+
         /// <summary>
         ///  线宽，单位为图表矩形的局部 UI 单位。
         /// </summary>
@@ -198,6 +201,7 @@ namespace JH
 
             // 准备顶点缓冲、半线宽和首段法线。
             _lineMesh.Begin(count);
+            bool usesEdgeCoverage = UsesStockEdgeCoverage();
             float halfWidth = lineWidth * 0.5f;
             var normal = GetNormalFromDirection(noWidthVertexList[0].RightDir);
 
@@ -214,15 +218,15 @@ namespace JH
                 var lower = position - offset;
                 var upper = position + offset;
                 Color32 vertexColor = point.Color;
-                _lineMesh.SetVertex(index * 2, lower, vertexColor, _displayProjection.GetUVByOsPosition(lower));
-                _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, _displayProjection.GetUVByOsPosition(upper));
+                _lineMesh.SetVertex(index * 2, lower, vertexColor, GetStrokeUv(lower, offset, -1f, usesEdgeCoverage));
+                _lineMesh.SetVertex(index * 2 + 1, upper, vertexColor, GetStrokeUv(upper, offset, 1f, usesEdgeCoverage));
 
                 // 当前出射方向是下一个点的入射方向。
                 normal = nextNormal;
             }
 
             // 所有顶点完成后，再一次性提交给 Canvas。
-            _lineMesh.Submit(canvasRenderer, count, false);
+            _lineMesh.Submit(canvasRenderer, count, false, usesEdgeCoverage);
         }
 
         /// <summary>
@@ -262,8 +266,11 @@ namespace JH
             var start = noWidthVertexList[0].OSPosition;
             var end = noWidthVertexList[1].OSPosition;
             var normal = GetNormal(end - start);
-            var lower = CreateVertex(start - normal * halfWidth, noWidthVertexList[0].Color);
-            var upper = CreateVertex(start + normal * halfWidth, noWidthVertexList[0].Color);
+            var startOffset = normal * halfWidth;
+            bool usesEdgeCoverage = GetType() == typeof(Vector2LineRender) && _lineMesh.CanSubmit(this) &&
+                UsesStockEdgeCoverage();
+            var lower = CreateVertex(start - startOffset, noWidthVertexList[0].Color, startOffset, -1f, usesEdgeCoverage);
+            var upper = CreateVertex(start + startOffset, noWidthVertexList[0].Color, startOffset, 1f, usesEdgeCoverage);
 
             for (int i = 1; i < noWidthVertexList.Count; i++)
             {
@@ -275,8 +282,8 @@ namespace JH
                 // 以上一对边缘和当前边缘组成线段四边形。
                 _quadCache[0] = lower;
                 _quadCache[1] = upper;
-                _quadCache[2] = upper = CreateVertex(end + offset, noWidthVertexList[i].Color);
-                _quadCache[3] = lower = CreateVertex(end - offset, noWidthVertexList[i].Color);
+                _quadCache[2] = upper = CreateVertex(end + offset, noWidthVertexList[i].Color, offset, 1f, usesEdgeCoverage);
+                _quadCache[3] = lower = CreateVertex(end - offset, noWidthVertexList[i].Color, offset, -1f, usesEdgeCoverage);
                 vh.AddUIVertexQuad(_quadCache);
 
                 // 将当前出射方向交给下一段使用。
@@ -290,15 +297,45 @@ namespace JH
         /// </summary>
         /// <param name="position">以图表矩形左下角为原点的局部坐标。</param>
         /// <param name="vertexColor">顶点颜色。</param>
+        /// <param name="offset">与中心线相隔一个半线宽的向量。</param>
+        /// <param name="side">顶点处于中心线的哪一侧。</param>
+        /// <param name="usesEdgeCoverage">当前材质是否接收抗锯齿参数。</param>
         /// <returns>使用当前刷新投影计算 UV 的顶点。</returns>
-        private UIVertex CreateVertex(Vector2 position, Color vertexColor)
+        private UIVertex CreateVertex(Vector2 position, Color vertexColor, Vector2 offset, float side,
+            bool usesEdgeCoverage)
         {
             // 保留 uGUI 默认通道，只填入描边需要的属性。
             var vertex = UIVertex.simpleVert;
             vertex.position = position;
             vertex.color = vertexColor;
-            vertex.uv0 = _displayProjection.GetUVByOsPosition(position);
+            vertex.uv0 = GetStrokeUv(position, offset, side, usesEdgeCoverage);
             return vertex;
+        }
+
+        /// <summary>读取当前描边材质是否支持按屏幕像素柔化边缘。</summary>
+        /// <returns>材质声明了折线边缘参数时返回 true。</returns>
+        private bool UsesStockEdgeCoverage()
+        {
+            // 由显式属性区分内置描边材质和用户提供的材质。
+            var strokeMaterial = material;
+            return strokeMaterial && strokeMaterial.HasProperty(EdgeCoverageProperty) && strokeMaterial.shader.isSupported;
+        }
+
+        /// <summary>保留材质坐标，并按需要记录描边边缘方向。</summary>
+        /// <param name="position">顶点的局部坐标。</param>
+        /// <param name="offset">连接点到一侧轮廓的向量。</param>
+        /// <param name="side">顶点处于轮廓的正侧或负侧。</param>
+        /// <param name="usesEdgeCoverage">当前是否启用折线的覆盖率材质。</param>
+        /// <returns>供描边使用的完整 UV0。</returns>
+        private Vector4 GetStrokeUv(Vector2 position, Vector2 offset, float side, bool usesEdgeCoverage)
+        {
+            // 原来的两个坐标仍控制描边效果，自定义材质沿用已有顶点通道。
+            var uv = _displayProjection.GetUVByOsPosition(position);
+            if (!usesEdgeCoverage || offset == Vector2.zero) return uv;
+
+            // 通过互不重叠的取值范围把正负边缘和法线写入剩余的两个分量。
+            var normal = offset.normalized;
+            return new Vector4(uv.x, uv.y, normal.x + side * 3f, normal.y);
         }
 
         /// <summary>

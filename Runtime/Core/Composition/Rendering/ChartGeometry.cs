@@ -19,11 +19,24 @@ namespace JH
         /// <summary>本轮已写入的批次数。</summary>
         internal int BatchCount { get; private set; }
 
+        /// <summary>本轮是否有图元提供供着色器使用的边缘参数。</summary>
+        internal bool HasEdgeCoverage { get; private set; }
+
+        /// <summary>UV0.z 中标记实心扇区的固定值。</summary>
+        private const float FilledSectorMarker = 10f;
+
+        /// <summary>UV0.z 中将圆环弧角与线段法线区分开的偏移。</summary>
+        private const float RingAngleBias = 6f;
+
+        /// <summary>UV0.z 中圆环编码的下界。</summary>
+        private const float MinimumRingMarker = 2f;
+
         /// <summary>重置本轮的数据并复用已经分配的批次。</summary>
         internal void Clear()
         {
             // 每个批次在下次实际使用前清空自身缓冲。
             BatchCount = 0;
+            HasEdgeCoverage = false;
         }
 
         /// <summary>向图层添加三角形。</summary>
@@ -71,8 +84,19 @@ namespace JH
             // 按端点方向展开描边，重合点不写入退化几何。
             var direction = end - start;
             if (width <= 0f || direction.sqrMagnitude < 0.000001f) return;
-            var normal = new Vector2(-direction.y, direction.x).normalized * (width * 0.5f);
-            AddQuad(start - normal, start + normal, end + normal, end - normal, color);
+            var normal = new Vector2(-direction.y, direction.x).normalized;
+            var offset = normal * (width * 0.5f);
+
+            // 保留原始线宽和索引，UV0 的后两个分量记录外扩方向。
+            HasEdgeCoverage = true;
+            var batch = GetBatch(4);
+            int first = batch.Vertices.Count;
+            batch.AddCoverageVertex(start - offset, color, Vector2.zero, normal);
+            batch.AddCoverageVertex(start + offset, color, Vector2.up, normal);
+            batch.AddCoverageVertex(end + offset, color, Vector2.one, normal);
+            batch.AddCoverageVertex(end - offset, color, Vector2.right, normal);
+            batch.AddTriangle(first, first + 1, first + 2);
+            batch.AddTriangle(first, first + 2, first + 3);
         }
 
         /// <summary>在图层中添加实心矩形。</summary>
@@ -100,6 +124,7 @@ namespace JH
                 !ChartRuntimeCompatibility.IsFinite(sweep) || innerRadius < 0f || outerRadius <= innerRadius || sweep == 0f) return;
 
             // 曲线分段密度考虑半径和角度，并限制单个图元的最大成本。
+            HasEdgeCoverage = true;
             sweep = Mathf.Clamp(sweep, -360f, 360f);
             int maximum = Mathf.Clamp(Mathf.CeilToInt(outerRadius * 0.45f), 32, 144);
             int segments = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(sweep) * maximum / 360f));
@@ -109,12 +134,13 @@ namespace JH
                 // 实心扇区共享中心与相邻边缘的顶点。
                 var fill = GetBatch(segments + 2);
                 int first = fill.Vertices.Count;
-                fill.AddVertex(center, color, Vector2.one * 0.5f);
+                fill.AddCoverageVertex(center, color, Vector2.one * 0.5f, new Vector2(FilledSectorMarker, outerRadius));
                 for (int index = 0; index <= segments; index++)
                 {
                     // 圆弧端点也能被下一条三角形共享。
                     var direction = RadialMath.Direction(start + step * index);
-                    fill.AddVertex(center + direction * outerRadius, color, (direction + Vector2.one) * 0.5f);
+                    fill.AddCoverageVertex(center + direction * outerRadius, color, (direction + Vector2.one) * 0.5f,
+                        new Vector2(FilledSectorMarker, outerRadius));
                     if (index > 0) fill.AddTriangle(first, first + index, first + index + 1);
                 }
                 return;
@@ -123,12 +149,17 @@ namespace JH
             // 圆环扇区在同一批次中共享前后角度的内外两个顶点。
             var band = GetBatch((segments + 1) * 2);
             int corner = band.Vertices.Count;
+            var radii = new Vector2(innerRadius, outerRadius);
             for (int index = 0; index <= segments; index++)
             {
-                // 当前角度同时生成内边与外边，便于与前一段连接。
-                var direction = RadialMath.Direction(start + step * index);
-                band.AddVertex(center + direction * innerRadius, color, Vector2.zero);
-                band.AddVertex(center + direction * outerRadius, color, Vector2.one);
+                // 由当前角度编码两条弧的共同方向，并用有符号半径区分内外边。
+                float angle = start + step * index;
+                var direction = RadialMath.Direction(angle);
+                float angleInRadians = Mathf.Atan2(direction.y, direction.x) + RingAngleBias;
+                band.AddCoverageVertex(center + direction * innerRadius, color, radii,
+                    new Vector2(angleInRadians, -innerRadius));
+                band.AddCoverageVertex(center + direction * outerRadius, color, radii,
+                    new Vector2(angleInRadians, outerRadius));
                 if (index == 0) continue;
 
                 // 每个环形区段只使用两条新的三角形索引。
@@ -141,13 +172,14 @@ namespace JH
         /// <summary>将一个几何批次交给对应的 uGUI Graphic。</summary>
         /// <param name="index">图层内的批次位置。</param>
         /// <param name="vertices">当前 uGUI 重建的缓冲。</param>
-        internal void CopyBatch(int index, VertexHelper vertices)
+        /// <param name="useEdgeCoverage">是否保留默认抗锯齿材质需要的顶点参数。</param>
+        internal void CopyBatch(int index, VertexHelper vertices, bool useEdgeCoverage = false)
         {
             // 每个 Graphic 只接收自己的批次。
             vertices.Clear();
             if (index >= BatchCount) return;
             var batch = _batches[index];
-            batch.CopyTo(vertices);
+            batch.CopyTo(vertices, useEdgeCoverage);
         }
 
         /// <summary>按实际扩张后的三角形流写入符合 Canvas 限制的批次。</summary>
@@ -171,7 +203,8 @@ namespace JH
         /// <param name="index">图层内的批次位置。</param>
         /// <param name="mesh">对应图形持有的可复用动态网格。</param>
         /// <param name="renderer">接收当前 UI 网格的 CanvasRenderer。</param>
-        internal void SubmitBatch(int index, ChartGeometryUpload mesh, CanvasRenderer renderer)
+        /// <param name="useEdgeCoverage">是否由默认材质绘制柔化边缘。</param>
+        internal void SubmitBatch(int index, ChartGeometryUpload mesh, CanvasRenderer renderer, bool useEdgeCoverage)
         {
             // 收缩后的图层清除之前的网格，同时保留后续使用的容量。
             if (index >= BatchCount)
@@ -181,9 +214,16 @@ namespace JH
                 return;
             }
 
-            // 顶点、索引和局部包围盒已经在准备阶段构建完毕。
+            // 选择当前材质需要的顶点格式，并为着色器外扩计入包围盒余量。
             var batch = _batches[index];
-            mesh.Submit(batch.Vertices, batch.Indices, batch.Bounds, renderer);
+            var bounds = batch.Bounds;
+            if (useEdgeCoverage && batch.HasEdgeCoverage)
+            {
+                // 包围盒尺寸等于两侧外扩量之和。
+                const float padding = ChartEdgeCoverage.MaximumLocalExpansion * 2f;
+                bounds.Expand(new Vector3(padding, padding, 0f));
+            }
+            mesh.Submit(batch.GetVertices(useEdgeCoverage), batch.Indices, bounds, renderer);
         }
 
         /// <summary>为当前图元取得还有足够空间的连续批次。</summary>
@@ -217,6 +257,12 @@ namespace JH
             /// <summary>延迟分配的 uGUI 兼容索引缓冲。</summary>
             private List<int> _fallbackIndices;
 
+            /// <summary>由自定义材质读取的原始纹理坐标顶点。</summary>
+            private List<PackedVertex> _verticesWithoutEdgeCoverage;
+
+            /// <summary>这一批是否包含抗锯齿着色器使用的额外顶点信息。</summary>
+            internal bool HasEdgeCoverage { get; private set; }
+
             /// <summary>写入阶段累计的局部包围盒下界。</summary>
             private Vector2 _minimum;
 
@@ -241,23 +287,44 @@ namespace JH
                 // 复用容量，首个顶点同时设置包围盒。
                 Vertices.Clear();
                 Indices.Clear();
+                HasEdgeCoverage = false;
+                _verticesWithoutEdgeCoverage?.Clear();
                 _depthMinimum = _depthMaximum = 0f;
             }
 
             /// <summary>使用 uGUI 的顶点辅助器提交兼容几何。</summary>
             /// <param name="helper">等待填充的 uGUI 顶点缓冲。</param>
-            internal void CopyTo(VertexHelper helper)
+            /// <param name="useEdgeCoverage">是否在 uGUI 顶点中保留边缘参数。</param>
+            internal void CopyTo(VertexHelper helper, bool useEdgeCoverage)
             {
                 // 只在编辑模式或存在网格特效时转换成 uGUI 的内存结构。
                 if (_fallbackVertices is null) _fallbackVertices = new List<UIVertex>(Vertices.Count);
                 if (_fallbackIndices is null) _fallbackIndices = new List<int>(Indices.Count);
                 _fallbackVertices.Clear();
                 _fallbackIndices.Clear();
-                foreach (var vertex in Vertices) _fallbackVertices.Add(vertex.ToUiVertex());
+                foreach (var vertex in GetVertices(useEdgeCoverage)) _fallbackVertices.Add(vertex.ToUiVertex());
                 foreach (ushort index in Indices) _fallbackIndices.Add(index);
 
                 // 标准 uGUI 仍可在已经转换的网格上应用遮罩和网格效果。
                 helper.AddUIVertexStream(_fallbackVertices, _fallbackIndices);
+            }
+
+            /// <summary>按材质选择顶点通道，按需复用还原后的原始缓冲。</summary>
+            /// <param name="useEdgeCoverage">是否需要传递着色器边缘参数。</param>
+            /// <returns>当前材质可以直接使用的顶点列表。</returns>
+            internal List<PackedVertex> GetVertices(bool useEdgeCoverage)
+            {
+                // 默认材质直接读原缓冲，自定义材质和网格特效沿用旧纹理坐标。
+                if (useEdgeCoverage || !HasEdgeCoverage) return Vertices;
+                if (_verticesWithoutEdgeCoverage is null)
+                    _verticesWithoutEdgeCoverage = new List<PackedVertex>(Vertices.Count);
+                if (_verticesWithoutEdgeCoverage.Count == Vertices.Count) return _verticesWithoutEdgeCoverage;
+
+                // 图层内容更新时重建一次，编辑预览或材质重建可以继续复用。
+                _verticesWithoutEdgeCoverage.Clear();
+                foreach (var vertex in Vertices)
+                    _verticesWithoutEdgeCoverage.Add(vertex.WithoutEdgeCoverage());
+                return _verticesWithoutEdgeCoverage;
             }
 
             /// <summary>按常规 UI 材质格式保存顶点。</summary>
@@ -268,6 +335,18 @@ namespace JH
             {
                 // 基础图元与经过 uGUI 特效的顶点共用同一个批次入口。
                 AddVertex(new PackedVertex(position, color, uv));
+            }
+
+            /// <summary>保存含有抗锯齿参数的原始图元顶点。</summary>
+            /// <param name="position">轮廓上的原始局部位置。</param>
+            /// <param name="color">当前顶点颜色。</param>
+            /// <param name="uv">由图元定义的纹理坐标或径向参数。</param>
+            /// <param name="edgeCoverage">着色器识别图元和外扩方向所需的数据。</param>
+            internal void AddCoverageVertex(Vector2 position, Color32 color, Vector2 uv, Vector2 edgeCoverage)
+            {
+                // 保持位置及颜色，边缘参数与原有纹理坐标使用同一通道。
+                HasEdgeCoverage = true;
+                AddVertex(new PackedVertex(position, color, uv, edgeCoverage));
             }
 
             /// <summary>追加网格特效输出的顶点并记录实际深度。</summary>
@@ -351,7 +430,8 @@ namespace JH
             /// <param name="position">局部坐标。</param>
             /// <param name="color">顶点颜色。</param>
             /// <param name="uv">用于基本材质的纹理坐标。</param>
-            internal PackedVertex(Vector2 position, Color32 color, Vector2 uv)
+            /// <param name="edgeCoverage">默认材质使用的边缘参数，普通顶点为零。</param>
+            internal PackedVertex(Vector2 position, Color32 color, Vector2 uv, Vector2 edgeCoverage = default)
             {
                 // 默认法线、切线和附加通道与 VertexHelper 使用的值一致。
                 this = default;
@@ -359,7 +439,7 @@ namespace JH
                 _normal = Vector3.back;
                 _tangent = new Vector4(1f, 0f, 0f, -1f);
                 _color = color;
-                _uv0 = uv;
+                _uv0 = new Vector4(uv.x, uv.y, edgeCoverage.x, edgeCoverage.y);
             }
 
             /// <summary>用于累计 Canvas 批次边界的局部平面坐标。</summary>
@@ -378,6 +458,18 @@ namespace JH
                 _uv1 = vertex.uv1;
                 _uv2 = vertex.uv2;
                 _uv3 = vertex.uv3;
+            }
+
+            /// <summary>还原原始图元交给普通材质的顶点格式。</summary>
+            /// <returns>保留原位置、颜色和原先纹理坐标的顶点。</returns>
+            internal PackedVertex WithoutEdgeCoverage()
+            {
+                // 普通图元已经是兼容格式，环形图按内外边恢复原有 UV。
+                if (_uv0.z == 0f && _uv0.w == 0f) return this;
+                var uv = _uv0.z >= MinimumRingMarker && _uv0.z < FilledSectorMarker
+                    ? (_uv0.w < 0f ? Vector2.zero : Vector2.one)
+                    : new Vector2(_uv0.x, _uv0.y);
+                return new PackedVertex(_position, _color, uv);
             }
 
             /// <summary>将交错数据转换为 uGUI 网格效果使用的格式。</summary>

@@ -10,6 +10,12 @@ namespace JH
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class ChartGeometryGraphic : MaskableGraphic
     {
+        /// <summary>组合图使用的共享边缘抗锯齿材质。</summary>
+        private static Material _edgeCoverageMaterial;
+
+        /// <summary>当前根图层能否由默认材质绘制抗锯齿边缘。</summary>
+        private bool _drawEdgeCoverage;
+
         /// <summary>运行时用于重复提交当前批次的网格。</summary>
         private readonly ChartGeometryUpload _upload = new ChartGeometryUpload();
 
@@ -42,6 +48,34 @@ namespace JH
 
         /// <summary>此 Graphic 对应的批次位置。</summary>
         private int _batch;
+
+        /// <summary>根据图层的几何内容选择组合图的默认材质。</summary>
+        public override Material defaultMaterial
+        {
+            get
+            {
+                // 子批次读取根图层决定的材质，普通图层共享包内资产。
+                var source = _source ? _source : this;
+                if (!source._drawEdgeCoverage) return base.defaultMaterial;
+
+                // 首次绘制需要柔化的边缘时加载共享材质，并检查当前平台能否使用。
+                if (!_edgeCoverageMaterial)
+                    _edgeCoverageMaterial = Resources.Load<Material>("JChart/ChartGeometryEdgeCoverage");
+                return _edgeCoverageMaterial && _edgeCoverageMaterial.shader.isSupported
+                    ? _edgeCoverageMaterial : base.defaultMaterial;
+            }
+        }
+
+        /// <summary>当前图形是否同时使用默认材质和匹配的边缘顶点格式。</summary>
+        private bool UsesEdgeCoverage
+        {
+            get
+            {
+                // 自定义材质仍会收到原始图元的顶点通道。
+                var activeMaterial = material;
+                return _edgeCoverageMaterial && activeMaterial == _edgeCoverageMaterial;
+            }
+        }
 
         /// <summary>同一图层内的额外批次共用根组件的材质。</summary>
         public override Material material
@@ -96,8 +130,9 @@ namespace JH
         /// <summary>更新整个图层使用的基础材质。</summary>
         public override void SetMaterialDirty()
         {
-            // 子批次读取同一材质并继续由 uGUI 更新遮罩状态。
+            // 材质更换时同时更新遮罩和顶点格式，整个图层使用同一规则。
             base.SetMaterialDirty();
+            base.SetVerticesDirty();
             foreach (var graphic in _overflow) graphic.SetMaterialDirty();
         }
 
@@ -113,8 +148,8 @@ namespace JH
                 return;
             }
 
-            // 特效已经按实际输出分批，无需再次扩张顶点。
-            (source._presentation ?? source._displayed).SubmitBatch(_batch, _upload, canvasRenderer);
+            // 提交已有批次，按当前材质决定是否传入边缘参数。
+            (source._presentation ?? source._displayed).SubmitBatch(_batch, _upload, canvasRenderer, UsesEdgeCoverage);
         }
 
         /// <summary>按 uGUI 组件顺序生成 Mesh 特效，再分配 Canvas 批次。</summary>
@@ -122,10 +157,21 @@ namespace JH
         {
             // 先收集活动的标准特效，以及实现自定义网格接口的组件。
             _presentation = _displayed;
-            if (_displayed.BatchCount == 0) return;
             GetComponents(typeof(IMeshModifier), _modifiers);
             _modifiers.RemoveAll(component => component is BaseMeshEffect effect && !effect.IsActive());
-            if (_modifiers.Count == 0) return;
+
+            // 只有绘制线段或弧线的图层才需要边缘材质，网格特效使用原始几何。
+            bool hasMeshModifiers = _modifiers.Count != 0;
+            bool drawEdgeCoverage = _displayed.HasEdgeCoverage && !hasMeshModifiers;
+            if (_drawEdgeCoverage != drawEdgeCoverage)
+            {
+                // 下一次 Canvas 重建让根图层及子批次都使用对应材质。
+                _drawEdgeCoverage = drawEdgeCoverage;
+                SetMaterialDirty();
+            }
+
+            // 没有待处理的顶点或网格特效时可以直接使用原批次。
+            if (_displayed.BatchCount == 0 || !hasMeshModifiers) return;
 
             // 每个原始批次先执行完整的 uGUI 特效链，再将实际输出切成安全批次。
             if (_modified is null) _modified = new ChartGeometry();
@@ -182,7 +228,7 @@ namespace JH
         {
             // 追加 Graphic 和主 Graphic 读取同一份已经提交的缓冲。
             var source = _source ? _source : this;
-            (source._presentation ?? source._displayed).CopyBatch(_batch, vertices);
+            (source._presentation ?? source._displayed).CopyBatch(_batch, vertices, UsesEdgeCoverage);
         }
 
         /// <summary>创建能重用相同坐标原点的额外绘制组件。</summary>
