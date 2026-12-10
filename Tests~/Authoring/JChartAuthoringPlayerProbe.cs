@@ -39,6 +39,8 @@ public sealed class JChartAuthoringPlayerProbe : MonoBehaviour
         // 两个真实图表应同时使用网格图层和原有材质引用。
         int authoredObjects = 0;
         int styledBatches = 0;
+        int diamonds = 0;
+        int hexagons = 0;
         int visible = 0;
         foreach (var item in GetComponentsInChildren<Transform>(true))
         {
@@ -50,24 +52,33 @@ public sealed class JChartAuthoringPlayerProbe : MonoBehaviour
             // 展示出来的系列必须可以追溯到编译的定义。
             if (chart.Definition && chart.Series.Count == 1) visible++;
             foreach (var graphic in chart.GetComponentsInChildren<ChartGeometryGraphic>())
-                if (graphic.material == overriddenMaterial && HasMesh(graphic)) styledBatches++;
+            {
+                // 单枚图符的材质批次可以核查实际上传的轮廓三角形。
+                if (graphic.material != overriddenMaterial) continue;
+                int vertices = ReadVertexCount(graphic);
+                if (vertices < 3) continue;
+                styledBatches++;
+                if (vertices == 6) diamonds++;
+                if (vertices == 12) hexagons++;
+            }
         }
 
         // 统一记录实际图表和材质数，供两种 Unity 版本的外部脚本对照。
-        bool passed = authoredObjects == 0 && visible == 2 && styledBatches >= 2;
-        Debug.Log($"JCHART AUTHORING PLAYER charts={visible} materialBatches={styledBatches} editorObjects={authoredObjects} passed={passed}");
+        bool passed = authoredObjects == 0 && visible == 2 && styledBatches == 2 && diamonds == 1 && hexagons == 1;
+        Debug.Log($"JCHART AUTHORING PLAYER charts={visible} materialBatches={styledBatches} " +
+            $"diamonds={diamonds} hexagons={hexagons} editorObjects={authoredObjects} passed={passed}");
         Application.Quit(passed ? 0 : 1);
     }
 
-    /// <summary>检查该图层确实已提交包含有效顶点的网格。</summary>
+    /// <summary>读取该图层实际向 Canvas 上传的顶点数量。</summary>
     /// <param name="graphic">当前实际处于活动状态的渲染组件。</param>
-    /// <returns>图表分批网格含有可绘制顶点时返回 true。</returns>
-    private static bool HasMesh(ChartGeometryGraphic graphic)
+    /// <returns>可供 Canvas 绘制的顶点数，未提交时返回零。</returns>
+    private static int ReadVertexCount(ChartGeometryGraphic graphic)
     {
         // 旧版 Unity 通过库实际持有的上传网格验证顶点。
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         var upload = typeof(ChartGeometryGraphic).GetField("_upload", members)?.GetValue(graphic);
         var mesh = upload?.GetType().GetProperty("UploadedMesh", members)?.GetValue(upload) as Mesh;
-        return mesh && mesh.vertexCount >= 3;
+        return mesh ? mesh.vertexCount : 0;
     }
 }

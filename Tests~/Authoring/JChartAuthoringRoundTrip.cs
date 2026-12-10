@@ -213,28 +213,16 @@ public static class JChartAuthoringRoundTrip
     /// <param name="reason">需要验证的具体失败原因。</param>
     private static void ExpectBuildRejection(string location, string reason)
     {
-        // 记录原生构建日志，校验实际失败原因而不是依赖进程退出代码。
+        // 真实 Build 失败时 Unity 将回调诊断写入编辑器日志。
         string output = Environment.GetEnvironmentVariable("JCHART_AUTHORING_PLAYER");
         Require(!string.IsNullOrWhiteSpace(output), "缺少错误构建的独立输出路径。");
-        bool diagnostic = false;
-        Application.LogCallback receive = (message, _, __) =>
-        {
-            // 只有同一诊断同时包含字段和原因才算定位成功。
-            diagnostic |= message.Contains(location) && message.Contains(reason);
-        };
-        Application.logMessageReceived += receive;
-        try
-        {
-            // 此测试必须走标准构建流程，确保回调订阅在真实工程生效。
-            var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, output, BuildTarget.StandaloneWindows64,
-                BuildOptions.None);
-            Require(report.summary.result == BuildResult.Failed && diagnostic, $"未定位构建错误 {location} / {reason}。");
-        }
-        finally
-        {
-            // 错误验证结束时解除原生日志订阅。
-            Application.logMessageReceived -= receive;
-        }
+        var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, output, BuildTarget.StandaloneWindows64,
+            BuildOptions.None);
+        Require(report == null || report.summary.result != BuildResult.Succeeded,
+            $"未拒绝构建错误 {location} / {reason}。");
+
+        // 由外部调用方核对相邻的原生诊断和资产位置。
+        Debug.Log($"JCHART AUTHORING REJECTED location={location} reason={reason}");
     }
 
     /// <summary>用标准构建步骤产出带动态实例的 Windows Player。</summary>

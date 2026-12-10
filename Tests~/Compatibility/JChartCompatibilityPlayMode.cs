@@ -10,6 +10,9 @@ public static class JChartCompatibilityPlayMode
     /// <summary>使验证跨过 Unity 进入或退出 Play Mode 时的程序集重新加载。</summary>
     private const string ExitKey = "JChartCompatibilityPlayMode.Exit";
 
+    /// <summary>让编辑器启动时登记的导入和搜索任务先用完当前更新周期。</summary>
+    private static double _enterAfter;
+
     /// <summary>在测试进程内自动接收运行时回归的日志和模式变化。</summary>
     static JChartCompatibilityPlayMode()
     {
@@ -36,6 +39,19 @@ public static class JChartCompatibilityPlayMode
         EditorBuildSettings.scenes = scenes;
         EditorSceneManager.OpenScene(scenes[0].path);
         SessionState.SetInt(ExitKey, -1);
+
+        // 编辑器启动索引完成后再让验证组件接管场景日志。
+        _enterAfter = EditorApplication.timeSinceStartup + 2d;
+        EditorApplication.update += EnterAfterStartup;
+    }
+
+    /// <summary>等待正常的编辑器更新和资产处理完成后进入 Play Mode。</summary>
+    private static void EnterAfterStartup()
+    {
+        // 预留启动队列完成时间，避免把 Unity 自身的搜索初始化计入样例运行。
+        if (EditorApplication.timeSinceStartup < _enterAfter || EditorApplication.isUpdating || EditorApplication.isCompiling)
+            return;
+        EditorApplication.update -= EnterAfterStartup;
         EditorApplication.EnterPlaymode();
     }
 
