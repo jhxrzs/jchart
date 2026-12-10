@@ -49,10 +49,40 @@ float _ChartEffectAmount;
 #else
 // 图元标记与 ChartGeometry 的 UV0 约定一致。
 static const float FilledSectorMarker = 10.0;
+
+/// <summary>实心扇区径向边沿逆时针法线内缩时的标记基值。</summary>
+static const float FilledCounterclockwiseCut = 11.0;
+
+/// <summary>实心扇区径向边沿顺时针法线内缩时的标记基值。</summary>
+static const float FilledClockwiseCut = 12.0;
+
+/// <summary>实心扇区中参与径向边内缩的填充圆心标记。</summary>
+static const float FilledCutApex = 13.0;
+
+/// <summary>径向覆盖带中靠近填充区的圆心标记。</summary>
+static const float GapCutApex = -14.0;
 static const float RingAngleBias = 6.0;
 static const float MinimumRingMarker = 2.0;
+
+/// <summary>圆环径向边编码的下界。</summary>
+static const float MinimumRingCutMarker = 16.0;
+
+/// <summary>圆环径向边沿逆时针法线内缩时的弧角偏移。</summary>
+static const float RingCounterclockwiseCut = 20.0;
+
+/// <summary>圆环径向边沿顺时针法线内缩时的弧角偏移。</summary>
+static const float RingClockwiseCut = 30.0;
 static const float GapNormalAngleBias = 6.0;
 static const float MaximumGapEdgeMarker = -2.0;
+
+/// <summary>判断 UV0 是否记录了圆环半径与弧角。</summary>
+/// <param name="marker">UV0.z 中的图元标记。</param>
+/// <returns>该顶点是否属于圆环填充区。</returns>
+bool IsRingVertex(float marker)
+{
+    // 圆环的常规弧点与径向边端点各占一个编码区间。
+    return marker >= MinimumRingCutMarker || (marker >= MinimumRingMarker && marker < FilledSectorMarker);
+}
 #endif
 
 /// <summary>使用 Unity UI 的分段近似转换 Canvas 传入的 Gamma 顶点颜色。</summary>
@@ -72,8 +102,11 @@ half3 JChartUiGammaToLinear(half3 value)
 float2 GetJChartTextureUv(float4 uv)
 {
     #if !defined(JCHART_UI_LEGACY_STROKE)
+    // 实心扇区的覆盖带与填充区都在圆心采样纹理中心。
+    if (uv.z == FilledCutApex || uv.z == GapCutApex) return float2(0.5, 0.5);
+
     // 圆环复用了 UV0.xy 传输两个半径，纹理坐标按内外弧恢复。
-    if (uv.z >= MinimumRingMarker && uv.z < FilledSectorMarker)
+    if (IsRingVertex(uv.z))
         return uv.w < 0 ? float2(0, 0) : float2(1, 1);
     #endif
 
@@ -82,6 +115,56 @@ float2 GetJChartTextureUv(float4 uv)
 }
 
 #if !defined(JCHART_EDGE_COVERAGE_OFF)
+#if !defined(JCHART_UI_LEGACY_STROKE)
+/// <summary>计算两条径向边内缩半个屏幕像素后的圆心交点。</summary>
+/// <param name="position">扇区在 CPU 上的圆心位置。</param>
+/// <param name="angles">两条边内法线相对于横轴的弧度。</param>
+/// <param name="radius">扇区的实际外半径。</param>
+/// <returns>供填充区和两条覆盖带共用的局部位移。</returns>
+float2 GetSectorApexShift(float4 position, float2 angles, float radius)
+{
+    // 两条边以同一个圆心投影，各自换算屏幕半像素对应的局部距离。
+    float2 first = float2(cos(angles.x), sin(angles.x));
+    float2 last = float2(cos(angles.y), sin(angles.y));
+    float firstInset = GetEdgeExpansion(position, first, 0.5).x;
+    float lastInset = GetEdgeExpansion(position, last, 0.5).x;
+    float determinant = first.x * last.y - first.y * last.x;
+    float limit = min(radius * 0.25, 8.0);
+    float2 offset;
+
+    // 求两条内缩边的交点，让两条覆盖带在同一位置交会。
+    if (abs(determinant) > 0.001)
+    {
+        offset = (firstInset * float2(last.y, -last.x) - lastInset * float2(first.y, -first.x)) / determinant;
+    }
+    else
+    {
+        // 半圆使用共同法线，接近重合的反向法线继续共用原圆心。
+        float2 common = first + last;
+        float magnitude = length(common);
+        if (magnitude < 0.001) return 0;
+        float2 normal = common / magnitude;
+        offset = normal * max(firstInset, lastInset);
+    }
+
+    // 极窄扇区的交点停止在填充区内，避免尖角穿过外弧。
+    return offset * min(1.0, limit / max(length(offset), 0.00001));
+}
+
+/// <summary>求圆弧端点向扇区内缩时的局部位移。</summary>
+/// <param name="position">CPU 上的圆弧端点。</param>
+/// <param name="direction">从圆心到该端点的单位向量。</param>
+/// <param name="side">逆时针为正，顺时针为负。</param>
+/// <param name="limit">此端点在扇区内允许移动的距离。</param>
+/// <returns>沿径向边内法线的局部位移。</returns>
+float2 GetSectorCutInset(float4 position, float2 direction, float side, float limit)
+{
+    // 在屏幕中覆盖实际边界两侧，过窄的扇区按自身宽度限制内缩。
+    float2 inward = float2(-direction.y, direction.x) * side;
+    return inward * min(limit, GetEdgeExpansion(position, inward, 0.5).x);
+}
+#endif
+
 /// <summary>为带有描边参数的图元外扩顶点并输出覆盖数据。</summary>
 /// <param name="position">允许在轮廓法线方向外扩的原始位置。</param>
 /// <param name="uv">由图表网格传入的边缘参数。</param>
@@ -105,35 +188,61 @@ void ExpandJChartUiEdge(inout float4 position, float4 uv, out float4 edge, out f
         shape = 1;
     }
     #else
-    if (uv.z >= FilledSectorMarker)
+    if (uv.z == FilledCutApex || uv.z == GapCutApex)
     {
-        // 圆心维持原位，外缘按实际半径扩张一个候选像素。
+        // 两条覆盖带的内端与扇区填充区使用同一个圆心交点。
+        float2 offset = GetSectorApexShift(position, uv.xy, uv.w);
+        position.xy += offset;
+        bool feather = uv.z == GapCutApex;
+        edge = feather ? float4(1, 0, 0, 0) : float4(offset, 0, uv.w);
+        shape = feather ? 3 : 2;
+    }
+    else if (IsRingVertex(uv.z))
+    {
+        // 常规圆环以有符号半径区分内外，径向端点兼用其绝对值记录内缩上限。
+        bool cut = uv.z >= MinimumRingCutMarker;
+        bool clockwise = uv.z > (RingCounterclockwiseCut + RingClockwiseCut) * 0.5;
+        float bias = cut ? (clockwise ? RingClockwiseCut : RingCounterclockwiseCut) : RingAngleBias;
+        float angle = uv.z - bias;
+        float2 direction = float2(cos(angle), sin(angle));
+        bool inner = uv.w < 0;
+        float radius = inner ? uv.x : uv.y;
+
+        // 内外弧沿径向外扩，有缝端点再沿径向边的内法线移动。
+        float expansion = GetEdgeExpansion(position, direction, 1.0).x;
+        expansion = inner ? -min(expansion, radius) : expansion;
+        float2 inset = cut ? GetSectorCutInset(position, direction, clockwise ? -1.0 : 1.0, abs(uv.w)) : 0;
+        position.xy += direction * expansion + inset;
+        edge = float4(direction * (radius + expansion) + inset, uv.xy);
+        shape = 2;
+    }
+    else if (uv.z >= FilledSectorMarker)
+    {
+        // 常规圆心维持原位，外缘按实际半径扩张一个候选像素。
         float2 direction = uv.xy * 2.0 - 1.0;
         float expansion = dot(direction, direction) > 0.25
             ? GetEdgeExpansion(position, direction, 1.0).x : 0;
-        position.xy += direction * expansion;
-        edge = float4(direction * (uv.w + expansion), 0, uv.w);
-        shape = 2;
-    }
-    else if (uv.z >= MinimumRingMarker)
-    {
-        // 圆环内外弧朝相反方向外扩，保留实际的内外半径。
-        float angle = uv.z - RingAngleBias;
-        float2 direction = float2(cos(angle), sin(angle));
-        float expansion = GetEdgeExpansion(position, direction, 1.0).x;
-        expansion = uv.w < 0 ? -min(expansion, -uv.w) : expansion;
-        position.xy += direction * expansion;
-        edge = float4(direction * (abs(uv.w) + expansion), uv.xy);
+        float2 inset = 0;
+
+        // 有缝扇区的首尾从圆弧位置内缩，和覆盖带的内侧相接。
+        if (uv.z >= FilledCounterclockwiseCut)
+        {
+            bool clockwise = uv.z >= FilledClockwiseCut;
+            float marker = clockwise ? FilledClockwiseCut : FilledCounterclockwiseCut;
+            inset = GetSectorCutInset(position, direction, clockwise ? -1.0 : 1.0, (uv.z - marker) * uv.w);
+        }
+        position.xy += direction * expansion + inset;
+        edge = float4(direction * (uv.w + expansion) + inset, 0, uv.w);
         shape = 2;
     }
     else if (uv.z < MaximumGapEdgeMarker)
     {
-        // 真实间隔中只外扩覆盖带的外侧，并保留相邻扇区间的背景。
+        // 覆盖带横跨真实边界，负值为实色内侧，零和正值为透明外侧。
         float angle = -uv.z - GapNormalAngleBias;
         float2 normal = float2(cos(angle), sin(angle));
-        float padding = min(uv.w, GetEdgeExpansion(position, normal, 1.0).x);
-        position.xy += normal * padding;
-        edge.x = uv.w > 0 ? 0.0 : 1.0;
+        float padding = min(abs(uv.w), GetEdgeExpansion(position, normal, 0.5).x);
+        position.xy += normal * sign(uv.w) * padding;
+        edge.x = uv.w < 0 ? 1.0 : 0.0;
         shape = 3;
     }
     else if (dot(uv.zw, uv.zw) > 0.25)
@@ -157,7 +266,7 @@ float GetJChartUiCoverage(float4 edge, float shape)
     #if !defined(JCHART_UI_LEGACY_STROKE)
     if (shape > 2.5)
     {
-        // 覆盖带从原始边界的实色平滑过渡到透明。
+        // 径向边从边界内的实色过渡到边界外的透明。
         return saturate(edge.x);
     }
 

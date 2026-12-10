@@ -25,11 +25,32 @@ namespace JH
         /// <summary>UV0.z 中标记实心扇区的固定值。</summary>
         private const float FilledSectorMarker = 10f;
 
+        /// <summary>实心扇区起止边沿逆时针法线内缩时的标记基值。</summary>
+        private const float FilledCounterclockwiseCut = 11f;
+
+        /// <summary>实心扇区起止边沿顺时针法线内缩时的标记基值。</summary>
+        private const float FilledClockwiseCut = 12f;
+
+        /// <summary>实心扇区填充区与径向覆盖带共同使用的圆心标记。</summary>
+        private const float FilledCutApex = 13f;
+
+        /// <summary>覆盖带靠近填充区的圆心顶点标记。</summary>
+        private const float GapCutApex = -14f;
+
         /// <summary>UV0.z 中将圆环弧角与线段法线区分开的偏移。</summary>
         private const float RingAngleBias = 6f;
 
         /// <summary>UV0.z 中圆环编码的下界。</summary>
         private const float MinimumRingMarker = 2f;
+
+        /// <summary>圆环径向边编码的下界。</summary>
+        private const float MinimumRingCutMarker = 16f;
+
+        /// <summary>圆环径向边沿逆时针法线内缩时的弧角偏移。</summary>
+        private const float RingCounterclockwiseCut = 20f;
+
+        /// <summary>圆环径向边沿顺时针法线内缩时的弧角偏移。</summary>
+        private const float RingClockwiseCut = 30f;
 
         /// <summary>将间隔边缘的法线角写入 UV0.z 的独立负值区间。</summary>
         private const float GapNormalAngleBias = 6f;
@@ -213,18 +234,45 @@ namespace JH
             int maximum = Mathf.Clamp(Mathf.CeilToInt(outerRadius * 0.45f), 32, 144);
             int segments = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(sweep) * maximum / 360f));
             float step = sweep / segments;
+
+            // 两侧各留下独立的内缩与外扩余量，过窄的扇区和间隔也保持可见。
+            bool separateEdges = gapDegrees > 0f && Mathf.Abs(sweep) < 360f;
+            float trimRatio = separateEdges ? Mathf.Tan(Mathf.Min(Mathf.Abs(sweep), 90f) * Mathf.Deg2Rad * 0.5f) * 0.5f : 0f;
+            float directionSign = Mathf.Sign(sweep);
+            var apexAngles = Vector2.zero;
+            if (separateEdges && innerRadius == 0f)
+            {
+                // 中心向两条边的内法线求交，两个覆盖带共享移动后的顶点。
+                var firstRay = RadialMath.Direction(start);
+                var lastRay = RadialMath.Direction(start + step * segments);
+                apexAngles = new Vector2(GetSectorEdgeNormalAngle(firstRay, directionSign),
+                    GetSectorEdgeNormalAngle(lastRay, -directionSign));
+            }
+
+            // 实心扇区与圆环分别保留原有的圆弧插值数据。
             if (innerRadius == 0f)
             {
-                // 实心扇区共享中心与相邻边缘的顶点。
+                // 有缝扇区的中心记录两条内法线，无缝时继续共享原始圆心。
                 var fill = GetBatch(segments + 2);
+                fill.HasSectorCuts |= separateEdges;
                 int first = fill.Vertices.Count;
-                fill.AddCoverageVertex(center, color, Vector2.one * 0.5f, new Vector2(FilledSectorMarker, outerRadius));
+                fill.AddCoverageVertex(center, color, separateEdges ? apexAngles : Vector2.one * 0.5f,
+                    new Vector2(separateEdges ? FilledCutApex : FilledSectorMarker, outerRadius));
                 for (int index = 0; index <= segments; index++)
                 {
-                    // 圆弧端点也能被下一条三角形共享。
+                    // 只给圆弧首尾顶点编码径向边方向，内部三角形继续共享顶点。
                     var direction = RadialMath.Direction(start + step * index);
+                    float marker = FilledSectorMarker;
+                    if (separateEdges && (index == 0 || index == segments))
+                    {
+                        // 起点与终点的内法线位于相反侧。
+                        bool counterclockwise = (index == 0) == (directionSign > 0f);
+                        marker = (counterclockwise ? FilledCounterclockwiseCut : FilledClockwiseCut) + trimRatio;
+                    }
+
+                    // 保留原来的扇区纹理坐标及三角形绕序。
                     fill.AddCoverageVertex(center + direction * outerRadius, color, (direction + Vector2.one) * 0.5f,
-                        new Vector2(FilledSectorMarker, outerRadius));
+                        new Vector2(marker, outerRadius));
                     if (index > 0) fill.AddTriangle(first, first + index, first + index + 1);
                 }
             }
@@ -232,18 +280,29 @@ namespace JH
             {
                 // 圆环扇区共享前后角度的内外顶点。
                 var band = GetBatch((segments + 1) * 2);
+                band.HasSectorCuts |= separateEdges;
                 int corner = band.Vertices.Count;
                 var radii = new Vector2(innerRadius, outerRadius);
                 for (int index = 0; index <= segments; index++)
                 {
-                    // 由当前角度编码两条弧的共同方向，并用有符号半径区分内外边。
-                    float angle = start + step * index;
-                    var direction = RadialMath.Direction(angle);
-                    float angleInRadians = Mathf.Atan2(direction.y, direction.x) + RingAngleBias;
+                    // 内外弧共享方向。有缝的两端以有符号内缩上限代替有符号半径。
+                    var direction = RadialMath.Direction(start + step * index);
+                    float angle = Mathf.Atan2(direction.y, direction.x);
+                    float bias = RingAngleBias;
+                    float trim = 1f;
+                    if (separateEdges && (index == 0 || index == segments))
+                    {
+                        // 选中当前端点的内法线，着色器按内外半径换算内缩上限。
+                        bool counterclockwise = (index == 0) == (directionSign > 0f);
+                        bias = counterclockwise ? RingCounterclockwiseCut : RingClockwiseCut;
+                        trim = trimRatio;
+                    }
+
+                    // 标记和有符号距离仍位于 UV0 的后两个分量。
                     band.AddCoverageVertex(center + direction * innerRadius, color, radii,
-                        new Vector2(angleInRadians, -innerRadius));
+                        new Vector2(angle + bias, -innerRadius * trim));
                     band.AddCoverageVertex(center + direction * outerRadius, color, radii,
-                        new Vector2(angleInRadians, outerRadius));
+                        new Vector2(angle + bias, outerRadius * trim));
                     if (index == 0) continue;
 
                     // 每个环形区段只使用两条新的三角形索引。
@@ -253,44 +312,65 @@ namespace JH
                 }
             }
 
-            // 只有实际留缝的扇区需要柔化径向边，邻接扇区的共边继续实心拼接。
-            if (gapDegrees <= 0f || Mathf.Abs(sweep) >= 360f) return;
+            // 两条覆盖带都从填充区过渡到留缝，未留缝的共边仍直接拼接。
+            if (!separateEdges) return;
             float gapLimit = Mathf.Tan(gapDegrees * Mathf.Deg2Rad * 0.5f) * 0.5f;
-            float side = Mathf.Sign(sweep);
-            AddSectorGapEdge(center, innerRadius, outerRadius, RadialMath.Direction(start), -side, gapLimit, color);
+            AddSectorGapEdge(center, innerRadius, outerRadius, RadialMath.Direction(start), -directionSign,
+                trimRatio, gapLimit, apexAngles, color);
             AddSectorGapEdge(center, innerRadius, outerRadius, RadialMath.Direction(start + step * segments),
-                side, gapLimit, color);
+                directionSign, trimRatio, gapLimit, apexAngles, color);
         }
 
-        /// <summary>写入一条仅向实际间隔外扩的覆盖带。</summary>
+        /// <summary>写入横跨扇区径向边的覆盖带。</summary>
         /// <param name="center">当前扇区中心。</param>
         /// <param name="innerRadius">径向边的起点半径。</param>
         /// <param name="outerRadius">径向边的终点半径。</param>
         /// <param name="direction">由圆心指向所用边缘的单位向量。</param>
         /// <param name="side">扩张法线应朝顺时针或逆时针的符号。</param>
-        /// <param name="gapLimit">各半径可用于柔化的距离比例。</param>
+        /// <param name="trimRatio">扇区内侧在各半径允许的内缩比例。</param>
+        /// <param name="gapLimit">间隔内在各半径允许的外扩比例。</param>
+        /// <param name="apexAngles">实心扇区两条内法线的弧度。</param>
         /// <param name="color">扇区填充色。</param>
         private void AddSectorGapEdge(Vector2 center, float innerRadius, float outerRadius, Vector2 direction,
-            float side, float gapLimit, Color32 color)
+            float side, float trimRatio, float gapLimit, Vector2 apexAngles, Color32 color)
         {
             // 保留径向边原有的位置和 UV，法线角由着色器还原。
             var inner = center + direction * innerRadius;
             var outer = center + direction * outerRadius;
             var innerUv = innerRadius == 0f ? Vector2.one * 0.5f : Vector2.zero;
             var outerUv = innerRadius == 0f ? (direction + Vector2.one) * 0.5f : Vector2.one;
-            float normalAngle = Mathf.Atan2(direction.x * side, -direction.y * side);
-            float marker = -GapNormalAngleBias - normalAngle;
+            float marker = -GapNormalAngleBias - GetSectorEdgeNormalAngle(direction, side);
 
-            // 每对顶点在 CPU 上重合，正的外扩上限只赋给覆盖带外侧。
+            // CPU 上两侧仍使用原始位置，着色器用有符号距离区分过渡的内侧和外侧。
             var batch = GetBatch(4);
             int first = batch.Vertices.Count;
-            var rim = new Vector2(marker, 0f);
-            batch.AddCoverageVertex(inner, color, innerUv, rim);
-            batch.AddCoverageVertex(outer, color, outerUv, rim);
+            if (innerRadius == 0f)
+            {
+                // 圆心的内侧端点与实心填充共用同一套移动参数。
+                batch.AddCoverageVertex(inner, color, apexAngles, new Vector2(GapCutApex, outerRadius));
+            }
+            else
+            {
+                // 圆环内孔的端点使用与外弧相同的法线编码。
+                batch.AddCoverageVertex(inner, color, innerUv, new Vector2(marker, -innerRadius * trimRatio));
+            }
+
+            // 径向边的外侧在间隔内结束，两边保留各自的纹理坐标。
+            batch.AddCoverageVertex(outer, color, outerUv, new Vector2(marker, -outerRadius * trimRatio));
             batch.AddCoverageVertex(outer, color, outerUv, new Vector2(marker, outerRadius * gapLimit));
             batch.AddCoverageVertex(inner, color, innerUv, new Vector2(marker, innerRadius * gapLimit));
             batch.AddTriangle(first, first + 1, first + 2);
             batch.AddTriangle(first, first + 2, first + 3);
+        }
+
+        /// <summary>取得扇区径向边指定一侧的单位法线角度。</summary>
+        /// <param name="ray">由圆心指向该边的单位向量。</param>
+        /// <param name="side">逆时针为正，顺时针为负。</param>
+        /// <returns>法线与横轴的夹角，单位为弧度。</returns>
+        private static float GetSectorEdgeNormalAngle(Vector2 ray, float side)
+        {
+            // 将径向单位向量旋转九十度，再取得法线的角度。
+            return Mathf.Atan2(ray.x * side, -ray.y * side);
         }
 
         /// <summary>将一个几何批次交给对应的 uGUI Graphic。</summary>
@@ -343,8 +423,8 @@ namespace JH
             var bounds = batch.Bounds;
             if (useEdgeCoverage && batch.HasEdgeCoverage)
             {
-                // 包围盒尺寸等于两侧外扩量之和。
-                const float padding = ChartEdgeCoverage.MaximumLocalExpansion * 2f;
+                // 有缝扇区的端点同时沿圆弧和径向边移动，为两个方向各预留外扩量。
+                float padding = ChartEdgeCoverage.MaximumLocalExpansion * (batch.HasSectorCuts ? 4f : 2f);
                 bounds.Expand(new Vector3(padding, padding, 0f));
             }
             mesh.Submit(batch.GetVertices(useEdgeCoverage), batch.Indices, bounds, renderer);
@@ -387,6 +467,9 @@ namespace JH
             /// <summary>这一批是否包含抗锯齿着色器使用的额外顶点信息。</summary>
             internal bool HasEdgeCoverage { get; private set; }
 
+            /// <summary>这一批是否有同时沿圆弧和径向边移动的顶点。</summary>
+            internal bool HasSectorCuts { get; set; }
+
             /// <summary>写入阶段累计的局部包围盒下界。</summary>
             private Vector2 _minimum;
 
@@ -412,6 +495,7 @@ namespace JH
                 Vertices.Clear();
                 Indices.Clear();
                 HasEdgeCoverage = false;
+                HasSectorCuts = false;
                 _verticesWithoutEdgeCoverage?.Clear();
                 _depthMinimum = _depthMaximum = 0f;
             }
@@ -588,11 +672,21 @@ namespace JH
             /// <returns>保留原位置、颜色和原先纹理坐标的顶点。</returns>
             internal PackedVertex WithoutEdgeCoverage()
             {
-                // 普通图元已经是兼容格式，环形图按内外边恢复原有 UV。
+                // 只在抗锯齿参数覆盖了原始纹理坐标时还原。
                 if (_uv0.z == 0f && _uv0.w == 0f) return this;
-                var uv = _uv0.z >= MinimumRingMarker && _uv0.z < FilledSectorMarker
-                    ? (_uv0.w < 0f ? Vector2.zero : Vector2.one)
-                    : new Vector2(_uv0.x, _uv0.y);
+                var uv = new Vector2(_uv0.x, _uv0.y);
+                if (_uv0.z == FilledCutApex || _uv0.z == GapCutApex)
+                {
+                    // 实心扇区的圆心位于纹理中心。
+                    uv = Vector2.one * 0.5f;
+                }
+                else if (_uv0.z >= MinimumRingCutMarker || (_uv0.z >= MinimumRingMarker && _uv0.z < FilledSectorMarker))
+                {
+                    // 圆环的负值对应内弧，正值对应外弧。
+                    uv = _uv0.w < 0f ? Vector2.zero : Vector2.one;
+                }
+
+                // 普通材质沿用未外扩的几何位置。
                 return new PackedVertex(_position, _color, uv);
             }
 

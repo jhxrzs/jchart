@@ -153,6 +153,10 @@ public sealed class ChartFeed : MonoBehaviour
 
 JChart 的折线和组合图边缘着色器基于 Unity 的 `UI/Default`。材质沿用 uGUI 的纹理、颜色、模板遮罩和矩形软裁切。内置材质默认开启边缘抗锯齿。
 
+描边和圆弧按屏幕像素估算轮廓的覆盖面积。有间隔的饼图、圆环和玫瑰图在径向边两侧过渡，原有扇区间距和拾取范围仍按图表设置计算。
+
+漏斗等多边形填充、投影到 UI 的 3D 图表面由 Unity 光栅化。项目使用相机渲染 Canvas 时，可用渲染目标支持的 MSAA 平滑这些三角形边缘。`Screen Space - Overlay` 直接绘制 UI，不经过场景相机。
+
 - 单个材质可在 Inspector 勾选 **Disable Edge Antialiasing**。复制内置材质后再修改，便于单独控制使用该副本的图层。
 - 运行时用 `JH.ChartEdgeCoverage.Enabled = false;` 全局关闭，设回 `true` 后按各材质的设置绘制。
 
