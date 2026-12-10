@@ -162,9 +162,11 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
                 lineMaterial.GetTextureOffset("_MainTex") == textureOffset,
                 "edge coverage switch preserves stroke material properties");
 
-            // 两个内置 Shader 都保留 UI/Default 的 Sprite Atlas 兼容标记和模板属性。
-            Check(geometryMaterial && lineMaterial.GetTag("CanUseSpriteAtlas", false) == "True" &&
-                geometryMaterial.GetTag("CanUseSpriteAtlas", false) == "True" &&
+            // 使用本版本 Player 的 UI/Default 核对可读标签，同时检查材质实际暴露的属性。
+            var defaultMaterial = Canvas.GetDefaultCanvasMaterial();
+            var atlasTag = defaultMaterial.GetTag("CanUseSpriteAtlas", false);
+            Check(geometryMaterial && lineMaterial.GetTag("CanUseSpriteAtlas", false) == atlasTag &&
+                geometryMaterial.GetTag("CanUseSpriteAtlas", false) == atlasTag &&
                 geometryMaterial.HasProperty("_StencilReadMask") && geometryMaterial.HasProperty("_DisableEdgeCoverage") &&
                 lineMaterial.HasProperty("_DisableEdgeCoverage"), "edge coverage materials expose native UI controls");
         }
