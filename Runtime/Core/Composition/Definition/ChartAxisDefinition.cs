@@ -20,7 +20,7 @@ namespace JH
         [SerializeField] private Vector2 range = Vector2.up;
 
         /// <summary>自动生成的数值刻度数量。</summary>
-        [SerializeField, Min(2)] private int tickCount = 5;
+        [SerializeField, Range(0, 20)] private int tickCount = 5;
 
         /// <summary>用于数值刻度的可选数字格式。</summary>
         [SerializeField] private string numberFormat;
@@ -63,8 +63,8 @@ namespace JH
         {
             // 在安装之前检查格式和固定范围，错误可以直接指向此轴。
             if (fixedRange && (!ChartRuntimeCompatibility.IsFinite(range.x) ||
-                !ChartRuntimeCompatibility.IsFinite(range.y) || range.x == range.y))
-                throw new InvalidOperationException($"坐标轴 {id} 的固定范围需要两个不同的有限值。");
+                !ChartRuntimeCompatibility.IsFinite(range.y)))
+                throw new InvalidOperationException($"坐标轴 {id} 的固定范围需要两个有限值。");
             var axis = new ChartAxis(id, side) { TickCount = tickCount };
             if (fixedRange) axis.FixedRange = range;
             if (!string.IsNullOrEmpty(numberFormat))

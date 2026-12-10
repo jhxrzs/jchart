@@ -85,11 +85,46 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
     {
         // 使用场景实际绑定的滚动写入器与图形。
         yield return new WaitForSecondsRealtime(0.25f);
-        var chart = FindSceneObject<Vector2LineChart>();
         var sample = FindSceneObject<TestChart>();
-        Check(chart && sample && chart.Data.Count >= 2 && FindSceneObject<EventSystem>() &&
-            FindSceneObject<TextMeshProUGUI>(), "line first display and scene references");
-        if (!chart || !sample) yield break;
+        Check(sample && sample.AuthoredChart && sample.AuthoredChart.Definition &&
+            VisibleBatches(sample.AuthoredChart) > 0 && FindSceneObject<EventSystem>() &&
+            FindSceneObject<TextMeshProUGUI>(), "authored line first display");
+        if (!sample || !sample.AuthoredChart) yield break;
+
+        // 已编译图表接收同一系列的连续新采样。
+        var series = sample.AuthoredChart.GetSeries("signal") as LineSeries<LineRecord>;
+        Check(series != null && series.Data.Count == TestChart.WindowSampleCount, "authored rolling window");
+        if (series != null)
+        {
+            // 记录实际窗口末端，再等待数个正常更新周期。
+            long last = series.Data[series.Data.Count - 1].Id;
+            yield return new WaitForSecondsRealtime(0.18f);
+            Check(series.Data.Count == TestChart.WindowSampleCount &&
+                series.Data[series.Data.Count - 1].Id > last, "authored line continuous updates");
+
+            // 清空与重画走系列数据入口，编译配置不会覆盖实时数据。
+            sample.enabled = false;
+            series.Clear();
+            yield return new WaitForSecondsRealtime(0.12f);
+            var lineLayer = sample.AuthoredChart.transform.Find(series.Name)?.GetComponent<ChartGeometryGraphic>();
+            var displayed = lineLayer ? typeof(ChartGeometryGraphic).GetField("_displayed", PrivateInstance)
+                ?.GetValue(lineLayer) : null;
+            int? batches = displayed?.GetType().GetProperty("BatchCount", PrivateInstance)?.GetValue(displayed) as int?;
+            Check(series.Data.Count == 0 && batches == 0, "authored line clear");
+            series.AddPoints(new[] { new LineRecord(1, Vector2.zero), new LineRecord(2, Vector2.one) });
+            yield return new WaitForSecondsRealtime(0.12f);
+            Check(series.Data.Count == 2 && VisibleBatches(sample.AuthoredChart) > 0, "authored line redraw");
+        }
+
+        // 单独启用场景保留的预制体，继续执行完整的既有渲染和交互回归。
+        var chart = typeof(TestChart).GetField("chart", PrivateInstance)?.GetValue(sample) as Vector2LineChart;
+        Check(chart, "legacy line prefab reference");
+        if (!chart) yield break;
+        sample.enabled = false;
+        sample.AuthoredChart.gameObject.SetActive(false);
+        chart.gameObject.SetActive(true);
+        for (int index = 0; index < TestChart.WindowSampleCount; index++) chart.AddPoint(TestChart.CreateWaveSample(index));
+        yield return new WaitForSecondsRealtime(0.15f);
 
         // 核查直接提交网格已绑定到可见 uGUI 渲染器。
         var render = chart.GetComponentInChildren<Vector2LineRender>();
@@ -207,7 +242,9 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
 
             // Overlay 在相机之外，即使项目宣称已处理也应该有自己的路径。
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            yield return new WaitForSecondsRealtime(0.12f);
+            Canvas.ForceUpdateCanvases();
+            line.Chart?.Refresh();
+            yield return new WaitForSecondsRealtime(0.18f);
             if (hardwareSamples > 1)
                 Check(line.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display",
                     "overlay keeps its own multisampling");
@@ -274,14 +311,47 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         // 初次加载时应有多组可切换显示的柱形。
         yield return new WaitForSecondsRealtime(0.2f);
         var sample = FindSceneObject<BarChartSample>();
-        var chart = FindSceneObject<Vector2BarChart>();
-        Check(sample && chart && chart.SeriesCount >= 2, "bar first display");
+        var authored = sample ? sample.AuthoredChart : null;
+        Check(authored && authored.Definition && authored.Series.Count >= 2 && VisibleBatches(authored) > 0,
+            "authored bar first display");
 
         // 验证默认动作由当前编辑器解析出的 Input System 实际启用。
         var input = FindSceneObject<InputSystemUIInputModule>();
         Check(input && input.actionsAsset && input.point != null && input.point.action.enabled,
             "bar version-native UI input");
-        if (!sample || !chart) yield break;
+        if (!sample || !authored) yield break;
+
+        // 控件通过已安装系列切换布局，原始类目及其图元绑定随轴方向移动。
+        var grid = authored.GetSeries("grid") as BarSeries<ChartBarRecord>;
+        Check(grid != null && authored.GetAxis("time")?.Categories[3].Label == "09:00", "authored bar category labels");
+        if (grid != null)
+        {
+            // 三种模式及横向、暂停均走真实的样例操作。
+            sample.ShowStacked();
+            yield return new WaitForSecondsRealtime(0.08f);
+            Check(grid.LayoutGroup.Mode == BarChartLayout.Stacked, "authored bar stacked");
+            sample.ShowPercentStacked();
+            yield return new WaitForSecondsRealtime(0.08f);
+            Check(grid.LayoutGroup.Mode == BarChartLayout.PercentStacked, "authored bar percent");
+            sample.ToggleOrientation();
+            sample.TogglePaused();
+            float before = grid.Data[3].Value;
+            yield return new WaitForSecondsRealtime(0.55f);
+            Check(grid.LayoutGroup.Orientation == BarChartOrientation.Horizontal &&
+                grid.Data[3].Value == before && VisibleBatches(authored) > 0, "authored bar horizontal and pause");
+        }
+
+        // 再用同一套测试场景检查旧版独立预制体的实际组件和布局入口。
+        var chart = typeof(BarChartSample).GetField("chart", PrivateInstance)?.GetValue(sample) as Vector2BarChart;
+        Check(chart, "legacy bar prefab reference");
+        if (!chart) yield break;
+        authored.gameObject.SetActive(false);
+        chart.gameObject.SetActive(true);
+        chart.SetCategoryLabels(new[] { "00:00", "03:00", "06:00", "09:00" });
+        chart.AddPoints(new[] { Vector2.up, Vector2.one, new Vector2(2, -1), new Vector2(3, 4) });
+        chart.SetSeries(1, "电池", Color.cyan, new[] { Vector2.up, Vector2.one });
+        yield return new WaitForSecondsRealtime(0.12f);
+        Check(chart.SeriesCount >= 2, "legacy bar first display");
 
         // 核对原始样例通过公开入口设置的类别文本。
         var getLabel = typeof(Vector2BarChart).GetMethod("GetCategoryLabel", PrivateInstance);

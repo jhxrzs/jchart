@@ -5,7 +5,7 @@ namespace JH
 {
     /// <summary>一条带稳定标识、轴坐标及缺测状态的折线记录。</summary>
     [Serializable]
-    public struct LineRecord
+    public struct LineRecord : IChartDefinitionRecord<LineRecord>
     {
         /// <summary>在折线各次刷新之间对应同一记录的编号。</summary>
         [SerializeField] private long id;
@@ -24,6 +24,14 @@ namespace JH
 
         /// <summary>此条记录是否缺测并需要断开曲线。</summary>
         public bool Missing => missing;
+
+        /// <summary>取得由实际折线系列保存的有类型记录。</summary>
+        /// <returns>包含身份、坐标与缺测状态的当前记录。</returns>
+        public LineRecord ToValue()
+        {
+            // 折线在编辑和运行时使用同一个输入类型。
+            return this;
+        }
 
         /// <summary>创建一条折线业务记录。</summary>
         /// <param name="id">记录独立的业务编号。</param>

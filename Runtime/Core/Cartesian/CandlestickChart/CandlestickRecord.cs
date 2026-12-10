@@ -5,7 +5,7 @@ namespace JH
 {
     /// <summary>在图表编辑层级中保存的一条开收盘行情记录。</summary>
     [Serializable]
-    public struct CandlestickRecord
+    public struct CandlestickRecord : IChartDefinitionRecord<CandlestickValue>
     {
         /// <summary>系列内用于保留业务关联的记录标识。</summary>
         [SerializeField] private long id;

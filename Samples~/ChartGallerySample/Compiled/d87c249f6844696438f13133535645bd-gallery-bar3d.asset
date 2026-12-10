@@ -1,0 +1,126 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-bar3d
+  m_EditorClassIdentifier:
+  axes: []
+  series:
+  - id: 0
+  styles: []
+  sourceHash: fUhfFC8ydYkO03KVpv25f1FWZL1opkmDNElQoOJxCxw=
+  references:
+    version: 1
+    00000000:
+      type: {class: Bar3DSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: shift
+        label: "\u7EBF\u8DEF\u4EA7\u91CF"
+        visible: 1
+        records:
+        - id: 2500
+          position: {x: 0, y: 27, z: 0}
+          label: "\u7EBF\u8DEF 1\uFF0C\u73ED\u6B21 1"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4292461399
+        - id: 2501
+          position: {x: 1, y: 45.307606, z: 0}
+          label: "\u7EBF\u8DEF 1\uFF0C\u73ED\u6B21 2"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4292461399
+        - id: 2502
+          position: {x: 2, y: 36.79453, z: 0}
+          label: "\u7EBF\u8DEF 1\uFF0C\u73ED\u6B21 3"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4292461399
+        - id: 2503
+          position: {x: 3, y: -8, z: 0}
+          label: "\u7EBF\u8DEF 1\uFF0C\u73ED\u6B21 4"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4292461399
+        - id: 2504
+          position: {x: 0, y: 47.98795, z: 1}
+          label: "\u7EBF\u8DEF 2\uFF0C\u73ED\u6B21 1"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4289712766
+        - id: 2505
+          position: {x: 1, y: 46.1684, z: 1}
+          label: "\u7EBF\u8DEF 2\uFF0C\u73ED\u6B21 2"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4289712766
+        - id: 2506
+          position: {x: 2, y: 23.592113, z: 1}
+          label: "\u7EBF\u8DEF 2\uFF0C\u73ED\u6B21 3"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4289712766
+        - id: 2507
+          position: {x: 3, y: 13.333399, z: 1}
+          label: "\u7EBF\u8DEF 2\uFF0C\u73ED\u6B21 4"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4289712766
+        - id: 2508
+          position: {x: 0, y: 54.27665, z: 2}
+          label: "\u7EBF\u8DEF 3\uFF0C\u73ED\u6B21 1"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4285641203
+        - id: 2509
+          position: {x: 1, y: 34.002834, z: 2}
+          label: "\u7EBF\u8DEF 3\uFF0C\u73ED\u6B21 2"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4285641203
+        - id: 2510
+          position: {x: 2, y: 18.119871, z: 2}
+          label: "\u7EBF\u8DEF 3\uFF0C\u73ED\u6B21 3"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4285641203
+        - id: 2511
+          position: {x: 3, y: 29.896338, z: 2}
+          label: "\u7EBF\u8DEF 3\uFF0C\u73ED\u6B21 4"
+          hasColor: 1
+          color:
+            serializedVersion: 2
+            rgba: 4285641203
+        View:
+          yaw: -29
+          pitch: -26
+          perspective: 1
+        UseFixedRange: 1
+        RangeMinimum: {x: -0.5, y: -15, z: -0.5}
+        RangeMaximum: {x: 3.5, y: 60, z: 2.5}
+        XAxisLabel: "\u73ED\u6B21"
+        YAxisLabel: "\u4EA7\u91CF"
+        ZAxisLabel: "\u7EBF\u8DEF"
+        Color:
+          serializedVersion: 2
+          rgba: 4291417189
+        Footprint: {x: 0.18, y: 0.21}

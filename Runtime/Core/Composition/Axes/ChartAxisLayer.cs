@@ -16,6 +16,12 @@ namespace JH
         /// <summary>刻度文字使用的颜色。</summary>
         private static readonly Color32 LabelColor = new Color32(171, 192, 211, 255);
 
+        /// <summary>提供此轴图层实际使用的文字配置。</summary>
+        private readonly PlotChart _chart;
+
+        /// <summary>上一次提交刻度使用的字体。</summary>
+        private TMP_FontAsset _font;
+
         /// <summary>轴线与网格使用的几何图层。</summary>
         private readonly ChartGeometryGraphic _graphic;
 
@@ -36,6 +42,7 @@ namespace JH
         internal ChartAxisLayer(PlotChart chart)
         {
             // 轴网格在系列下方，文字和外部 UI 可以各自继续叠放。
+            _chart = chart;
             var layer = chart.CreateLayer("Chart axes");
             layer.transform.SetAsFirstSibling();
             _graphic = layer.AddComponent<ChartGeometryGraphic>();
@@ -55,7 +62,9 @@ namespace JH
         internal void Submit(Dictionary<string, ChartAxis> axes, Rect plot)
         {
             // 高速序列更新而刻度不变时保留完整的轴网格和文字。
-            if (!NeedsUpdate(axes, plot)) return;
+            var font = _chart.LabelFont;
+            if (_font == font && !NeedsUpdate(axes, plot)) return;
+            _font = font;
 
             // 坐标轴和系列使用完全相同的绘图区。
             _labelCount = 0;
@@ -169,7 +178,7 @@ namespace JH
 
             // 使用与参考线相同的实际位置摆放刻度文字。
             if (_labelCount == _labels.Count) _labels.Add(new TickLabel(_graphic.transform));
-            _labels[_labelCount++].Set(axis, position + outward * 6f, value);
+            _labels[_labelCount++].Set(axis, position + outward * 6f, value, _font);
         }
 
         /// <summary>一次网格提交使用的完整轴状态。</summary>
@@ -246,8 +255,12 @@ namespace JH
             /// <param name="axis">拥有刻度的坐标轴。</param>
             /// <param name="position">标签应当对齐的坐标。</param>
             /// <param name="value">需要显示的轴值。</param>
-            internal void Set(ChartAxis axis, Vector2 position, float value)
+            /// <param name="font">图表上配置的字体资源。</param>
+            internal void Set(ChartAxis axis, Vector2 position, float value, TMP_FontAsset font)
             {
+                // 先配置实际字库，再更新标签内容。
+                if (font && Text.font != font) Text.font = font;
+
                 // 只有轴、值或格式变化时才生成新的文本。
                 if (!ReferenceEquals(_axis, axis) || _version != axis.LabelVersion || !_value.Equals(value))
                 {

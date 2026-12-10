@@ -26,7 +26,8 @@ namespace JH
                 foreach (var entry in EditorBuildSettings.scenes)
                 {
                     // 只检查此配置下实际启用的场景。
-                    if (!entry.enabled || string.IsNullOrEmpty(entry.path)) continue;
+                    if (!entry.enabled || string.IsNullOrEmpty(entry.path) ||
+                        !AssetDatabase.LoadAssetAtPath<SceneAsset>(entry.path)) continue;
                     ValidateSavedScene(entry.path);
 
                     // 校验这个场景引用的运行版预制体与相应设计资源。
@@ -91,7 +92,13 @@ namespace JH
             }
 
             // 无需改动用户当前打开的场景集合就能读取构建列表。
+#if UNITY_2021_3_OR_NEWER
             var preview = EditorSceneManager.OpenPreviewScene(path);
+#else
+            // 旧版 Unity 临时附加打开场景，并在核对后恢复工作区。
+            var previous = SceneManager.GetActiveScene();
+            var preview = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+#endif
             try
             {
                 // 旧版和新版 Unity 使用同一个配置校验入口。
@@ -101,7 +108,13 @@ namespace JH
             finally
             {
                 // 校验完成后关闭临时打开的场景。
+#if UNITY_2021_3_OR_NEWER
                 EditorSceneManager.ClosePreviewScene(preview);
+#else
+                // 恢复原来的活动场景，再关掉仅用于校验的附加场景。
+                if (previous.IsValid() && previous.isLoaded) SceneManager.SetActiveScene(previous);
+                EditorSceneManager.CloseScene(preview, true);
+#endif
             }
         }
 
@@ -113,7 +126,7 @@ namespace JH
             foreach (var component in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 // 一般场景实例中的对象引用不会指向 Project 内的预制体。
-                if (!component || component.GetComponentInParent<ChartAuthoring>(true)) continue;
+                if (!component || ChartAuthoringHierarchy.FindAncestor<ChartAuthoring>(component)) continue;
                 var property = new SerializedObject(component).GetIterator();
                 while (property.Next(true))
                 {

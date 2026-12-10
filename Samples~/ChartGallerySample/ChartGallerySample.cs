@@ -240,6 +240,7 @@ public sealed class ChartGallerySample : MonoBehaviour
         var page = _pages[index];
         var holder = Box("Current plot", _plotHost, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         _plot = holder.gameObject.AddComponent<PlotChart>();
+        _plot.LabelFont = sampleFont;
         ApplyPage(page);
         BindSpatialPage();
 

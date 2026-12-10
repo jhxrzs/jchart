@@ -13,7 +13,7 @@ namespace JH
             // 编辑时显示业务身份，用户可以直接找到它所属的数据记录。
             var element = (ChartElementAuthoring)target;
             var key = element.Key;
-            EditorGUILayout.LabelField("图元记录", $"{key.SeriesId} / {key.RecordId} / {key.Role}");
+            EditorGUILayout.LabelField("图元记录", $"{key.SeriesId} / {key.RecordId} / {ChartAuthoringHierarchy.RoleName(key.Role)}");
             serializedObject.Update();
 
             // 材质使用真实项目资产，拖入时应用到选中的图元。
@@ -25,7 +25,7 @@ namespace JH
                 EditorGUILayout.PropertyField(appearance.FindPropertyRelative("color"), new GUIContent("颜色"));
 
             // 从实际系列读取支持的形状类型。
-            var series = element.GetComponentInParent<ChartSeriesAuthoring>(true);
+            var series = ChartAuthoringHierarchy.FindAncestor<ChartSeriesAuthoring>(element);
             var shapeType = ChartDefinitionCompiler.GetShapeType(series ? series.Configuration : null, key.Role);
             if (shapeType != null)
             {
@@ -43,7 +43,7 @@ namespace JH
 
             // 保存并安排完整预览，重做同样会经过这条路径。
             if (!serializedObject.ApplyModifiedProperties()) return;
-            var source = element.GetComponentInParent<ChartAuthoring>(true);
+            var source = ChartAuthoringHierarchy.FindAncestor<ChartAuthoring>(element);
             if (source) source.NotifyChanged();
         }
 

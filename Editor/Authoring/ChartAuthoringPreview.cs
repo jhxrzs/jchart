@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace JH
 {
@@ -27,6 +29,7 @@ namespace JH
             EditorApplication.update += ProcessPending;
             EditorApplication.hierarchyChanged += QueueAll;
             Undo.undoRedoPerformed += QueueAll;
+            EditorSceneManager.sceneClosed += OnSceneClosed;
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
             AssemblyReloadEvents.beforeAssemblyReload += ClearAll;
         }
@@ -120,7 +123,7 @@ namespace JH
             // 图元只查找它当前所在的编辑树和自己的业务身份。
             chart = null;
             bounds = default;
-            var source = element.GetComponentInParent<ChartAuthoring>(true);
+            var source = ChartAuthoringHierarchy.FindAncestor<ChartAuthoring>(element);
             if (!source || !States.TryGetValue(source, out var state) || state.Bounds == null) return false;
             chart = state.Chart;
             return chart && state.Bounds.TryGetValue(element.Key, out bounds);
@@ -178,6 +181,17 @@ namespace JH
             // 关闭 Domain Reload 时同样从编译配置启动 Player 行为。
             if (state == PlayModeStateChange.ExitingEditMode) ClearAll();
             if (state == PlayModeStateChange.EnteredEditMode) QueueAll();
+        }
+
+        /// <summary>移除已经关闭的场景所拥有的预览状态。</summary>
+        /// <param name="scene">刚关闭的场景。</param>
+        private static void OnSceneClosed(Scene scene)
+        {
+            // 关闭场景时由 Unity 释放对象，预览缓存也应归还对应数据。
+            var closed = new List<ChartAuthoring>();
+            foreach (var source in States.Keys)
+                if (!source || source.gameObject.scene == scene) closed.Add(source);
+            foreach (var source in closed) States.Remove(source);
         }
 
         /// <summary>释放当前打开的场景所拥有的临时绘制图层。</summary>

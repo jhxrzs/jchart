@@ -73,24 +73,6 @@ namespace JH
             return value;
         }
 
-        /// <summary>读取折线记录的业务标识。</summary>
-        /// <param name="record">实际图表中的一条记录。</param>
-        /// <returns>这条记录的稳定编号。</returns>
-        protected override long ReadId(in LineRecord record)
-        {
-            // 连续点及其线段共用该标识。
-            return record.Id;
-        }
-
-        /// <summary>读取这条配置记录对应的实际业务数据。</summary>
-        /// <param name="record">已经保存的有类型数据。</param>
-        /// <returns>折线系列可以直接接收的记录。</returns>
-        protected override LineRecord ReadValue(in LineRecord record)
-        {
-            // 数据保持在同一类型中，以便交互读取原始值。
-            return record;
-        }
-
         /// <summary>取得有效折线点在二维轴上的坐标。</summary>
         /// <param name="point">包含缺测状态的原始记录。</param>
         /// <param name="axisPoint">可供折线显示的轴值。</param>

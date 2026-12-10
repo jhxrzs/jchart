@@ -10,6 +10,9 @@ namespace JH
         /// <summary>由持有图层负责创建和销毁的文字对象。</summary>
         private readonly Transform _parent;
 
+        /// <summary>提供系列文字所需的图表字体。</summary>
+        private readonly PlotChart _chart;
+
         /// <summary>可以被不同绘制状态重用的文字组件。</summary>
         private readonly List<TextMeshProUGUI> _items = new List<TextMeshProUGUI>();
 
@@ -22,6 +25,7 @@ namespace JH
         {
             // 文字跟随原图层的显示、隐藏及销毁状态。
             _parent = parent;
+            _chart = parent.GetComponentInParent<PlotChart>();
         }
 
         /// <summary>开始向当前图层写入该帧的标签。</summary>
@@ -45,6 +49,7 @@ namespace JH
             var label = _items[_count++];
 
             // 仅当文本变化时重建文字内容，位置随当前布局计算。
+            if (_chart && _chart.LabelFont && label.font != _chart.LabelFont) label.font = _chart.LabelFont;
             if (label.text != value) label.text = value;
             if (label.fontSize != size) label.fontSize = size;
             if (!((Color32)label.color).Equals(color)) label.color = color;

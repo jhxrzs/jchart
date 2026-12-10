@@ -25,24 +25,6 @@ namespace JH
             return new ChartScalarRecord(value, fallbackId);
         }
 
-        /// <summary>读取具名数值用于绑定图元的稳定标识。</summary>
-        /// <param name="record">保存于系列配置中的记录。</param>
-        /// <returns>业务记录标识。</returns>
-        protected override long ReadId(in ChartScalarRecord record)
-        {
-            // 记录顺序变化时继续沿用独立的标识。
-            return record.Id;
-        }
-
-        /// <summary>将 Inspector 记录转换回标准具名数值。</summary>
-        /// <param name="record">保存于系列配置中的记录。</param>
-        /// <returns>系列实际收到的业务数据。</returns>
-        protected override ChartValue ReadValue(in ChartScalarRecord record)
-        {
-            // 既有径向、仪表及三维系列共用该类型。
-            return record.ToValue();
-        }
-
         /// <summary>为现有系列提供标准具名数值。</summary>
         /// <param name="point">系列持有的原始数值。</param>
         /// <param name="result">供图表布局准备读取的数值。</param>

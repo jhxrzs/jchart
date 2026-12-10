@@ -5,7 +5,7 @@ namespace JH
 {
     /// <summary>在图表编辑层级中保存的一条二维热力格记录。</summary>
     [Serializable]
-    public struct HeatmapRecord
+    public struct HeatmapRecord : IChartDefinitionRecord<HeatmapValue>
     {
         /// <summary>系列内用于保留业务关联的记录标识。</summary>
         [SerializeField] private long id;

@@ -8,7 +8,7 @@ namespace JH
     /// <typeparam name="TValue">系列实际持有和处理的业务数据。</typeparam>
     [Serializable]
     public abstract class ChartPointSeriesDefinition<TRecord, TValue> : ChartSeriesDefinition
-        where TRecord : struct where TValue : struct
+        where TRecord : struct, IChartDefinitionRecord<TValue> where TValue : struct
     {
         /// <summary>由具体图种序列化的记录列表。</summary>
         protected abstract List<TRecord> SavedRecords { get; }
@@ -42,9 +42,9 @@ namespace JH
             foreach (var record in SavedRecords)
             {
                 // 验证图元绑定使用的身份，并将 Inspector 数据转换为业务类型。
-                long id = ReadId(in record);
+                long id = record.Id;
                 if (!ids.Add(id)) throw new InvalidOperationException($"系列 {Id} 的记录 {id} 重复。");
-                series.AddPoint(ReadValue(in record));
+                series.AddPoint(record.ToValue());
             }
             return series;
         }
@@ -60,14 +60,5 @@ namespace JH
         /// <returns>Inspector 可以独立编辑的记录。</returns>
         protected abstract TRecord StoreRecord(in TValue value, long fallbackId);
 
-        /// <summary>读取此条记录用于图元绑定的稳定身份。</summary>
-        /// <param name="record">保存在 Inspector 中的记录。</param>
-        /// <returns>当前系列内的唯一编号。</returns>
-        protected abstract long ReadId(in TRecord record);
-
-        /// <summary>将可保存的数据转换成真实的绘图输入。</summary>
-        /// <param name="record">保存在 Inspector 中的记录。</param>
-        /// <returns>经过图种处理之前的原始业务数据。</returns>
-        protected abstract TValue ReadValue(in TRecord record);
     }
 }

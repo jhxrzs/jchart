@@ -1,0 +1,100 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-bar-basic
+  m_EditorClassIdentifier:
+  axes:
+  - id: port
+    side: 0
+    fixedRange: 0
+    range: {x: 0, y: 1}
+    tickCount: 5
+    numberFormat:
+    categories:
+    - id: east
+      label: "\u4E1C\u533A"
+    - id: west
+      label: "\u897F\u533A"
+    - id: north
+      label: "\u5317\u533A"
+    - id: dock
+      label: "\u7801\u5934"
+  - id: count
+    side: 1
+    fixedRange: 1
+    range: {x: -16, y: 32}
+    tickCount: 7
+    numberFormat:
+    categories: []
+  series:
+  - id: 0
+  - id: 1
+  styles: []
+  sourceHash: 4oMd7z7APEdbU97vkTVx4C1kmt335LVZoO6E1zUO/bk=
+  references:
+    version: 1
+    00000000:
+      type: {class: BarSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: logged
+        label: "\u5B9E\u9645"
+        visible: 1
+        horizontalAxis: port
+        verticalAxis: count
+        groupId: bars
+        layout: 0
+        orientation: 0
+        widthRatio: 0.76
+        color:
+          serializedVersion: 2
+          rgba: 4123906665
+        records:
+        - id: 2941
+          category: east
+          value: 25
+        - id: 2942
+          category: west
+          value: -9
+        - id: 2943
+          category: north
+          value: 19
+        - id: 2944
+          category: dock
+          value: 14
+    00000001:
+      type: {class: BarSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: planned
+        label: "\u8BA1\u5212"
+        visible: 1
+        horizontalAxis: port
+        verticalAxis: count
+        groupId: bars
+        layout: 0
+        orientation: 0
+        widthRatio: 0.76
+        color:
+          serializedVersion: 2
+          rgba: 4126517392
+        records:
+        - id: 2951
+          category: east
+          value: 28
+        - id: 2952
+          category: west
+          value: -5
+        - id: 2953
+          category: north
+          value: 11
+        - id: 2954
+          category: dock
+          value: 21

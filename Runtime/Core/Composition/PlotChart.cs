@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -28,6 +29,24 @@ namespace JH
 
         /// <summary>绘图区为坐标轴和刻度标签预留的边距。</summary>
         [SerializeField] private PlotMargins plotPadding = new PlotMargins(56f, 56f, 24f, 36f);
+
+        /// <summary>坐标轴和系列标签使用的可选字库。</summary>
+        [SerializeField] private TMP_FontAsset labelFont;
+
+        /// <summary>读取或设置图表的轴与系列标签字体。</summary>
+        public TMP_FontAsset LabelFont
+        {
+            // 图层在下次提交时应用字体。
+            get => labelFont;
+            set
+            {
+                // 保持实际图层的文本与图表配置同步。
+                if (labelFont == value) return;
+                labelFont = value;
+                _forceSeriesPresentation = true;
+                RequestPlotRefresh();
+            }
+        }
 
         /// <summary>按绘制次序保存已经注册的系列。</summary>
         private readonly List<ChartSeries> _series = new List<ChartSeries>();

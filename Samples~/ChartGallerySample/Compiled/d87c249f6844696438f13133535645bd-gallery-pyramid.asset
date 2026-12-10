@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-pyramid
+  m_EditorClassIdentifier:
+  axes: []
+  series:
+  - id: 0
+  styles: []
+  sourceHash: H90Osl3XJNufDUoa6gbFwvHZbh5OwsksWm4k4CuT6a0=
+  references:
+    version: 1
+    00000000:
+      type: {class: Pyramid3DSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: capacity
+        label: "\u8F66\u573A\u5BB9\u91CF"
+        visible: 1
+        records:
+        - id: 2801
+          label: "\u5FEB\u901F"
+          value: 9
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 2802
+          label: "\u4F18\u5148"
+          value: 18
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 2803
+          label: "\u533A\u57DF"
+          value: 29
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 2804
+          label: "\u6563\u8D27"
+          value: 44
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        Measure: 1
+        Gap: 0.024
+        View:
+          yaw: -32
+          pitch: -18
+          perspective: 1

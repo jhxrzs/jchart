@@ -11,7 +11,7 @@ namespace JH
         {
             // 由 Unity 记录数组、类目和其他轴设置的修改。
             if (!DrawDefaultInspector()) return;
-            var source = ((ChartAxisAuthoring)target).GetComponentInParent<ChartAuthoring>(true);
+            var source = ChartAuthoringHierarchy.FindAncestor<ChartAuthoring>((ChartAxisAuthoring)target);
             if (source) source.NotifyChanged();
         }
     }

@@ -35,6 +35,16 @@ namespace JH
             return new ChartAxisBinding(horizontal, vertical);
         }
 
+        /// <summary>检查类目是否可以在指定坐标轴上按业务身份定位。</summary>
+        /// <param name="axisId">已经绑定的类目轴。</param>
+        /// <param name="categoryId">该轴中使用的类目。</param>
+        /// <returns>此类目位于该轴时返回 true。</returns>
+        internal bool HasCategory(string axisId, string categoryId)
+        {
+            // 使用现有轴索引，布局与编辑器校验对类目采用同一规则。
+            return _axes.TryGetValue(axisId, out var axis) && axis.TryGetCategoryPosition(categoryId, out _);
+        }
+
         /// <summary>查找或创建一组柱形共用的布局。</summary>
         /// <param name="id">为空时给当前系列创建独立的柱槽组。</param>
         /// <param name="axes">当前组共同使用的横纵轴。</param>

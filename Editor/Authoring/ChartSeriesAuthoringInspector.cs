@@ -12,6 +12,8 @@ namespace JH
         public override void OnInspectorGUI()
         {
             // 保留 Unity 对预制体属性覆盖、数组编辑和撤销的原生处理。
+            var sourceSeries = (ChartSeriesAuthoring)target;
+            string previousId = sourceSeries.Configuration?.Id;
             serializedObject.Update();
             var configuration = serializedObject.FindProperty("configuration");
             var previousSizes = ReadRecordCounts(configuration);
@@ -20,9 +22,11 @@ namespace JH
             if (!EditorGUI.EndChangeCheck()) return;
 
             // 集合增大时 Unity 会复制末尾项，给新增数据分配不同的编号。
-            IdentifyAddedRecords(configuration, previousSizes);
+            var elements = sourceSeries.GetComponentsInChildren<ChartElementAuthoring>(true);
+            IdentifyAddedRecords(configuration, previousSizes, elements);
             serializedObject.ApplyModifiedProperties();
-            var source = ((ChartSeriesAuthoring)target).GetComponentInParent<ChartAuthoring>(true);
+            UpdateElementSeriesIds(previousId, sourceSeries, elements);
+            var source = ChartAuthoringHierarchy.FindAncestor<ChartAuthoring>(sourceSeries);
             if (source) source.NotifyChanged();
         }
 
@@ -40,8 +44,9 @@ namespace JH
         /// <summary>给新增加的记录设置同一数组内未使用的稳定编号。</summary>
         /// <param name="configuration">本轮编辑的系列配置。</param>
         /// <param name="previousSizes">编辑前对应数组的记录数量。</param>
+        /// <param name="elements">编辑树中仍保留身份的图元。</param>
         private static void IdentifyAddedRecords(SerializedProperty configuration,
-            Dictionary<string, int> previousSizes)
+            Dictionary<string, int> previousSizes, ChartElementAuthoring[] elements)
         {
             // 只修改使用数值 id 的记录，轴标签等数组保留用户填写的值。
             WalkArrays(configuration, array =>
@@ -51,6 +56,14 @@ namespace JH
                     return;
                 var used = new HashSet<long>();
                 long next = 1;
+                foreach (var element in elements)
+                {
+                    // 未显示或暂时移除的记录仍然可能拥有手工外观。
+                    used.Add(element.Key.RecordId);
+                    if (element.Key.OtherRecordId != 0) used.Add(element.Key.OtherRecordId);
+                }
+
+                // 在同一输入集合内避免重用旧记录或图元的编号。
                 for (int index = 0; index < array.arraySize; index++)
                 {
                     // 新数据先使用原有记录之外的编号。
@@ -68,6 +81,29 @@ namespace JH
                     id.longValue = next++;
                 }
             });
+        }
+
+        /// <summary>系列业务 ID 改变时把已有图元绑定到同一个新 ID。</summary>
+        /// <param name="previousId">系列原先使用的标识。</param>
+        /// <param name="series">已经应用 Inspector 修改的系列。</param>
+        /// <param name="elements">需要检查归属的既有图元。</param>
+        private static void UpdateElementSeriesIds(string previousId, ChartSeriesAuthoring series,
+            ChartElementAuthoring[] elements)
+        {
+            // 有效的新身份沿用当前系列已建立的各个图元。
+            string nextId = series.Configuration?.Id;
+            if (string.IsNullOrWhiteSpace(nextId) || nextId == previousId) return;
+            foreach (var element in elements)
+            {
+                // 保留其它系列树中的对象，避免编辑嵌套图表时串改。
+                var key = element.Key;
+                if (key.SeriesId != previousId || ChartAuthoringHierarchy.FindAncestor<ChartSeriesAuthoring>(element) != series)
+                    continue;
+                Undo.RecordObject(element, "更新图元所属系列");
+                element.Configure(new ChartElementKey(nextId, key.RecordId, key.Role, key.Ordinal, key.OtherRecordId),
+                    element.Appearance);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(element);
+            }
         }
 
         /// <summary>访问具体系列设置中的数据数组。</summary>

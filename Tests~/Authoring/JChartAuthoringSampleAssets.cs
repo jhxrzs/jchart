@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using JH;
 using TMPro;
 using UnityEditor;
@@ -8,6 +7,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 
+/// <summary>从样例起始数据生成可编辑场景和实际配置资源。</summary>
 public static class JChartAuthoringSampleAssets
 {
     /// <summary>四个场景在独立验证工程内的标准导入目录。</summary>
@@ -42,6 +42,7 @@ public static class JChartAuthoringSampleAssets
         {
             // 新建的每页都有相同的初始绘图区尺寸和可见性的预览。
             var chart = MakePlot(canvas, label);
+            chart.LabelFont = font;
             var source = ChartAuthoringHierarchy.Create(chart, "gallery-" + id);
             foreach (var axis in recipe.Axes) ChartAuthoringHierarchy.AddAxis(source, axis);
             foreach (var series in recipe.Series) ChartAuthoringHierarchy.AddSeries(source, series);
@@ -86,8 +87,11 @@ public static class JChartAuthoringSampleAssets
         var scene = EditorSceneManager.OpenScene(SampleRoot + "CompositeChartSample/CompositeChartSample.unity");
         var sample = Find<CompositeChartSample>();
         var canvas = CreatePreviewCanvas(sample.transform, "组合图编辑预览");
-        MakeTitle(canvas, ReadFont(sample, "sampleFont"), "站点客流 · 编辑预览");
-        var source = ChartAuthoringHierarchy.Create(MakePlot(canvas, "双轴组合图"), "composite");
+        var font = ReadFont(sample, "sampleFont");
+        MakeTitle(canvas, font, "站点客流 · 编辑预览");
+        var chart = MakePlot(canvas, "双轴组合图");
+        chart.LabelFont = font;
+        var source = ChartAuthoringHierarchy.Create(chart, "composite");
         CompositeChartSample.CreateAuthoringData(axis => ChartAuthoringHierarchy.AddAxis(source, axis),
             series => ChartAuthoringHierarchy.AddSeries(source, series));
 
@@ -134,6 +138,7 @@ public static class JChartAuthoringSampleAssets
 
         // 使用现有样例字体，在图表上方留出悬停记录文字的位置。
         var latest = new SerializedObject(sample).FindProperty("latestValue").objectReferenceValue as TMP_Text;
+        if (latest) chart.LabelFont = latest.font;
         var hint = CreateText(chart.transform, "悬停读数", latest ? latest.font : null, string.Empty);
         var hintRect = (RectTransform)hint.transform;
         hintRect.anchorMin = Vector2.up;
@@ -160,6 +165,8 @@ public static class JChartAuthoringSampleAssets
         var sample = Find<BarChartSample>();
         var reference = new SerializedObject(sample).FindProperty("chart").objectReferenceValue as Component;
         var chart = ReplaceDefaultPlot(reference, "实时柱状图");
+        var reading = new SerializedObject(sample).FindProperty("latestValue").objectReferenceValue as TMP_Text;
+        if (reading) chart.LabelFont = reading.font;
         Bind(sample, "authoredChart", chart);
         var source = ChartAuthoringHierarchy.Create(chart, "realtime-bar");
 

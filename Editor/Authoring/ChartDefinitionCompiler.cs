@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using UnityEditor;
@@ -41,7 +42,7 @@ namespace JH
                 foreach (var element in entry.GetComponentsInChildren<ChartElementAuthoring>(true))
                 {
                     // 作者对象可以重命名和移动，实际绑定仍以系列和记录身份为准。
-                    if (element.GetComponentInParent<ChartSeriesAuthoring>() != entry || !BelongsTo(element, source)) continue;
+                    if (ChartAuthoringHierarchy.FindAncestor<ChartSeriesAuthoring>(element) != entry || !BelongsTo(element, source)) continue;
                     var key = element.Key;
                     if (key.SeriesId != entry.Configuration.Id || key.Ordinal < 0 || !keys.Add(key))
                         throw new InvalidOperationException($"{element.name} 的图元身份无效或重复。");
@@ -66,10 +67,17 @@ namespace JH
             try
             {
                 // 先校验实际运行时入口，再生成可用的版本摘要。
-                definition.SetContents(axes.ToArray(), series.ToArray(), styles.ToArray());
+                var savedAxes = axes.ConvertAll(axis => axis == null ? null :
+                    JsonUtility.FromJson<ChartAxisDefinition>(JsonUtility.ToJson(axis))).ToArray();
+                var savedSeries = series.ConvertAll(item =>
+                    (ChartSeriesDefinition)JsonUtility.FromJson(JsonUtility.ToJson(item), item.GetType())).ToArray();
+                var savedStyles = styles.ToArray();
+                definition.SetContents(savedAxes, savedSeries, savedStyles);
                 definition.Validate();
-                string fingerprint = ComputeHash(FormatVersion + EditorJsonUtility.ToJson(definition));
-                definition.SetContents(axes.ToArray(), series.ToArray(), styles.ToArray(), fingerprint);
+
+                // 摘要包含真实输入和资产引用，跳过 Unity 在序列化时维护的临时编号。
+                string fingerprint = ComputeHash(savedAxes, savedSeries, savedStyles);
+                definition.SetContents(savedAxes, savedSeries, savedStyles, fingerprint);
                 return definition;
             }
             catch
@@ -99,17 +107,55 @@ namespace JH
         private static bool BelongsTo(Component component, ChartAuthoring source)
         {
             // 通过父节点区分由其他预制体嵌套进来的图表。
-            return component.GetComponentInParent<ChartAuthoring>(true) == source;
+            return ChartAuthoringHierarchy.FindAncestor<ChartAuthoring>(component) == source;
         }
 
-        /// <summary>根据 Unity 的资产序列化内容计算编译来源摘要。</summary>
-        /// <param name="content">配置格式版本和本次生成的配置。</param>
+        /// <summary>根据轴、类型化数据和工程内的材质身份计算来源摘要。</summary>
+        /// <param name="axes">图表定义保存的坐标轴。</param>
+        /// <param name="series">图表定义保存的系列类型与数据。</param>
+        /// <param name="styles">具体数据图元配置的外观。</param>
         /// <returns>可在重新打开项目后重算的摘要。</returns>
-        private static string ComputeHash(string content)
+        private static string ComputeHash(IEnumerable<ChartAxisDefinition> axes,
+            IEnumerable<ChartSeriesDefinition> series, IEnumerable<ChartElementStyle> styles)
         {
-            // 让版本摘要独立于 .NET 每次运行分配的字符串散列。
+            // 实例编号只在一个编辑器会话有效，具体配置字段和资产 GUID 才能用于持久校验。
+            var text = new StringBuilder(FormatVersion);
+            foreach (var axis in axes) AppendField(text, JsonUtility.ToJson(axis));
+            text.Append('|');
+            foreach (var definition in series)
+            {
+                // 根对象以其实际类型序列化，避免写入 SerializeReference 临时引用编号。
+                AppendField(text, definition.GetType().FullName);
+                AppendField(text, JsonUtility.ToJson(definition));
+            }
+
+            // 项目材质通过稳定资源标识写入摘要，Unity 实例 ID 不参与计算。
+            text.Append('|');
+            foreach (var style in styles)
+            {
+                // 图元身份及已启用的外观共同组成设置。
+                AppendField(text, JsonUtility.ToJson(style.Key));
+                var color = style.Appearance.Color;
+                AppendField(text, color.HasValue ? ColorUtility.ToHtmlStringRGBA(color.Value) : string.Empty);
+                AppendField(text, style.Appearance.Shape?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+                if (style.Appearance.Material &&
+                    AssetDatabase.TryGetGUIDAndLocalFileIdentifier(style.Appearance.Material, out string guid, out long sub))
+                    AppendField(text, guid + "/" + sub.ToString(CultureInfo.InvariantCulture));
+                else AppendField(text, string.Empty);
+            }
+
+            // 让摘要独立于 .NET 每次运行分配的字符串散列。
             using (var hash = SHA256.Create())
-                return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(content)));
+                return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
+        }
+
+        /// <summary>将一个带有明确边界的字段加入待计算内容。</summary>
+        /// <param name="target">累计本轮输入的摘要文本。</param>
+        /// <param name="field">独立配置值或资源身份。</param>
+        private static void AppendField(StringBuilder target, string field)
+        {
+            // 字段长度保证内容即使包含分隔符也可以区分。
+            target.Append(field.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(field);
         }
     }
 }

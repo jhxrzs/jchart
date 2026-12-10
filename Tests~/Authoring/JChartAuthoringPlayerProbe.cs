@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Reflection;
 using JH;
 using UnityEngine;
 
@@ -28,6 +29,8 @@ public sealed class JChartAuthoringPlayerProbe : MonoBehaviour
     {
         // 同一个构建可以由用户直接打开检查画面。
         bool test = Array.IndexOf(Environment.GetCommandLineArgs(), "-jchart-authoring") >= 0;
+        // 直接校验原 Canvas 批次，确保两个图表确实用了项目材质。
+        if (test) ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = false;
         var clone = Instantiate(runtimePrefab, transform);
         ((RectTransform)clone.transform).anchoredPosition = new Vector2(120f, -170f);
         yield return new WaitForSecondsRealtime(0.4f);
@@ -47,12 +50,28 @@ public sealed class JChartAuthoringPlayerProbe : MonoBehaviour
             // 展示出来的系列必须可以追溯到编译的定义。
             if (chart.Definition && chart.Series.Count == 1) visible++;
             foreach (var graphic in chart.GetComponentsInChildren<ChartGeometryGraphic>())
-                if (graphic.material == overriddenMaterial && graphic.canvasRenderer.GetMesh()) styledBatches++;
+                if (graphic.material == overriddenMaterial && HasMesh(graphic)) styledBatches++;
         }
 
         // 统一记录实际图表和材质数，供两种 Unity 版本的外部脚本对照。
         bool passed = authoredObjects == 0 && visible == 2 && styledBatches >= 2;
         Debug.Log($"JCHART AUTHORING PLAYER charts={visible} materialBatches={styledBatches} editorObjects={authoredObjects} passed={passed}");
         Application.Quit(passed ? 0 : 1);
+    }
+
+    /// <summary>检查该图层确实已提交包含有效顶点的网格。</summary>
+    /// <param name="graphic">当前实际处于活动状态的渲染组件。</param>
+    /// <returns>图表分批网格含有可绘制顶点时返回 true。</returns>
+    private static bool HasMesh(ChartGeometryGraphic graphic)
+    {
+        // 旧版 Unity 通过库实际持有的上传网格验证顶点。
+#if UNITY_2021_3_OR_NEWER
+        var mesh = graphic.canvasRenderer.GetMesh();
+#else
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var upload = typeof(ChartGeometryGraphic).GetField("_upload", members)?.GetValue(graphic);
+        var mesh = upload?.GetType().GetProperty("UploadedMesh", members)?.GetValue(upload) as Mesh;
+#endif
+        return mesh && mesh.vertexCount >= 3;
     }
 }

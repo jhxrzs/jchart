@@ -1,0 +1,120 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-polar-scatter
+  m_EditorClassIdentifier:
+  axes: []
+  series:
+  - id: 0
+  styles: []
+  sourceHash: CTe6hZAH44u7NeN925vW6ktQ5mUUXeD+wKQx2T2ZM/k=
+  references:
+    version: 1
+    00000000:
+      type: {class: PolarSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: signal
+        label: "\u65B9\u4F4D\u89C2\u6D4B"
+        visible: 1
+        records:
+        - id: 1200
+          angle: 0
+          radius: 68
+          label: "\u65B9\u4F4D 0\xB0"
+        - id: 1201
+          angle: 18
+          radius: 71.2702
+          label: "\u65B9\u4F4D 18\xB0"
+        - id: 1202
+          angle: 36
+          radius: 71.044785
+          label: "\u65B9\u4F4D 36\xB0"
+        - id: 1203
+          angle: 54
+          radius: 73.68107
+          label: "\u65B9\u4F4D 54\xB0"
+        - id: 1204
+          angle: 72
+          radius: 55.678493
+          label: "\u65B9\u4F4D 72\xB0"
+        - id: 1205
+          angle: 90
+          radius: 38.379314
+          label: "\u65B9\u4F4D 90\xB0"
+        - id: 1206
+          angle: 108
+          radius: 51.390198
+          label: "\u65B9\u4F4D 108\xB0"
+        - id: 1207
+          angle: 126
+          radius: 66.46826
+          label: "\u65B9\u4F4D 126\xB0"
+        - id: 1208
+          angle: 144
+          radius: 67.58253
+          label: "\u65B9\u4F4D 144\xB0"
+        - id: 1209
+          angle: 162
+          radius: 75.273575
+          label: "\u65B9\u4F4D 162\xB0"
+        - id: 1210
+          angle: 180
+          radius: 74.51483
+          label: "\u65B9\u4F4D 180\xB0"
+        - id: 1211
+          angle: 198
+          radius: 50.449165
+          label: "\u65B9\u4F4D 198\xB0"
+        - id: 1212
+          angle: 216
+          radius: 40.47271
+          label: "\u65B9\u4F4D 216\xB0"
+        - id: 1213
+          angle: 234
+          radius: 55.162994
+          label: "\u65B9\u4F4D 234\xB0"
+        - id: 1214
+          angle: 252
+          radius: 62.261425
+          label: "\u65B9\u4F4D 252\xB0"
+        - id: 1215
+          angle: 270
+          radius: 67.03803
+          label: "\u65B9\u4F4D 270\xB0"
+        - id: 1216
+          angle: 288
+          radius: 80.13835
+          label: "\u65B9\u4F4D 288\xB0"
+        - id: 1217
+          angle: 306
+          radius: 71.78591
+          label: "\u65B9\u4F4D 306\xB0"
+        - id: 1218
+          angle: 324
+          radius: 46.88389
+          label: "\u65B9\u4F4D 324\xB0"
+        - id: 1219
+          angle: 342
+          radius: 45.056767
+          label: "\u65B9\u4F4D 342\xB0"
+        - id: 1220
+          angle: 360
+          radius: 55.66972
+          label: "\u65B9\u4F4D 360\xB0"
+        UseFixedMaximum: 1
+        Maximum: 100
+        Color:
+          serializedVersion: 2
+          rgba: 4284987644
+        ShowLine: 0
+        ShowMarkers: 1
+        ShowGrid: 1

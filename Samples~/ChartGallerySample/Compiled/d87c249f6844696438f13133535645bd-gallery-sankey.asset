@@ -1,0 +1,176 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-sankey
+  m_EditorClassIdentifier:
+  axes: []
+  series:
+  - id: 0
+  styles: []
+  sourceHash: vFqCuBuhd/S9YKiMq0CQCczfuwF5OOn/MbjUD2Na1xY=
+  references:
+    version: 1
+    00000000:
+      type: {class: SankeySeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: power
+        label: "\u7535\u529B\u5206\u914D"
+        visible: 1
+        nodes:
+        - id: 2401
+          key: wind
+          label: "\u98CE\u7535"
+          color:
+            serializedVersion: 2
+            rgba: 4290171742
+        - id: 2402
+          key: solar
+          label: "\u5149\u4F0F"
+          color:
+            serializedVersion: 2
+            rgba: 4285118709
+        - id: 2403
+          key: reserve
+          label: "\u5907\u7528\u7535\u6E90"
+          color:
+            serializedVersion: 2
+            rgba: 4293500338
+        - id: 2404
+          key: north
+          label: "\u5317\u90E8\u7535\u7F51"
+          color:
+            serializedVersion: 2
+            rgba: 4293044566
+        - id: 2405
+          key: south
+          label: "\u5357\u90E8\u7535\u7F51"
+          color:
+            serializedVersion: 2
+            rgba: 4291148633
+        - id: 2406
+          key: homes
+          label: "\u5C45\u6C11\u7528\u7535"
+          color:
+            serializedVersion: 2
+            rgba: 4293114992
+        - id: 2407
+          key: port
+          label: "\u6E2F\u53E3"
+          color:
+            serializedVersion: 2
+            rgba: 4289252716
+        - id: 2408
+          key: storage
+          label: "\u50A8\u80FD"
+          color:
+            serializedVersion: 2
+            rgba: 4289236965
+        links:
+        - id: 2451
+          from: wind
+          to: north
+          weight: 30
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2452
+          from: wind
+          to: south
+          weight: 10
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2453
+          from: solar
+          to: north
+          weight: 14
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2454
+          from: solar
+          to: south
+          weight: 20
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2455
+          from: reserve
+          to: south
+          weight: 11
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2456
+          from: north
+          to: homes
+          weight: 27
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2457
+          from: north
+          to: port
+          weight: 10
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2458
+          from: north
+          to: storage
+          weight: 7
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2459
+          from: south
+          to: homes
+          weight: 8
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2460
+          from: south
+          to: port
+          weight: 23
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0
+        - id: 2461
+          from: south
+          to: storage
+          weight: 10
+          label:
+          hasColor: 0
+          color:
+            serializedVersion: 2
+            rgba: 0

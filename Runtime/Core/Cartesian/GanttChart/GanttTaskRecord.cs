@@ -6,7 +6,7 @@ namespace JH
 {
     /// <summary>在图表编辑层级中保存的一条甘特任务记录。</summary>
     [Serializable]
-    public struct GanttTaskRecord
+    public struct GanttTaskRecord : IChartDefinitionRecord<GanttInterval>
     {
         /// <summary>系列内用于保留业务关联的记录标识。</summary>
         [SerializeField] private long id;

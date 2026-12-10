@@ -57,6 +57,14 @@ namespace JH
             if (!IsSourcePath(sourcePath) || !asset || asset.GetComponentsInChildren<ChartAuthoring>(true).Length == 0)
                 return null;
 
+            // 已导出的预制体只有来源或生成资源变化时才需要重写。
+            string outputPath = OutputPath(sourcePath, "Player.prefab");
+            string stamp = PrefabStamp(sourcePath);
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(outputPath);
+            var existingImporter = AssetImporter.GetAtPath(outputPath);
+            if (existing && existingImporter != null && existingImporter.userData == stamp &&
+                HasRuntimeDefinitions(existing)) return outputPath;
+
             // 使用隔离的预制体场景读取已保存的编辑对象和变体覆盖。
             var root = PrefabUtility.LoadPrefabContents(sourcePath);
             try
@@ -82,11 +90,9 @@ namespace JH
                         if (source) UnityEngine.Object.DestroyImmediate(source.gameObject);
 
                     // 缓存已保存的设计资源摘要，增量构建可据此定位过期的产物。
-                    var outputPath = OutputPath(sourcePath, "Player.prefab");
                     PrefabUtility.SaveAsPrefabAsset(root, outputPath, out bool saved);
                     if (!saved) throw new InvalidOperationException($"无法保存运行版预制体 {outputPath}。");
                     var importer = AssetImporter.GetAtPath(outputPath);
-                    string stamp = PrefabStamp(sourcePath);
                     if (importer != null && importer.userData != stamp)
                     {
                         // 只在构建来源改变时写入导入记录。
@@ -117,7 +123,7 @@ namespace JH
             {
                 // 核对实际 Player 持有的配置引用与作者对象的产物登记。
                 var compiled = source.Compiled;
-                string location = $"{scene.path} / {source.name}";
+                string location = $"{scene.path} / {source.Chart?.name ?? source.name}";
                 if (!compiled || !source.Chart || source.Chart.Definition != compiled)
                     throw new InvalidOperationException($"{location} 缺少图表编译产物，请保存场景。");
                 var current = ChartDefinitionCompiler.Compile(source);
@@ -158,8 +164,21 @@ namespace JH
             if (string.IsNullOrEmpty(data) || !data.StartsWith("JChart:", StringComparison.Ordinal)) return;
             var parts = data.Split(':');
             string input = parts.Length == 3 ? AssetDatabase.GUIDToAssetPath(parts[1]) : null;
-            if (string.IsNullOrEmpty(input) || PrefabStamp(input) != data)
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (string.IsNullOrEmpty(input) || PrefabStamp(input) != data || !HasRuntimeDefinitions(existing))
                 throw new InvalidOperationException($"{path} 的图表运行版预制体过期，请保存 {input}。");
+        }
+
+        /// <summary>检查运行版预制体的图表配置是否完整。</summary>
+        /// <param name="root">自动生成的预制体根对象。</param>
+        /// <returns>运行版拥有已编译图表且不含编辑树时返回 true。</returns>
+        private static bool HasRuntimeDefinitions(GameObject root)
+        {
+            // 被用户移除或出现缺失引用的产物会在下一次正常保存时重新生成。
+            if (!root || root.GetComponentInChildren<ChartAuthoring>(true)) return false;
+            foreach (var chart in root.GetComponentsInChildren<PlotChart>(true))
+                if (chart.Definition && !string.IsNullOrEmpty(chart.Definition.SourceHash)) return true;
+            return false;
         }
 
         /// <summary>判断路径是否可作为需要编译的项目资产。</summary>
@@ -211,7 +230,7 @@ namespace JH
             }
 
             // 写入 Unity 的类型化记录与材质引用，保留此前发布的资源身份。
-            EditorUtility.CopySerialized(current, compiled);
+            compiled.CopyContentsFrom(current);
             EditorUtility.SetDirty(compiled);
 #if UNITY_2021_2_OR_NEWER
             AssetDatabase.SaveAssetIfDirty(compiled);

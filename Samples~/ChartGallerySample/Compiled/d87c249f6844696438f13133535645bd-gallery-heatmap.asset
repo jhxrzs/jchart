@@ -1,0 +1,210 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-heatmap
+  m_EditorClassIdentifier:
+  axes:
+  - id: weekday
+    side: 0
+    fixedRange: 0
+    range: {x: 0, y: 1}
+    tickCount: 7
+    numberFormat:
+    categories:
+    - id: mon
+      label: "\u5468\u4E00"
+    - id: tue
+      label: "\u5468\u4E8C"
+    - id: wed
+      label: "\u5468\u4E09"
+    - id: thu
+      label: "\u5468\u56DB"
+    - id: fri
+      label: "\u5468\u4E94"
+    - id: sat
+      label: "\u5468\u516D"
+    - id: sun
+      label: "\u5468\u65E5"
+  - id: station
+    side: 1
+    fixedRange: 0
+    range: {x: 0, y: 1}
+    tickCount: 5
+    numberFormat:
+    categories:
+    - id: n
+      label: "\u5317\u533A"
+    - id: c
+      label: "\u4E2D\u5FC3"
+    - id: e
+      label: "\u4E1C\u533A"
+    - id: w
+      label: "\u897F\u533A"
+    - id: s
+      label: "\u5357\u533A"
+  series:
+  - id: 0
+  styles: []
+  sourceHash: WATp/746yszcoCt0Ma7pHKLmmyAVwFe8ICNGA+Zgvtg=
+  references:
+    version: 1
+    00000000:
+      type: {class: HeatmapSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: latency
+        label: "\u54CD\u5E94\u5EF6\u8FDF"
+        visible: 1
+        records:
+        - id: 900
+          center: {x: 0, y: 0}
+          intensity: 45
+          label: "\u5317\u533A / \u5468\u4E00"
+        - id: 901
+          center: {x: 1, y: 0}
+          intensity: 71.51151
+          label: "\u5317\u533A / \u5468\u4E8C"
+        - id: 902
+          center: {x: 2, y: 0}
+          intensity: 87.84406
+          label: "\u5317\u533A / \u5468\u4E09"
+        - id: 903
+          center: {x: 3, y: 0}
+          intensity: 87.72685
+          label: "\u5317\u533A / \u5468\u56DB"
+        - id: 904
+          center: {x: 4, y: 0}
+          intensity: 71.20488
+          label: "\u5317\u533A / \u5468\u4E94"
+        - id: 905
+          center: {x: 5, y: 0}
+          intensity: 45.37833
+          label: "\u5317\u533A / \u5468\u516D"
+        - id: 906
+          center: {x: 6, y: 0}
+          intensity: 71.81628
+          label: "\u5317\u533A / \u5468\u65E5"
+        - id: 907
+          center: {x: 0, y: 1}
+          intensity: 94.10272
+          label: "\u4E2D\u5FC3 / \u5468\u4E00"
+        - id: 908
+          center: {x: 1, y: 1}
+          intensity: 95.379234
+          label: "\u4E2D\u5FC3 / \u5468\u4E8C"
+        - id: 909
+          center: {x: 2, y: 1}
+          intensity: 80.00051
+          label: "\u4E2D\u5FC3 / \u5468\u4E09"
+        - id: 910
+          center: {x: 3, y: 1}
+          intensity: 53.871136
+          label: "\u4E2D\u5FC3 / \u5468\u56DB"
+        - id: 911
+          center: {x: 4, y: 1}
+          intensity: 76.97666
+          label: "\u4E2D\u5FC3 / \u5468\u4E94"
+        - id: 912
+          center: {x: 5, y: 1}
+          intensity: 94.23479
+          label: "\u4E2D\u5FC3 / \u5468\u516D"
+        - id: 913
+          center: {x: 6, y: 1}
+          intensity: 95.277084
+          label: "\u4E2D\u5FC3 / \u5468\u65E5"
+        - id: 914
+          center: {x: 0, y: 2}
+          intensity: 88.72615
+          label: "\u4E1C\u533A / \u5468\u4E00"
+        - id: 915
+          center: {x: 1, y: 2}
+          intensity: 63.115902
+          label: "\u4E1C\u533A / \u5468\u4E8C"
+        - id: 916
+          center: {x: 2, y: 2}
+          intensity: 82.07462
+          label: "\u4E1C\u533A / \u5468\u4E09"
+        - id: 917
+          center: {x: 3, y: 2}
+          intensity: 100.40576
+          label: "\u4E1C\u533A / \u5468\u56DB"
+        - id: 918
+          center: {x: 4, y: 2}
+          intensity: 102.83937
+          label: "\u4E1C\u533A / \u5468\u4E94"
+        - id: 919
+          center: {x: 5, y: 2}
+          intensity: 88.44107
+          label: "\u4E1C\u533A / \u5468\u516D"
+        - id: 920
+          center: {x: 6, y: 2}
+          intensity: 62.739033
+          label: "\u4E1C\u533A / \u5468\u65E5"
+        - id: 921
+          center: {x: 0, y: 3}
+          intensity: 87.11491
+          label: "\u897F\u533A / \u5468\u4E00"
+        - id: 922
+          center: {x: 1, y: 3}
+          intensity: 106.47325
+          label: "\u897F\u533A / \u5468\u4E8C"
+        - id: 923
+          center: {x: 2, y: 3}
+          intensity: 110.29208
+          label: "\u897F\u533A / \u5468\u4E09"
+        - id: 924
+          center: {x: 3, y: 3}
+          intensity: 97.1052
+          label: "\u897F\u533A / \u5468\u56DB"
+        - id: 925
+          center: {x: 4, y: 3}
+          intensity: 71.97563
+          label: "\u897F\u533A / \u5468\u4E94"
+        - id: 926
+          center: {x: 5, y: 3}
+          intensity: 87.44826
+          label: "\u897F\u533A / \u5468\u516D"
+        - id: 927
+          center: {x: 6, y: 3}
+          intensity: 106.637184
+          label: "\u897F\u533A / \u5468\u65E5"
+        - id: 928
+          center: {x: 0, y: 4}
+          intensity: 117.634094
+          label: "\u5357\u533A / \u5468\u4E00"
+        - id: 929
+          center: {x: 1, y: 4}
+          intensity: 105.69158
+          label: "\u5357\u533A / \u5468\u4E8C"
+        - id: 930
+          center: {x: 2, y: 4}
+          intensity: 81.197296
+          label: "\u5357\u533A / \u5468\u4E09"
+        - id: 931
+          center: {x: 3, y: 4}
+          intensity: 92.44428
+          label: "\u5357\u533A / \u5468\u56DB"
+        - id: 932
+          center: {x: 4, y: 4}
+          intensity: 112.620346
+          label: "\u5357\u533A / \u5468\u4E94"
+        - id: 933
+          center: {x: 5, y: 4}
+          intensity: 117.584366
+          label: "\u5357\u533A / \u5468\u516D"
+        - id: 934
+          center: {x: 6, y: 4}
+          intensity: 105.43046
+          label: "\u5357\u533A / \u5468\u65E5"
+        HorizontalAxis: weekday
+        VerticalAxis: station
+        UseFixedIntensityRange: 1
+        IntensityRange: {x: 20, y: 140}

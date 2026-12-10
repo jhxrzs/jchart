@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-single-axis
+  m_EditorClassIdentifier:
+  axes: []
+  series:
+  - id: 0
+  styles: []
+  sourceHash: K5W7wZ+TXej7OIpBFnI5HLoShExJ4GGA8lU+1RYdcj4=
+  references:
+    version: 1
+    00000000:
+      type: {class: SingleAxisSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: events
+        label: "\u4E8B\u4EF6\u8BB0\u5F55"
+        visible: 1
+        records:
+        - id: 1301
+          label: "\u53D1\u8FD0"
+          value: 8
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 1302
+          label: "\u5230\u8FBE"
+          value: 29
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 1303
+          label: "\u626B\u63CF"
+          value: 52
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 1304
+          label: "\u8F6C\u8FD0"
+          value: 77
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 1305
+          label: "\u7ED3\u675F"
+          value: 106
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        Horizontal: 1
+        UseFixedRange: 1
+        Range: {x: 0, y: 120}

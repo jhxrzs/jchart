@@ -74,24 +74,6 @@ namespace JH
             return new ChartNetworkNodeRecord(value, fallbackId);
         }
 
-        /// <summary>取得此节点用于绑定图元的记录编号。</summary>
-        /// <param name="record">已保存的业务节点。</param>
-        /// <returns>系列内稳定的记录编号。</returns>
-        protected override long ReadId(in ChartNetworkNodeRecord record)
-        {
-            // 节点的位置由独立的网络布局处理。
-            return record.Id;
-        }
-
-        /// <summary>取得一条供网络图系列处理的原节点。</summary>
-        /// <param name="record">保存在 Inspector 中的节点。</param>
-        /// <returns>由泛型系列保存的源节点。</returns>
-        protected override NetworkNode ReadValue(in ChartNetworkNodeRecord record)
-        {
-            // 使用与运行时代码相同的业务节点类型。
-            return record.ToValue();
-        }
-
         /// <summary>读取已经具有位置或显示元数据的节点。</summary>
         /// <param name="source">实际业务节点。</param>
         /// <param name="node">图表布局所需的节点。</param>

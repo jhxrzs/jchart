@@ -43,6 +43,14 @@ namespace JH
             this.sourceHash = sourceHash;
         }
 
+        /// <summary>用另一份已校验配置替换当前定义的序列化数据。</summary>
+        /// <param name="source">编译器刚生成的独立配置。</param>
+        public void CopyContentsFrom(ChartDefinition source)
+        {
+            // 使用托管字段复制配置，旧版 Unity 同样能保存具体系列的管理引用。
+            SetContents(source.axes, source.series, source.styles, source.sourceHash);
+        }
+
         /// <summary>检查定义能否生成有效的坐标轴及系列。</summary>
         public void Validate()
         {

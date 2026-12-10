@@ -104,6 +104,7 @@ public sealed class CompositeChartSample : MonoBehaviour
         var plotHost = Box("Shared plot", card, Vector2.zero, Vector2.one, new Vector2(24f, 55f),
             new Vector2(-24f, -140f));
         _chart = plotHost.gameObject.AddComponent<PlotChart>();
+        _chart.LabelFont = sampleFont;
         var detail = Box("Details", card, Vector2.zero, Vector2.right, new Vector2(34f, 10f),
             new Vector2(-34f, 47f));
         _details = Label(detail, "将鼠标移到曲线或柱形上查看记录。", 15f, Muted);
@@ -248,6 +249,9 @@ public sealed class CompositeChartSample : MonoBehaviour
     /// <param name="left">按钮距离工具区左边缘的距离。</param>
     private void AddToggle(RectTransform parent, ChartSeries series, Color32 color, float left)
     {
+        // 用户移除某个示例系列时也可以正常使用剩余图例。
+        if (series == null) return;
+
         // 使用固定尺寸的左对齐按钮，保证焦点与浅色文字的对比。
         var rect = Box(series.Name, parent, Vector2.zero, Vector2.up, new Vector2(left, 0f),
             new Vector2(left + 146f, 0f));
@@ -256,9 +260,9 @@ public sealed class CompositeChartSample : MonoBehaviour
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         var colors = button.colors;
-        colors.highlightedColor = new Color32(220, 236, 250, 255);
-        colors.pressedColor = new Color32(174, 196, 217, 255);
-        colors.selectedColor = new Color32(200, 222, 240, 255);
+        colors.highlightedColor = new Color32(57, 85, 104, 255);
+        colors.pressedColor = new Color32(45, 66, 84, 255);
+        colors.selectedColor = new Color32(57, 85, 104, 255);
         button.colors = colors;
 
         // 显示系列色块，并按显隐状态改变按钮文字。

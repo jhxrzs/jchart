@@ -32,9 +32,6 @@ namespace JH
         /// <summary>当前系列开始时使用的类目与数值。</summary>
         [SerializeField] private ChartBarRecord[] records = Array.Empty<ChartBarRecord>();
 
-        /// <summary>编译当前配置时需要放入柱槽的记录。</summary>
-        protected IReadOnlyList<ChartBarRecord> Records => records;
-
         /// <summary>配置一组柱形使用的轴、宽度和排列次序。</summary>
         /// <param name="horizontalAxis">柱形布局使用的横轴。</param>
         /// <param name="verticalAxis">柱形布局使用的纵轴。</param>
@@ -71,18 +68,19 @@ namespace JH
         protected override ChartSeries CreateSeries(ChartSeriesBuildContext context)
         {
             // 在绘图前核对此系列的记录身份和横纵轴配置。
+            var axes = context.BindAxes(horizontalAxis, verticalAxis);
+            string categoryAxis = orientation == BarChartOrientation.Horizontal ? axes.Vertical : axes.Horizontal;
             var ids = new HashSet<long>();
             foreach (var record in records)
             {
                 // 单个记录的身份同时服务于拾取与外观覆盖。
                 if (!ids.Add(record.Id))
                     throw new InvalidOperationException($"系列 {Id} 的柱形记录 {record.Id} 重复。");
-                if (string.IsNullOrWhiteSpace(record.Category))
-                    throw new InvalidOperationException($"系列 {Id} 的记录 {record.Id} 缺少类目。");
+                if (string.IsNullOrWhiteSpace(record.Category) || !context.HasCategory(categoryAxis, record.Category))
+                    throw new InvalidOperationException($"系列 {Id} 的记录 {record.Id} 引用了轴 {categoryAxis} 中不存在的类目 {record.Category}。");
             }
 
             // 共享布局由同一份图表定义统一创建。
-            var axes = context.BindAxes(horizontalAxis, verticalAxis);
             var group = context.GetBarGroup(groupId, axes, layout, orientation, widthRatio);
             var series = CreateBarSeries(group, color);
             series.AddPoints(records);

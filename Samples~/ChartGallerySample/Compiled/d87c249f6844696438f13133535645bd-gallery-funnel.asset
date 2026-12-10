@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed77d7f74e30a1aaaf5f6325592b96ec, type: 3}
+  m_Name: d87c249f6844696438f13133535645bd-gallery-funnel
+  m_EditorClassIdentifier:
+  axes: []
+  series:
+  - id: 0
+  styles: []
+  sourceHash: lCyFxkIelndP1P1M6vzyXlsPFTxSnpCwL8RmpvY7SzY=
+  references:
+    version: 1
+    00000000:
+      type: {class: FunnelSeriesDefinition, ns: JH, asm: com.jh.chart.runtime}
+      data:
+        id: permits
+        label: "\u8BB8\u53EF\u6570\u91CF"
+        visible: 1
+        records:
+        - id: 1501
+          label: "\u5DF2\u63D0\u4EA4"
+          value: 124
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 1502
+          label: "\u5DF2\u5BA1\u6838"
+          value: 91
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 1503
+          label: "\u5DF2\u6279\u51C6"
+          value: 64
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        - id: 1504
+          label: "\u5DF2\u7B7E\u53D1"
+          value: 47
+          hasColor: 0
+          color: {r: 0, g: 0, b: 0, a: 0}
+        NeckRatio: 0.58
+        Gap: 6

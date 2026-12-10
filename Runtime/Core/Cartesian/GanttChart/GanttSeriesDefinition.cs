@@ -54,24 +54,6 @@ namespace JH
             return new GanttTaskRecord(value, fallbackId);
         }
 
-        /// <summary>读取用于保持外观对应的业务记录标识。</summary>
-        /// <param name="record">Inspector 中保存的业务记录。</param>
-        /// <returns>此系列内的稳定记录编号。</returns>
-        protected override long ReadId(in GanttTaskRecord record)
-        {
-            // 排序和视口变化沿用原有记录身份。
-            return record.Id;
-        }
-
-        /// <summary>取得为实际图种准备的业务数据。</summary>
-        /// <param name="record">已经持久化的记录。</param>
-        /// <returns>类型与实际系列输入匹配的记录。</returns>
-        protected override GanttInterval ReadValue(in GanttTaskRecord record)
-        {
-            // 用原始业务类型交给系列的通用入口。
-            return record.ToValue();
-        }
-
         /// <summary>向现有图种提供已经具备布局字段的业务数据。</summary>
         /// <param name="point">系列中使用的业务记录。</param>
         /// <param name="result">用于实际图形布局的记录。</param>

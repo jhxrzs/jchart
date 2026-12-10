@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using JH;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
@@ -15,6 +14,32 @@ public static class JChartAuthoringRoundTrip
 
     /// <summary>构建 Player 后作为测试入口的画面。</summary>
     private const string ScenePath = Fixture + "/ChartAuthoringRoundTrip.unity";
+
+    /// <summary>在已经独立导入样例的编辑器版本上检查保存与预制体生成。</summary>
+    public static void VerifyImport()
+    {
+        // 从正式样例原文件读取已生成的定义，检查每一张场景作者配置。
+        foreach (string name in new[] { "LineChartSample", "BarChartSample", "CompositeChartSample", "ChartGallerySample" })
+        {
+            // 每套样例都是独立导入的 Unity 场景。
+            var imported = EditorSceneManager.OpenScene($"Assets/Samples/{name}/{name}.unity");
+            ChartCompiledAssets.ValidateScene(imported);
+        }
+
+        // 中间版本也要实际导出一份新设计，而不是只检查 C# 是否编译。
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var parent = new GameObject("Import canvas", typeof(RectTransform), typeof(Canvas));
+        var chart = MakeChart(parent.transform);
+        AddInput(chart);
+        string source = Fixture + "/VersionSmokeDesign.prefab";
+        PrefabUtility.SaveAsPrefabAsset(chart.gameObject, source);
+        AssetDatabase.ImportAsset(source, ImportAssetOptions.ForceSynchronousImport);
+        ChartAuthoringSave.Flush();
+        var runtime = LoadGeneratedPrefab(source);
+        Require(runtime && runtime.GetComponent<PlotChart>().Definition, "自动保存未生成运行版预制体。");
+        Require(!runtime.GetComponentInChildren<ChartAuthoring>(true), "运行版预制体含有编辑对象。");
+        Debug.Log($"JCHART AUTHORING VERSION PASS {Application.unityVersion}");
+    }
 
     /// <summary>创建本轮验证需要的编辑源并测试正常保存和撤销。</summary>
     public static void Build()
@@ -79,8 +104,9 @@ public static class JChartAuthoringRoundTrip
         const string design = Fixture + "/DesignedChart.prefab";
         var designRoot = PrefabUtility.SaveAsPrefabAsset(source.Chart.gameObject, design);
         Require(designRoot, "设计预制体未保存。");
-        var generated = ChartCompiledAssets.UpdatePrefab(design);
-        var runtime = AssetDatabase.LoadAssetAtPath<GameObject>(generated);
+        AssetDatabase.ImportAsset(design, ImportAssetOptions.ForceSynchronousImport);
+        ChartAuthoringSave.Flush();
+        var runtime = LoadGeneratedPrefab(design);
         Require(runtime && !runtime.GetComponentInChildren<ChartAuthoring>(true), "运行预制体带有作者子树。");
 
         // 变体覆盖单独输出，源预制体外观继续使用先前的材质覆盖。
@@ -92,13 +118,14 @@ public static class JChartAuthoringRoundTrip
         const string variant = Fixture + "/DesignedChartVariant.prefab";
         Require(PrefabUtility.SaveAsPrefabAsset(variantInstance, variant), "变体未保存。");
         UnityEngine.Object.DestroyImmediate(variantInstance);
-        var generatedVariant = ChartCompiledAssets.UpdatePrefab(variant);
-        var runtimeVariant = AssetDatabase.LoadAssetAtPath<GameObject>(generatedVariant);
+        AssetDatabase.ImportAsset(variant, ImportAssetOptions.ForceSynchronousImport);
+        ChartAuthoringSave.Flush();
+        var runtimeVariant = LoadGeneratedPrefab(variant);
         Require(runtimeVariant && runtimeVariant.GetComponent<PlotChart>().Definition != runtime.GetComponent<PlotChart>().Definition,
             "预制体变体复用了源定义。");
 
         // 通过真实序列化的运行版引用测试 Instantiation 和首帧显示。
-        var probe = canvasForScene(scene).gameObject.AddComponent<JChartAuthoringPlayerProbe>();
+        var probe = FindCanvas(scene).gameObject.AddComponent<JChartAuthoringPlayerProbe>();
         probe.Configure(runtimeVariant, material);
         EditorSceneManager.SaveScene(scene);
         ChartAuthoringSave.Flush();
@@ -108,6 +135,16 @@ public static class JChartAuthoringRoundTrip
         Require(report.summary.result == BuildResult.Succeeded && report.summary.totalWarnings == 0,
             $"构建结果 {report.summary.result}，警告 {report.summary.totalWarnings}。");
         Debug.Log("JCHART AUTHORING EDITOR PASS");
+    }
+
+    /// <summary>读取自动保存工作流已经写到生成目录的运行版。</summary>
+    /// <param name="source">设计预制体的资产路径。</param>
+    /// <returns>只含运行时组件和配置的预制体。</returns>
+    private static GameObject LoadGeneratedPrefab(string source)
+    {
+        // 直接验证产物已经存在，这里不主动请求重新编译。
+        string guid = AssetDatabase.AssetPathToGUID(source);
+        return AssetDatabase.LoadAssetAtPath<GameObject>($"{Fixture}/Compiled/{guid}-Player.prefab");
     }
 
     /// <summary>建立用于测试的标准绘图区，布局与生产图表一致。</summary>
@@ -132,8 +169,8 @@ public static class JChartAuthoringRoundTrip
         var source = ChartAuthoringHierarchy.Create(chart, "round-trip");
         ChartAuthoringHierarchy.AddAxis(source, new ChartAxisDefinition("station", ChartAxisSide.Bottom, categories: new[]
         {
-            new ChartCategoryDefinition("east", "东区"), new ChartCategoryDefinition("dock", "码头"),
-            new ChartCategoryDefinition("market", "市场"), new ChartCategoryDefinition("hill", "山站")
+            new ChartCategoryDefinition("east", "East"), new ChartCategoryDefinition("dock", "Dock"),
+            new ChartCategoryDefinition("market", "Market"), new ChartCategoryDefinition("hill", "Hill")
         }));
         ChartAuthoringHierarchy.AddAxis(source, new ChartAxisDefinition("amount", ChartAxisSide.Left, new Vector2(0f, 84f)));
         var definition = new PictorialBarSeriesDefinition();
@@ -180,7 +217,7 @@ public static class JChartAuthoringRoundTrip
     /// <summary>重新打开测试场景后找回其真实画布。</summary>
     /// <param name="scene">从盘上重开的编辑场景。</param>
     /// <returns>场景中的渲染画布。</returns>
-    private static Canvas canvasForScene(Scene scene)
+    private static Canvas FindCanvas(Scene scene)
     {
         // 重新加载后通过实际组件取代已经失效的对象引用。
         foreach (var root in scene.GetRootGameObjects())
