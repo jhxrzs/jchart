@@ -313,9 +313,11 @@ pwsh -File './Tests~/Compatibility/Invoke-JChartCompatibility.ps1' `
   -ProjectPath 'D:/Unity/JChart-Compatibility'
 ```
 
-已验证的编辑器包括 `2019.4.23f1c1`、`2019.4.41f2`、`2020.3.49f1`、`2021.3.15f1c1`、`2022.3.17f1c1`、`2022.3.62f3` 和 `6000.4.5f1`。
+已通过 Mono 和 IL2CPP 双后端实测的版本为 `2019.4.23f1c1` 和 `6000.4.5f1`。此前在 `2019.4.41f2`、`2020.3.49f1`、`2021.3.15f1c1`、`2022.3.17f1c1` 和 `2022.3.62f3` 上也运行过 Mono 验证。
 
-验证脚本使用 Windows 上的 PowerShell 7、Git 和 `tar`。测试 IL2CPP 需要为当前编辑器安装 Windows Build Support (IL2CPP)，并准备 Visual Studio C++ 工具和 Windows SDK。可以用 `-ScriptingBackend Mono2x` 或 `-ScriptingBackend IL2CPP` 单独验证一个后端。构建和运行日志按后端保存在独立工程的 `JChartCompatibility` 目录。
+验证脚本使用 Windows 上的 PowerShell 7、Git 和 `tar`。测试 IL2CPP 需要为当前编辑器安装 Windows Build Support (IL2CPP)，并准备 Visual Studio C++ 工具和 Windows SDK。[Unity Windows 构建要求](https://docs.unity3d.com/6000.4/Documentation/Manual/windows-requirements-and-compatibility.html)
+
+可以用 `-ScriptingBackend Mono2x` 或 `-ScriptingBackend IL2CPP` 单独验证一个后端。构建和运行日志按后端保存在独立工程的 `JChartCompatibility` 目录。
 
 ### 性能与完整回归
 
