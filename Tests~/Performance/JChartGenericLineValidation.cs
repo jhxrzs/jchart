@@ -90,11 +90,9 @@ public sealed class JChartGenericLineValidation : MonoBehaviour
             "折线及双轴共用已映射的有限值范围");
         // 让所有需要 Canvas 更新的组件完成真实网格与刻度提交。
         Canvas.ForceUpdateCanvases();
-        var lineMesh = JChartElementMeshProbe.Snapshot(line.transform, ChartElementRole.Segment);
-        var areaMesh = JChartElementMeshProbe.Snapshot(area.transform, ChartElementRole.Area);
-        Check(lineMesh && areaMesh && lineMesh.vertexCount == 8 && areaMesh.vertexCount == 4 &&
-            JChartElementMeshProbe.Graphics(line.transform, ChartElementRole.Segment).Length == 2 &&
-            JChartElementMeshProbe.Graphics(area.transform, ChartElementRole.Area).Length == 1 &&
+        var lineMesh = line.canvasRenderer.GetMesh();
+        var areaMesh = area.canvasRenderer.GetMesh();
+        Check(lineMesh && areaMesh && lineMesh.vertexCount == 6 && areaMesh.vertexCount == 6 &&
             axes.Length >= 2 && Array.TrueForAll(axes, axis => axis.GetComponentInChildren<BasicDivisionLine>()),
             $"原预制体的折线、区域网格和轴组件随泛型入口一起运行，顶点 {lineMesh?.vertexCount}/{areaMesh?.vertexCount}");
 
@@ -138,22 +136,6 @@ public sealed class JChartGenericLineValidation : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.14f);
         Check(HasPoints(line, new Vector2(5, 2), new Vector2(6, 4)) && input.Data.Count == 3,
             "清空后正常重画，映射规则可以跳过质量不合格的记录");
-
-        // 同一时间的三条业务记录会形成两个可分别选中的竖直线段。
-        input.Clear();
-        input.AddPoints(new[]
-        {
-            new JChartSensorSample(11, start + 5, 2),
-            new JChartSensorSample(12, start + 5, 4),
-            new JChartSensorSample(13, start + 5, 6)
-        });
-        yield return new WaitForSecondsRealtime(0.14f);
-        var firstVertical = line.FindElementGraphic(ChartCartesianElementKeys.Segment(5f, 5f));
-        var secondVertical = line.FindElementGraphic(ChartCartesianElementKeys.Segment(5f, 5f, 1));
-        Check(firstVertical && secondVertical && firstVertical != secondVertical &&
-            JChartElementMeshProbe.Graphics(line.transform, ChartElementRole.Segment).Length == 2 &&
-            JChartElementMeshProbe.Graphics(area.transform, ChartElementRole.Area).Length == 0,
-            "同一横坐标的两条线段各自绘制，重合横坐标之间没有零宽填充");
 
         // 下个刷新周期到达前销毁图表，让取消流程处理排队中的请求。
         input.AddPoint(new JChartSensorSample(14, start + 8, -1));

@@ -111,15 +111,11 @@ namespace JH
                 float step = range.x == range.y ? 0.5f : (float)(((double)value - range.x) / ((double)range.y - range.x));
                 var position = start + span * step;
                 var color = GetColor(point);
-                // 使用原记录身份取得图元的独立外观。
-                using (geometry.BeginElement(this, point.Data.RecordId, ChartElementRole.Point))
-                    geometry.AddSector(position, 0f, 7f, 0f, 360f, color);
+                geometry.AddSector(position, 0f, 7f, 0f, 360f, color);
                 _pending.Add(new Marker(point, position));
 
                 // 仅在没有竞争过多标签时显示业务名称。
-                if (Values.Count <= 8)
-                    LayerLabels.Add(point.Data.Label, position - outward * 22f, 12f, TextColor, 84f,
-                        recordId: point.Data.RecordId);
+                if (Values.Count <= 8) LayerLabels.Add(point.Data.Label, position - outward * 22f, 12f, TextColor, 84f);
             }
         }
 

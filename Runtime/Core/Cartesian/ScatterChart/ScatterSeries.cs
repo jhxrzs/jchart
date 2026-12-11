@@ -176,20 +176,9 @@ namespace JH
 
                     // 光环只是绘制强调，真实拾取范围由标记本身确定。
                     if (_pulsePeriod > 0f)
-                    {
-                        // 光环及标记分别保留着色和材质。
-                        using (geometry.BeginElement(this, value.RecordId, ChartElementRole.Track))
-                            DrawPulse(geometry, center, radius, color, (float)((frame.TimeSeconds % _pulsePeriod) / _pulsePeriod));
-                    }
-
-                    // 以实际绘制的轮廓保存拾取区域。
-                    using (var element = geometry.BeginElement(this, value.RecordId, ChartElementRole.Point))
-                    {
-                        // 未覆盖时读取整个散点系列采用的形状。
-                        var shape = (ScatterMarker)(element.Shape ?? (int)_marker);
-                        DrawMarker(geometry, center, radius, shape, color);
-                        _pending.Add(new MarkerHit(point, center, radius, shape));
-                    }
+                        DrawPulse(geometry, center, radius, color, (float)((frame.TimeSeconds % _pulsePeriod) / _pulsePeriod));
+                    DrawMarker(geometry, center, radius, _marker, color);
+                    _pending.Add(new MarkerHit(point, center, radius, _marker));
                 }
             }
 

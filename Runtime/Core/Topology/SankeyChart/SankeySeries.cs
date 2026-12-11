@@ -300,28 +300,21 @@ namespace JH
 
             // 分配两端各自的显示高度，再提交曲线流带和顶层节点。
             PlaceFlows(scale);
-            foreach (int index in _sourceOrder)
-            {
-                // 整条流带都绑定到一条独立的有向关系记录。
-                using (geometry.BeginElement(this, Connections[index].Value.RecordId, ChartElementRole.Link))
-                    DrawFlow(geometry, index, scale);
-            }
+            foreach (int index in _sourceOrder) DrawFlow(geometry, index, scale);
             for (int index = 0; index < Vertices.Count; index++)
             {
                 // 流量值与节点命中结果各自保留业务源的来源。
                 var vertex = Vertices[index];
                 var box = _rects[index];
-                // 使用原记录身份取得图元的独立外观。
-                using (geometry.BeginElement(this, vertex.Value.RecordId, ChartElementRole.Node))
-                    geometry.AddRect(box, vertex.Value.Color);
+                geometry.AddRect(box, vertex.Value.Color);
                 var value = new Vector2(ChartMagnitude.ToFloat(_inputs[index]), ChartMagnitude.ToFloat(_outputs[index]));
                 Areas.AddRect(box, NodeHit(vertex, value));
                 if (box.height >= 14f && step >= 111f)
                 {
                     // 尾列标签靠内放置，避免越出画布。
                     float shift = _depth[index] == columns - 1 && columns > 1 ? -49f : 49f;
-                    LayerLabels.Add(vertex.Value.Label, box.center + Vector2.right * shift, 12f,
-                        new Color32(239, 248, 254, 255), 72f, recordId: vertex.Value.RecordId);
+                    Labels.Add(vertex.Value.Label, box.center + Vector2.right * shift, 12f,
+                        new Color32(239, 248, 254, 255), 72f);
                 }
             }
         }

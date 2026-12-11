@@ -61,18 +61,6 @@ namespace JH
             return GetStyle(source.shader) >= 0;
         }
 
-        /// <summary>检查当前图元的材质能否在自己的离屏目标内绘制。</summary>
-        /// <param name="material">实际 Canvas 图元的原材质。</param>
-        /// <returns>离屏目标可以保留此材质的行为时返回 true。</returns>
-        private static bool CanCapture(Material material)
-        {
-            // 特殊混合、模板写入和显式禁用抗锯齿交给原 Canvas。
-            return Supports(material) && !material.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF") &&
-                (!material.HasProperty("_ColorMask") || material.GetFloat("_ColorMask") == 15f) &&
-                (!material.HasProperty("_StencilOp") || material.GetFloat("_StencilOp") == (float)StencilOp.Keep) &&
-                (!material.HasProperty("_StencilComp") || material.GetFloat("_StencilComp") == (float)CompareFunction.Always);
-        }
-
         /// <summary>读取源 Shader 的采样方式，避免每帧反复读取原生字符串。</summary>
         /// <param name="shader">待绘制的 Shader。</param>
         /// <returns>普通 UI、折线、面积的样式编号，不支持时返回负值。</returns>
@@ -93,22 +81,30 @@ namespace JH
             return style;
         }
 
-        /// <summary>对一个真正的 uGUI 图元执行自己的多采样绘制。</summary>
-        /// <param name="mesh">该图元在局部坐标中的真实网格。</param>
-        /// <param name="source">图元自身使用的项目材质。</param>
-        /// <param name="texture">从同一个 CanvasRenderer 采样的纹理。</param>
-        /// <param name="screenScale">此组件局部坐标到屏幕的像素倍率。</param>
-        /// <param name="pixelOffset">实际绘制原点相对屏幕像素网格的小数偏移。</param>
-        /// <returns>已经得到可以由本对象显示的解析纹理时返回 true。</returns>
-        internal bool Render(Mesh mesh, Material source, Texture texture, Vector2 screenScale, Vector2 pixelOffset)
+        /// <summary>绘制同一图层的全部原始网格并解析。</summary>
+        /// <param name="meshes">按原始 Canvas 顺序排列的本地网格。</param>
+        /// <param name="source">图层用于绘制的材质。</param>
+        /// <param name="texture">原 Canvas 指定的纹理。</param>
+        /// <param name="screenScale">图层局部坐标到屏幕的每轴像素倍率。</param>
+        /// <param name="pixelOffset">图层原点相对于屏幕像素网格的小数偏移。</param>
+        /// <returns>合成资源已成功绘制时返回 true。</returns>
+        internal bool Render(IReadOnlyList<Mesh> meshes, Material source, Texture texture, Vector2 screenScale,
+            Vector2 pixelOffset)
         {
-            // 由实际材质决定能否使用离屏多采样。
-            if (!mesh || !CompositeMaterial || !CanCapture(source)) return false;
+            // 首次使用时加载打进 Player 的 Shader。
+            if (meshes.Count == 0 || !CompositeMaterial) return false;
             var capture = GetMaterial(ref _capture, "JChart/PlotMultisampleCapture");
             if (!capture) return false;
 
-            // 本地目标只覆盖这个实际图元的包围盒。
-            var bounds = mesh.bounds;
+            // 自带模板写入或特殊颜色通道的材质继续交给原 Canvas。
+            if ((source.HasProperty("_ColorMask") && source.GetFloat("_ColorMask") != 15f) ||
+                (source.HasProperty("_StencilOp") && source.GetFloat("_StencilOp") != (float)StencilOp.Keep) ||
+                (source.HasProperty("_StencilComp") && source.GetFloat("_StencilComp") != (float)CompareFunction.Always))
+                return false;
+
+            // 合并相同图层的分批几何，让透明形状和相邻色块共享同一次解析。
+            var bounds = meshes[0].bounds;
+            for (int i = 1; i < meshes.Count; i++) bounds.Encapsulate(meshes[i].bounds);
             if (!(screenScale.x > 0f && screenScale.y > 0f) || bounds.min.z != 0f || bounds.max.z != 0f)
                 return false;
 
@@ -143,17 +139,18 @@ namespace JH
             try
             {
                 // 以局部网格的包围盒为正交投影，裁切和排序仍由原 Canvas 完成。
+                PrepareProperties(source, texture);
                 float sx = 2f / (max.x - min.x);
                 float sy = 2f / (max.y - min.y);
-                var projection = new Vector4(sx, sy, -1f - min.x * sx, -1f - min.y * sy);
-                PrepareProperties(source, texture);
-                _properties.SetVector("_PlotProjection", projection);
-
-                // 绘制当前对象一次，其余 UI 对象保持各自的 Canvas 顺序。
+                _properties.SetVector("_PlotProjection", new Vector4(sx, sy, -1f - min.x * sx, -1f - min.y * sy));
                 _commands.SetRenderTarget(surface);
                 _commands.SetViewport(new Rect(0, 0, descriptor.width, descriptor.height));
                 _commands.ClearRenderTarget(false, true, Color.clear);
-                _commands.DrawMesh(mesh, Matrix4x4.identity, capture, 0, 0, _properties);
+                for (int i = 0; i < meshes.Count; i++)
+                {
+                    // 源网格不需要额外提交或重建。
+                    _commands.DrawMesh(meshes[i], Matrix4x4.identity, capture, 0, 0, _properties);
+                }
 
                 // 同一命令流内解析后再交给 Canvas，避免取到上一次内容。
                 _commands.ResolveAntiAliasedSurface(surface, Texture);

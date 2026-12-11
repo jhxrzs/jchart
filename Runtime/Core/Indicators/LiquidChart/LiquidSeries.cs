@@ -69,17 +69,11 @@ namespace JH
             if (radius < 1f) return;
             float rim = Mathf.Min(5f, radius * 0.035f);
             float inner = radius - rim;
-            // 以独立的轨道图元保存默认外观。
-            using (geometry.BeginElement(this, 0, ChartElementRole.Track))
-                geometry.AddSector(center, 0f, radius, 0, 360, new Color32(41, 73, 107, 110));
+            geometry.AddSector(center, 0f, radius, 0, 360, new Color32(41, 73, 107, 110));
 
             // 液面由值范围、振幅和时钟决定，边框始终绘制在流体上层。
-            // 按当前读数绑定此指示图元。
-            using (geometry.BeginElement(this, Current?.Data.RecordId, ChartElementRole.Indicator))
-                if (Current.HasValue) DrawLiquid(geometry, center, inner, frame.TimeSeconds, Current.Value);
-            // 以独立的轨道图元保存默认外观。
-            using (geometry.BeginElement(this, 0, ChartElementRole.Track, 1))
-                geometry.AddSector(center, inner, radius, 0, 360, Vessel);
+            if (Current.HasValue) DrawLiquid(geometry, center, inner, frame.TimeSeconds, Current.Value);
+            geometry.AddSector(center, inner, radius, 0, 360, Vessel);
             if (radius < 38f) return;
 
             // 文本显示原值，颜色与背景和高液位均有区分。

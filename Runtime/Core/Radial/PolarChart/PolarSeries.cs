@@ -174,7 +174,6 @@ namespace JH
             // 任何新片段都必须在一个有效点上开始。
             bool connected = false;
             Vector2 previous = default;
-            long previousId = 0;
             foreach (var point in _prepared)
             {
                 // 超出固定范围的数据不贴边生成错误位置，并切断后续连线。
@@ -190,26 +189,12 @@ namespace JH
                 var location = center + RadialMath.Direction(angle) * (radius * (point.Value.Radius / maximum));
                 bool hasLine = _showLine && connected && !point.BreakBefore &&
                     (previous - location).sqrMagnitude > 0.000001f;
-                if (hasLine)
-                {
-                    // 以两个原始观察记录绑定极坐标线段。
-                    using (geometry.BeginElement(this, point.Value.RecordId, ChartElementRole.Segment,
-                        otherRecordId: previousId))
-                        geometry.AddLine(previous, location, 2f, _color);
-                }
-
-                // 每个可见观察点均有自己的标记外观。
-                if (_showMarkers)
-                {
-                    // 标记仍使用与拾取计算相同的基础半径。
-                    using (geometry.BeginElement(this, point.Value.RecordId, ChartElementRole.Point))
-                        geometry.AddSector(location, 0f, 5f, 0f, 360f, _color);
-                }
+                if (hasLine) geometry.AddLine(previous, location, 2f, _color);
+                if (_showMarkers) geometry.AddSector(location, 0f, 5f, 0f, 360f, _color);
 
                 // 记录可见标记与进来的实际线段，供交互独立核对。
                 _pending.Add(new Marker(point, location, hasLine, _showMarkers));
                 previous = location;
-                previousId = point.Value.RecordId.GetValueOrDefault();
                 connected = true;
             }
         }

@@ -149,17 +149,13 @@ namespace JH
                     // 颜色归一化只发生于绘制时，拾取仍输出实际数值。
                     var color = ChartColorScale.Evaluate(record.Value.Intensity, _range,
                         new Color32(51, 91, 136, 255), new Color32(66, 183, 186, 255), new Color32(249, 191, 104, 255));
-                    // 使用原记录身份取得图元的独立外观。
-                    using (geometry.BeginElement(this, record.Value.RecordId ?? date.Ticks, ChartElementRole.Cell))
-                        geometry.AddRect(rect, color);
+                    geometry.AddRect(rect, color);
                     _pending.Add(new VisibleDay(record, rect));
                 }
                 else
                 {
                     // 没有数据的有效日期用中性格子标明。
-                    // 使用原记录身份取得图元的独立外观。
-                    using (geometry.BeginElement(this, date.Ticks, ChartElementRole.Cell))
-                        geometry.AddRect(rect, Empty);
+                    geometry.AddRect(rect, Empty);
                 }
 
                 // 首个月只剩几天时把标签位置留给同周出现的新月。

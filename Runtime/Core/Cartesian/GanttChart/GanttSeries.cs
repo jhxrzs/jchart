@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
@@ -29,6 +30,9 @@ namespace JH
 
         /// <summary>当前画面内的任务与原始记录关系。</summary>
         private readonly ChartAreaHits _areas = new ChartAreaHits();
+
+        /// <summary>当前图层用于日期和泳道显示的文字池。</summary>
+        private ChartLabels _labels;
 
         /// <summary>自动计算时有效业务时间的起点。</summary>
         private long _autoStart;
@@ -82,6 +86,12 @@ namespace JH
         /// <summary>建立随系列负责的日期与泳道文字。</summary>
         /// <param name="layer">图表提供的图层根。</param>
         /// <returns>用于绘制甘特图的组件。</returns>
+        protected override MaskableGraphic CreateGraphic(GameObject layer)
+        {
+            // 文字元素与任务图形共享图层生命周期。
+            _labels = new ChartLabels(layer.transform);
+            return base.CreateGraphic(layer);
+        }
 
         /// <summary>索引有效泳道和任务的原始范围。</summary>
         protected override void PrepareData()
@@ -122,7 +132,7 @@ namespace JH
             // 只将完成的任务布局变成可交互画面。
             var shape = (ChartGeometryGraphic)Graphic;
             var geometry = shape.BeginFrame();
-            LayerLabels.Begin();
+            _labels.Begin();
             _areas.Begin();
             var plot = frame.PlotRect;
             float inset = Mathf.Min(130f, plot.width * 0.24f);
@@ -145,7 +155,7 @@ namespace JH
             // 回收上次可见的额外文本与已经移除的任务命中区域。
             shape.CommitFrame();
             _areas.Commit();
-            LayerLabels.Commit();
+            _labels.Commit();
         }
 
         /// <summary>用独立显示顺序铺设任务泳道。</summary>
@@ -162,7 +172,7 @@ namespace JH
                 float y = graph.yMax - (index + 0.5f) * row;
                 if ((index & 1) == 0) geometry.AddRect(new Rect(graph.xMin, y - row * 0.5f, graph.width, row), LaneShade);
                 if (row >= 15f && inset >= 30f)
-                    LayerLabels.Add(_lanes[index].Label, new Vector2(graph.xMin - inset * 0.5f, y), 13f, Guide, inset - 8f);
+                    _labels.Add(_lanes[index].Label, new Vector2(graph.xMin - inset * 0.5f, y), 13f, Guide, inset - 8f);
             }
         }
 
@@ -186,7 +196,7 @@ namespace JH
                 geometry.AddLine(new Vector2(x, graph.yMin), new Vector2(x, graph.yMax), 1.5f, Guide);
                 float labelX = Mathf.Clamp(x, graph.xMin + 26f, graph.xMax - 26f);
                 if (graph.width >= 144f)
-                    LayerLabels.Add(new DateTime(time).ToString(format, CultureInfo.InvariantCulture),
+                    _labels.Add(new DateTime(time).ToString(format, CultureInfo.InvariantCulture),
                         new Vector2(labelX, graph.yMin - 17f), 12f, Guide, 74f);
             }
         }
@@ -221,22 +231,17 @@ namespace JH
                 var b = new Vector2(x0, y + half);
                 var c = new Vector2(Mathf.Min(graph.xMax, x0 + half), y);
                 var d = new Vector2(x0, y - half);
-                // 使用原记录身份取得图元的独立外观。
-                using (geometry.BeginElement(this, task.RecordId, ChartElementRole.Interval))
-                    geometry.AddQuad(a, b, c, d, task.Color);
+                geometry.AddQuad(a, b, c, d, task.Color);
                 _areas.AddQuad(a, b, c, d, hit);
             }
             else if (x0 < x1)
             {
                 // 长区间可容纳外部标题，短区间仍保留原始数据拾取。
                 var bounds = Rect.MinMaxRect(x0, y - half, x1, y + half);
-                // 使用原记录身份取得图元的独立外观。
-                using (geometry.BeginElement(this, task.RecordId, ChartElementRole.Interval))
-                    geometry.AddRect(bounds, task.Color);
+                geometry.AddRect(bounds, task.Color);
                 _areas.AddRect(bounds, hit);
                 if (bounds.width >= 83f && row >= 24f)
-                    LayerLabels.Add(task.Label, bounds.center, 12f, new Color32(19, 35, 48, 255), bounds.width - 9f,
-                    recordId: task.RecordId);
+                    _labels.Add(task.Label, bounds.center, 12f, new Color32(19, 35, 48, 255), bounds.width - 9f);
             }
         }
 

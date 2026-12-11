@@ -223,12 +223,7 @@ namespace JH
 
             // 先输出全部关系，让画在最上层的节点拥有拾取优先级。
             for (int index = 0; index < Connections.Count; index++)
-            {
-                // 一条边的曲线与箭头共用同一图元外观。
-                var edge = Connections[index];
-                using (geometry.BeginElement(this, edge.Value.RecordId, ChartElementRole.Link))
-                    DrawEdge(geometry, edge, _offsets[index], inset);
-            }
+                DrawEdge(geometry, Connections[index], _offsets[index], inset);
             for (int index = 0; index < Vertices.Count; index++)
             {
                 // 每个节点的拾取跟随真实圆形与原始记录。
@@ -236,14 +231,11 @@ namespace JH
                 var center = _local[index];
                 float size = Radius(index, inset);
                 var hit = NodeHit(vertex, new Vector2(_degrees[index], 0));
-                // 使用原记录身份取得图元的独立外观。
-                using (geometry.BeginElement(this, vertex.Value.RecordId, ChartElementRole.Node))
-                    geometry.AddSector(center, 0, size, 0, 360, vertex.Value.Color);
+                geometry.AddSector(center, 0, size, 0, 360, vertex.Value.Color);
                 Areas.AddRegularPolygon(center, size, 32, hit);
-                // 文字和节点使用同一记录，更新布局后保留该节点的独立外观。
                 if (Vertices.Count <= 38 && inset >= 15f)
-                    LayerLabels.Add(vertex.Value.Label, center - Vector2.up * (size + 12f), 12f,
-                        new Color32(223, 238, 249, 255), 91f, recordId: vertex.Value.RecordId);
+                    Labels.Add(vertex.Value.Label, center - Vector2.up * (size + 12f), 12f,
+                        new Color32(223, 238, 249, 255), 91f);
             }
         }
 

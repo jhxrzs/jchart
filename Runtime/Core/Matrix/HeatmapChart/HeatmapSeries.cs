@@ -197,9 +197,7 @@ namespace JH
                     var center = cell.Value.Center;
                     if (!projection.TryProjectRect(FiniteOffset(center, -half), FiniteOffset(center, half), out var rect))
                         continue;
-                    // 使用原记录身份取得图元的独立外观。
-                    using (geometry.BeginElement(this, cell.Value.RecordId, ChartElementRole.Cell))
-                        geometry.AddRect(rect, GetColor(cell.Value.Intensity));
+                    geometry.AddRect(rect, GetColor(cell.Value.Intensity));
                     _pending.Add(new VisibleCell(cell, rect));
                 }
             }

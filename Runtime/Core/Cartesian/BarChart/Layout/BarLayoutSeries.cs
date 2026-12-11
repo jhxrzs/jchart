@@ -26,9 +26,6 @@ namespace JH
         /// <summary>区分该系列的数值方向与类目方向。</summary>
         private protected BarSeriesGroup Group => _group;
 
-        /// <summary>包含此系列在内的一组柱共享的实时布局设置。</summary>
-        public BarSeriesGroup LayoutGroup => _group;
-
         /// <summary>柱形区域的绘制颜色。</summary>
         private Color _color;
 

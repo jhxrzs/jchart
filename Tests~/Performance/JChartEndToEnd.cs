@@ -25,14 +25,8 @@ public sealed class JChartEndToEnd : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Launch()
     {
-        // 历史性能回归使用同一份旧折线预制体，其他方式启动仍显示可编辑样例。
-        var arguments = Environment.GetCommandLineArgs();
-        if (Array.Exists(arguments, argument => argument == "-jchart-end-to-end" ||
-            argument == "-jchart-mixed-benchmark" || argument.StartsWith("-verify-jchart", StringComparison.Ordinal)))
-            ActivateLegacyFixture();
-
-        // 其余回归由各自的运行入口驱动。
-        if (Array.IndexOf(arguments, "-jchart-end-to-end") < 0) return;
+        // 保留普通示例的独立运行方式。
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-jchart-end-to-end") < 0) return;
 
         // 固定应用测试环境，图表刷新仍使用包内设置。
         Application.runInBackground = true;
@@ -41,22 +35,6 @@ public sealed class JChartEndToEnd : MonoBehaviour
 
         // 创建独立的运行计时组件。
         new GameObject("End-to-end chart workload").AddComponent<JChartEndToEnd>();
-    }
-
-    /// <summary>在测试开始前激活独立折线，使历史基准继续使用正式样例引用的预制体。</summary>
-    private static void ActivateLegacyFixture()
-    {
-        // 两个包版本都从原样例场景查找唯一的数据源组件。
-        var sample = FindAnyObjectByType<TestChart>();
-        if (!sample) return;
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        var legacy = typeof(TestChart).GetField("chart", fields)?.GetValue(sample) as Vector2LineChart;
-        if (!legacy) return;
-
-        // 关闭仅当前包提供的编译图表，让标准样例数据源从 Start 写入旧预制体。
-        var authored = typeof(TestChart).GetField("authoredChart", fields)?.GetValue(sample) as Component;
-        if (authored) authored.gameObject.SetActive(false);
-        legacy.gameObject.SetActive(true);
     }
 
     /// <summary>
@@ -147,7 +125,8 @@ public sealed class JChartEndToEnd : MonoBehaviour
             }
 
             // 确认 CanvasRenderer 确实收到非空曲线网格。
-            if (JChartElementMeshProbe.VertexCount(line.transform, ChartElementRole.Segment) < 4)
+            var mesh = line.canvasRenderer.GetMesh();
+            if (!mesh || mesh.vertexCount < 4)
             {
                 // 画面缺失时不接受较低的性能数字。
                 Debug.LogError("JCHART E2E FAIL canvas mesh is empty");

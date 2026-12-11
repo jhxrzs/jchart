@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,7 +16,7 @@ namespace JH
         private ChartLabels _layerLabels;
 
         /// <summary>使用每次挂载专属的标签图层。</summary>
-        private protected ChartLabels LayerLabels => _layerLabels ?? (_layerLabels = new ChartLabels(Graphic.transform, Chart, this));
+        private protected ChartLabels LayerLabels => _layerLabels ?? (_layerLabels = new ChartLabels(Graphic.transform));
 
         /// <summary>下次准备时是否需要重新计算原始数据。</summary>
         private bool _dataDirty = true;
@@ -121,50 +120,6 @@ namespace JH
             return false;
         }
 
-        /// <summary>定位系列自己的实际绘制对象。</summary>
-        /// <param name="key">系列中正在绘制的图元。</param>
-        /// <returns>用户可以控制的原生绘制组件。</returns>
-        internal Graphic FindElementGraphic(ChartElementKey key)
-        {
-            // 原生文本和形状都能通过稳定业务身份定位。
-            return key.Role == ChartElementRole.Label ? _layerLabels?.Find(key) :
-                (Graphic as ChartGeometryGraphic)?.FindElementGraphic(key);
-        }
-
-        /// <summary>关闭源对象上的当前预览网格。</summary>
-        internal void ClearElementViews()
-        {
-            // 形状和文字均可由编辑源持有，清理只撤销它们的当前显示。
-            (Graphic as ChartGeometryGraphic)?.ReleaseElementViews();
-            _layerLabels?.Clear();
-        }
-
-        /// <summary>此系列正在覆盖的图元外观，首次覆盖时创建。</summary>
-        private Dictionary<ChartElementKey, ChartElementAppearance> _elementAppearances;
-
-        /// <summary>为这个系列保存编译生成的图元外观。</summary>
-        /// <param name="style">系列内一个稳定图元的外观。</param>
-        internal void AddElementAppearance(ChartElementStyle style)
-        {
-            // 空的覆盖沿用默认外观和原有绘图路径。
-            if (!style.Appearance.HasOverride) return;
-            if (_elementAppearances == null)
-                _elementAppearances = new Dictionary<ChartElementKey, ChartElementAppearance>();
-            if (_elementAppearances.ContainsKey(style.Key))
-                throw new InvalidOperationException($"系列 {Id} 的图元 {style.Key.RecordId} 外观重复。");
-            _elementAppearances.Add(style.Key, style.Appearance);
-        }
-
-        /// <summary>查找当前图元是否拥有独立外观。</summary>
-        /// <param name="key">按业务记录定位的图元。</param>
-        /// <returns>图元的覆盖外观，缺少设置时使用图种默认外观。</returns>
-        internal ChartElementAppearance ReadElementAppearance(ChartElementKey key)
-        {
-            // 不含覆盖时不分配查询结构。
-            return _elementAppearances != null && _elementAppearances.TryGetValue(key, out var appearance)
-                ? appearance : default;
-        }
-
         /// <summary>标记原始数据或映射规则已经改变。</summary>
         protected void InvalidateData()
         {
@@ -197,7 +152,6 @@ namespace JH
                     throw new InvalidOperationException("系列图形必须安装到由图表提供的图层。");
                 Graphic = graphic;
                 Graphic.raycastTarget = false;
-                if (graphic is ChartGeometryGraphic geometry) geometry.Bind(chart, this);
                 _layer.SetActive(false);
             }
             catch
@@ -214,7 +168,6 @@ namespace JH
             // 先清除引用和可见性，再销毁 Unity 图层。
             Chart = null;
             _presentationDirty = true;
-            ClearElementViews();
             Graphic = null;
             _layerLabels = null;
             if (!_layer) return;
@@ -265,9 +218,6 @@ namespace JH
             _presentationDirty = false;
             _layer.SetActive(Visible);
             if (Visible) Present(frame);
-#if UNITY_EDITOR
-            else if (!Application.IsPlaying(_layer)) ClearElementViews();
-#endif
         }
 
         /// <summary>判断屏幕坐标是否通过该系列的 uGUI 遮罩和射线过滤。</summary>
@@ -288,8 +238,7 @@ namespace JH
         internal bool QueryHit(Vector2 localPoint, float radius, out ChartHit hit)
         {
             // 以实际显示状态为准，排队的显隐变化在提交后生效。
-            if (Graphic && Graphic.isActiveAndEnabled && TryHit(localPoint, radius, out hit))
-                return !(Graphic is ChartGeometryGraphic renderer) || renderer.IsHitVisible(hit, localPoint, radius);
+            if (Graphic && Graphic.isActiveAndEnabled) return TryHit(localPoint, radius, out hit);
 
             // 尚未提交或已经隐藏的系列不参与。
             hit = default;

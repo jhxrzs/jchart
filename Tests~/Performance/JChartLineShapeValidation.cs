@@ -71,7 +71,7 @@ public sealed class JChartLineShapeValidation : MonoBehaviour
         series.SetArea(new Color32(102, 202, 210, 175));
         series.SetPoints(new[] { new Vector2(2, 15), new Vector2(8, 15) });
         yield return new WaitForSecondsRealtime(0.17f);
-        var mesh = JChartElementMeshProbe.Snapshot(chart.transform.Find("Path"));
+        var mesh = chart.transform.Find("Path").GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
         var positions = mesh ? mesh.vertices : Array.Empty<Vector3>();
         bool top = Array.Exists(positions, p => Mathf.Abs(p.y - plot.yMax) < 0.001f);
         bool bottom = Array.Exists(positions, p => Mathf.Abs(p.y - plot.yMin) < 0.001f);
@@ -103,8 +103,8 @@ public sealed class JChartLineShapeValidation : MonoBehaviour
         series.Interpolation = ChartLineInterpolation.Straight;
         series.SetPoints(new[] { new Vector2(4.9f, 2f), new Vector2(5f, 8f), new Vector2(5.1f, 2f) });
         yield return new WaitForSecondsRealtime(0.17f);
-        var layer = chart.transform.Find("Path");
-        var joined = JChartElementMeshProbe.Snapshot(layer);
+        var renderer = chart.transform.Find("Path").GetComponent<ChartGeometryGraphic>().canvasRenderer;
+        var joined = renderer.GetMesh();
         Check(joined && joined.vertexCount == 11 && joined.GetIndexCount(0) == 15,
             "组合折线在两段线身之间额外提交一个斜切三角形");
 
@@ -112,7 +112,7 @@ public sealed class JChartLineShapeValidation : MonoBehaviour
         series.SetPoints(new[] { new Vector2(4.8f, 2f), new Vector2(4.9f, 8f), new Vector2(5f, float.NaN),
             new Vector2(5.1f, 8f), new Vector2(5.2f, 2f) });
         yield return new WaitForSecondsRealtime(0.17f);
-        var separated = JChartElementMeshProbe.Snapshot(layer);
+        var separated = renderer.GetMesh();
         Check(separated && separated.vertexCount == 8 && separated.GetIndexCount(0) == 12,
             "缺测断点保留两个独立端头");
     }

@@ -43,15 +43,7 @@ namespace JH
                 {
                     // 超出视窗或无面积的柱子没有可见几何。
                     if (!projection.TryProjectRect(column.Start, column.End, out var rect)) continue;
-
-                    // 使用原记录身份取得覆盖外观，并在编译配置中保留原有柱槽。
-                    using (var element = geometry.BeginElement(this, column.Origin.Id, ChartElementRole.Column))
-                    {
-                        // 已停用的 Image 也保留它的数据布局，恢复时直接显示。
-                        geometry.AddRect(rect, Color);
-                    }
-
-                    // 拾取仍以这个柱槽中经过裁剪的矩形为准。
+                    geometry.AddRect(rect, Color);
                     _pending.Add(new VisibleColumn(rect, column));
                 }
             }
@@ -75,8 +67,6 @@ namespace JH
                 var bar = _visible[index];
                 if (!bar.Rect.Contains(localPoint)) continue;
                 var origin = bar.Column.Origin;
-                if (origin.Id.HasValue && Graphic is ChartGeometryGraphic renderer &&
-                    !renderer.IsElementEnabled(new ChartElementKey(Id, origin.Id.Value, ChartElementRole.Column))) continue;
                 hit = new ChartHit(Id, origin.Index, new Vector2(bar.Column.Category, origin.Value), 0f, origin.Id);
                 return true;
             }

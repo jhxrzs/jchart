@@ -118,9 +118,7 @@ namespace JH
         {
             // 空的或只有边线的扇区不作为可交互面积。
             if (outer <= inner || Mathf.Abs(sweep) <= 0.0001f) return;
-            // 使用原记录身份取得图元的独立外观。
-            using (geometry.BeginElement(this, point.Data.RecordId, ChartElementRole.Sector))
-                geometry.AddSector(center, inner, outer, start, sweep, GetColor(point), gapDegrees);
+            geometry.AddSector(center, inner, outer, start, sweep, GetColor(point), gapDegrees);
             _pending.Add(new SectorHit(point, inner, outer, start, sweep, fraction));
         }
 

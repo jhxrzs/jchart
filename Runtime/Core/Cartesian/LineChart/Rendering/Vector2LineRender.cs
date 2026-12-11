@@ -3,6 +3,7 @@ using Sirenix.OdinInspector;
 #endif
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
@@ -11,6 +12,9 @@ namespace JH
     /// </summary>
     public class Vector2LineRender : BasicGraphicRender<Vector2>
     {
+        /// <summary>识别能够解释折线边缘顶点参数的材质属性。</summary>
+        private static readonly int EdgeCoverageProperty = Shader.PropertyToID("_JChartStrokeEdgeCoverage");
+
         /// <summary>
         ///  线宽，单位为图表矩形的局部 UI 单位。
         /// </summary>
@@ -21,6 +25,11 @@ namespace JH
         private float lineWidth = 3f;
 
         /// <summary>
+        ///  运行时直接提交给 Canvas 的折线网格。
+        /// </summary>
+        private readonly ChartMesh _lineMesh = new ChartMesh();
+
+        /// <summary>
         ///  此折线使用的绘图区和坐标范围。
         /// </summary>
         [SerializeField] [HideInInspector] private BoundaryHandler boundaryHandler;
@@ -29,6 +38,9 @@ namespace JH
         ///  当前绑定的边界组件。
         /// </summary>
         private BoundaryHandler BoundaryHandler => boundaryHandler;
+
+        /// <summary>CanvasRenderer 采样的折线材质纹理，未指定时使用 Graphic 的白纹理。</summary>
+        public override Texture mainTexture => ChartEdgeCoverage.GetMainTexture(material, base.mainTexture);
 
         /// <summary>由所有可见顶点共享的当前折线颜色。</summary>
         public override Color color
@@ -161,77 +173,202 @@ namespace JH
             InitNoWidthVertexList(BoundaryHandler ? GetPointsForDrawing(owner) : System.Array.Empty<Vector2>());
         }
 
-        /// <summary>把折线的每一段及其接头写给独立绘制对象。</summary>
-        /// <param name="geometry">接收各线段独立投影的缓冲。</param>
-        protected override void WriteElements(ChartGeometry geometry)
+        /// <summary>
+        ///  在 uGUI 重建阶段提交折线网格。
+        /// </summary>
+        protected override void UpdateGeometry()
         {
-            // 无效线宽、重合点或没有足够的数据时仍让提交过程清理旧画面。
+            // 派生组件和网格特效继续由 uGUI 调用原有绘制入口。
             int count = noWidthVertexList?.Count ?? 0;
-            if (lineWidth <= 0f || count < 2) return;
-            float halfWidth = lineWidth * 0.5f;
-            var textureSpace = _displayProjection.GetOsPositionByUV(Vector2.one);
-
-            // 一个接头计算一次，线段交界不会因独立绘制而产生缝隙。
-            int previous = 0;
-            int current = NextDistinct(0);
-            if (current >= count) return;
-            var from = noWidthVertexList[0].OSPosition;
-            var direction = noWidthVertexList[current].OSPosition - from;
-            var startJoin = ChartStrokeJoin.Create(Vector2.zero, direction, halfWidth);
-
-            // 同一横坐标的连续记录仍各有一段可独立编辑的线。
-            var previousInterval = default(ChartElementKey);
-            int occurrence = 0;
-
-            // 一个业务区间对应一个真正绘制线段和接头补面的 Graphic。
-            while (current < count)
+            if (!Application.isPlaying || GetType() != typeof(Vector2LineRender) ||
+                count > ChartMesh.MaxPointCount || !_lineMesh.CanSubmit(this))
             {
-                // 当前点左右的方向决定它承担的转角轮廓。
-                int following = NextDistinct(current);
-                var to = noWidthVertexList[current].OSPosition;
-                var outgoing = following < count ? noWidthVertexList[following].OSPosition - to : Vector2.zero;
-                var endJoin = ChartStrokeJoin.Create(direction, outgoing, halfWidth);
-                var start = noWidthVertexList[previous];
-                var end = noWidthVertexList[current];
-
-                // 以原始横坐标绑定真实对象，重复的竖直区间按段区分。
-                var interval = ChartCartesianElementKeys.Segment(start.OriginPoint.x, end.OriginPoint.x);
-                occurrence = interval.Equals(previousInterval) ? occurrence + 1 : 0;
-                previousInterval = interval;
-                if (occurrence != 0)
-                    interval = ChartCartesianElementKeys.Segment(start.OriginPoint.x, end.OriginPoint.x, occurrence);
-
-                // 层级显示原始的横坐标，重复区间补上能区分的序号。
-                string name = $"线段 {start.OriginPoint.x:G} → {end.OriginPoint.x:G}";
-                if (occurrence != 0) name += $" · {occurrence + 1}";
-
-                // 接头与线身由同一个组件绘制。
-                using (geometry.BeginElement(interval, name))
-                {
-                    // 覆盖临接点的补面归属于入射线段，共用原图的纹理坐标。
-                    geometry.AddStrokePiece(from, to, startJoin, endJoin, start.Color, textureSpace);
-                    geometry.AddStrokeBevel(to, endJoin, end.Color, textureSpace);
-                }
-
-                // 下一段直接使用当前接头的出射边缘。
-                previous = current;
-                current = following;
-                from = to;
-                direction = outgoing;
-                startJoin = endJoin;
+                // 保留现有 VertexHelper、阴影和描边的处理顺序。
+                base.UpdateGeometry();
+                return;
             }
+
+            // 与 uGUI 对无效矩形的处理保持一致。
+            var rect = rectTransform.rect;
+            if (lineWidth <= 0f || count < 2 || rect.width < 0f || rect.height < 0f)
+            {
+                // 空数据和不可绘制状态清除之前的可见网格。
+                _lineMesh.Submit(canvasRenderer, 0, false);
+                PresentChartMesh(null);
+                return;
+            }
+
+            // 使用可重用的网格缓冲写入线身和斜切接头。
+            _lineMesh.Begin(count);
+            bool usesEdgeCoverage = UsesStockEdgeCoverage();
+            int vertexCount = BuildStroke(null, usesEdgeCoverage);
+
+            // 将描边作为完整的一份网格提交给 Canvas。
+            _lineMesh.SubmitStroke(canvasRenderer, vertexCount, usesEdgeCoverage);
+            PresentChartMesh(vertexCount == 0 ? null : _lineMesh.UploadedMesh);
         }
 
-        /// <summary>在投影后找出下一个实际占用可见位置的点。</summary>
-        /// <param name="index">当前折线顶点在画面中的索引。</param>
-        /// <returns>下一个不同位置的索引，到末尾时返回点数量。</returns>
-        private int NextDistinct(int index)
+        /// <summary>
+        ///  释放本组件持有的运行时网格。
+        /// </summary>
+        protected override void OnDestroy()
         {
-            // 跳过相同屏幕位置的点，避免生成零面积线段或无效接头。
-            var position = noWidthVertexList[index].OSPosition;
-            int next = index + 1;
-            while (next < noWidthVertexList.Count && noWidthVertexList[next].OSPosition.Equals(position)) next++;
-            return next;
+            // 先移除 Graphic 的 Canvas 注册，再释放资源。
+            base.OnDestroy();
+            _lineMesh.Destroy();
+        }
+
+        /// <summary>
+        ///  使用 uGUI 的顶点辅助器构建折线，以支持网格特效。
+        /// </summary>
+        /// <param name="vh">接收折线四边形的顶点辅助器。</param>
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            // 清除上一轮几何，有至少两个可见点时才构建描边。
+            vh.Clear();
+            if (lineWidth <= 0f || noWidthVertexList == null || noWidthVertexList.Count < 2) return;
+
+            // 编辑器和网格特效使用相同的三角形拓扑。
+            bool usesEdgeCoverage = GetType() == typeof(Vector2LineRender) && _lineMesh.CanSubmit(this) &&
+                UsesStockEdgeCoverage();
+            BuildStroke(vh, usesEdgeCoverage);
+        }
+
+        /// <summary>用同一套接头规则生成动态网格或 uGUI 网格。</summary>
+        /// <param name="helper">uGUI 顶点缓冲，直接提交时为空。</param>
+        /// <param name="usesEdgeCoverage">材质是否读取描边覆盖率参数。</param>
+        /// <returns>本轮实际写入的顶点数。</returns>
+        private int BuildStroke(VertexHelper helper, bool usesEdgeCoverage)
+        {
+            // 从首点开始逐段写入，重合点沿用相邻的可见方向。
+            int count = noWidthVertexList.Count;
+            int vertexCount = 0;
+            float halfWidth = lineWidth * 0.5f;
+            int previousLower = 0;
+            int previousUpper = 0;
+            var incoming = Vector2.zero;
+            int index = 0;
+            while (index < count)
+            {
+                // 找到下一处不同的坐标，重合点不生成零长度线段。
+                var point = noWidthVertexList[index];
+                var center = point.OSPosition;
+                int next = index + 1;
+                while (next < count && noWidthVertexList[next].OSPosition.Equals(center)) next++;
+                var outgoing = next < count ? noWidthVertexList[next].OSPosition - center : Vector2.zero;
+
+                // 为后面的普通截面保留容量，余量用于当前尖角的额外顶点。
+                int limit = ChartMesh.MaxPointCount * 2;
+                bool allowExtraVertices = vertexCount + (count - next + 1) * 2 + 2 <= limit;
+                var join = ChartStrokeJoin.Create(incoming, outgoing, halfWidth, allowExtraVertices);
+                int lower = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.IncomingLower,
+                    join.GetEdgeNormal(join.IncomingLower, -1), -1, usesEdgeCoverage);
+                int upper = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.IncomingUpper,
+                    join.GetEdgeNormal(join.IncomingUpper, 1), 1, usesEdgeCoverage);
+
+                // 每段线身的两个三角形沿用原来的绕序。
+                if (index > 0)
+                {
+                    // 将上一段的出射截面接至当前入射截面。
+                    WriteStrokeTriangle(helper, previousLower, previousUpper, upper);
+                    WriteStrokeTriangle(helper, upper, lower, previousLower);
+                }
+
+                // 另一段默认共用这两个顶点，斜切只增加外侧的一点。
+                previousLower = lower;
+                previousUpper = upper;
+                if (join.SplitsStroke || join.BevelSide < 0)
+                {
+                    // 为需要断开或补面的下侧写入独立出射顶点。
+                    previousLower = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.OutgoingLower,
+                        join.GetEdgeNormal(join.OutgoingLower, -1), -1, usesEdgeCoverage);
+                }
+                if (join.SplitsStroke || join.BevelSide > 0)
+                {
+                    // 为需要断开或补面的上侧写入独立出射顶点。
+                    previousUpper = WriteStrokeVertex(helper, vertexCount++, center, point.Color, join.OutgoingUpper,
+                        join.GetEdgeNormal(join.OutgoingUpper, 1), 1, usesEdgeCoverage);
+                }
+
+                // 补面复用线身的边缘顶点，同一位置会得到同一组着色参数。
+                if (join.BevelSide < 0) WriteStrokeTriangle(helper, lower, upper, previousLower);
+                if (join.BevelSide > 0) WriteStrokeTriangle(helper, upper, previousUpper, lower);
+
+                // 下一处接头把当前的出射方向用于入射侧。
+                incoming = outgoing;
+                index = next;
+            }
+            return vertexCount;
+        }
+
+        /// <summary>把一个共享边缘顶点写入当前网格。</summary>
+        /// <param name="helper">uGUI 顶点缓冲，直接提交时为空。</param>
+        /// <param name="index">当前顶点的索引。</param>
+        /// <param name="center">描边截面的中心点。</param>
+        /// <param name="vertexColor">顶点颜色。</param>
+        /// <param name="offset">边缘顶点相对于中心的偏移。</param>
+        /// <param name="normal">着色器用于外扩的方向。</param>
+        /// <param name="side">描边下侧为负，上侧为正。</param>
+        /// <param name="usesEdgeCoverage">是否向内置材质传递边缘参数。</param>
+        /// <returns>当前顶点在网格中的索引。</returns>
+        private int WriteStrokeVertex(VertexHelper helper, int index, Vector2 center, Color32 vertexColor,
+            Vector2 offset, Vector2 normal, int side, bool usesEdgeCoverage)
+        {
+            // 动态网格和 uGUI 使用同一位置、颜色和材质坐标。
+            var position = center + offset;
+            var uv = GetStrokeUv(position, normal, side, usesEdgeCoverage);
+            if (helper == null)
+            {
+                // 直接更新可重用的运行时顶点缓冲。
+                _lineMesh.SetVertex(index, position, vertexColor, uv);
+            }
+            else
+            {
+                // 转为 uGUI 格式，使现有的网格特效按原入口处理。
+                var vertex = UIVertex.simpleVert;
+                vertex.position = position;
+                vertex.color = vertexColor;
+                vertex.uv0 = uv;
+                helper.AddVert(vertex);
+            }
+            return index;
+        }
+
+        /// <summary>把描边的一个三角形写入当前网格。</summary>
+        /// <param name="helper">uGUI 索引缓冲，直接提交时为空。</param>
+        /// <param name="a">第一个顶点的索引。</param>
+        /// <param name="b">第二个顶点的索引。</param>
+        /// <param name="c">第三个顶点的索引。</param>
+        private void WriteStrokeTriangle(VertexHelper helper, int a, int b, int c)
+        {
+            // 两条提交路径写入相同的三角形索引。
+            if (helper == null) _lineMesh.AddStrokeTriangle(a, b, c);
+            else helper.AddTriangle(a, b, c);
+        }
+
+        /// <summary>读取当前描边材质是否支持按屏幕像素柔化边缘。</summary>
+        /// <returns>材质声明了折线边缘参数时返回 true。</returns>
+        private bool UsesStockEdgeCoverage()
+        {
+            // 由显式属性区分内置描边材质和用户提供的材质。
+            var strokeMaterial = material;
+            return strokeMaterial && strokeMaterial.HasProperty(EdgeCoverageProperty) && strokeMaterial.shader.isSupported;
+        }
+
+        /// <summary>保留材质坐标，并按需要记录描边边缘方向。</summary>
+        /// <param name="position">顶点的局部坐标。</param>
+        /// <param name="normal">描边外扩使用的单位方向。</param>
+        /// <param name="side">顶点处于轮廓的正侧或负侧。</param>
+        /// <param name="usesEdgeCoverage">当前是否启用折线的覆盖率材质。</param>
+        /// <returns>供描边使用的完整 UV0。</returns>
+        private Vector4 GetStrokeUv(Vector2 position, Vector2 normal, float side, bool usesEdgeCoverage)
+        {
+            // 原来的两个坐标仍控制描边效果，自定义材质沿用已有顶点通道。
+            var uv = _displayProjection.GetUVByOsPosition(position);
+            if (!usesEdgeCoverage || normal == Vector2.zero) return uv;
+
+            // 通过互不重叠的取值范围把正负边缘和法线写入剩余的两个分量。
+            return new Vector4(uv.x, uv.y, normal.x + side * 3f, normal.y);
         }
 
         /// <summary>

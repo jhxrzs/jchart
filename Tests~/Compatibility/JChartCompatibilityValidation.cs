@@ -8,7 +8,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 
-/// <summary>在 Play Mode 或独立 Windows Player 中验证跨版本安装的四套样例。</summary>
+/// <summary>在独立 Windows Player 中验证跨版本安装的四套原始样例。</summary>
 public sealed class JChartCompatibilityValidation : MonoBehaviour
 {
     /// <summary>访问诊断所需的内部网格，不要求旧 CanvasRenderer 提供读取 API。</summary>
@@ -68,128 +68,32 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         yield return SceneManager.LoadSceneAsync("CompositeChartSample");
         yield return new WaitForSecondsRealtime(0.2f);
 
-        // 组合图的曲线、柱和文字都从实际显示对象读取。
-        yield return VerifyComposite();
+        // 复合图需要同时显示多个不同数据系列。
+        var composite = FindSceneObject<PlotChart>();
+        Check(composite && composite.Series.Count >= 2 && VisibleBatches(composite) >= 2, "composite mesh");
 
         // 画廊使用原来的导航入口打开包内所有图种。
         yield return SceneManager.LoadSceneAsync("ChartGallerySample");
         yield return VerifyGallery();
         Debug.Log($"JCHART COMPATIBILITY DONE unity={Application.unityVersion} failed={_failed}");
-        if (!Application.isEditor) Application.Quit(_failed ? 1 : 0);
+        Application.Quit(_failed ? 1 : 0);
     }
 
-    /// <summary>等待测试图形的输入和 Canvas 提交完成。</summary>
-    /// <returns>在对应运行环境等待绘图的一帧。</returns>
-    private static IEnumerator WaitForPresentation()
-    {
-#if UNITY_EDITOR
-        // 批处理编辑器没有 Game 视图的帧尾回调，等待下一帧后主动更新 Canvas。
-        yield return null;
-        Canvas.ForceUpdateCanvases();
-#else
-        // 独立 Player 在同一帧的正常绘制步骤后继续验证。
-        yield return new WaitForEndOfFrame();
-#endif
-    }
-
-    /// <summary>验证组合图中的多系列和可独立编辑的原生轴文字。</summary>
-    /// <returns>等待修改的实际文本和相邻文本完成 Canvas 提交的协程。</returns>
-    private IEnumerator VerifyComposite()
-    {
-        // 从组合图已显示的轴中选择两个独立的刻度。
-        var chart = FindSceneObject<PlotChart>();
-        bool plotVisible = chart && chart.Series.Count >= 2 && VisibleElements(chart.transform) >= 2;
-        Check(plotVisible, "composite displays multiple series");
-        if (!plotVisible) yield break;
-        var firstKey = new ChartElementKey("day", 1, ChartElementRole.AxisLabel);
-        var secondKey = new ChartElementKey("day", 2, ChartElementRole.AxisLabel);
-        chart.TryGetElementGraphic(firstKey, out var firstGraphic);
-        chart.TryGetElementGraphic(secondKey, out var secondGraphic);
-
-        // 读取实际使用的原生文本和两者各自的 CanvasRenderer。
-        var first = firstGraphic as TextMeshProUGUI;
-        var second = secondGraphic as TextMeshProUGUI;
-        bool independent = first && second && first != second && first.canvasRenderer.materialCount > 0 &&
-            second.canvasRenderer.materialCount > 0 && first.text.Length > 0 && second.text.Length > 0;
-        Check(independent, "composite axis labels draw independent text");
-        if (!independent) yield break;
-
-        // 改第一项的颜色和字号，再改变绘图区以触发完整的轴排版。
-        var originalSize = first.fontSize;
-        var originalColor = first.color;
-        var neighborSize = second.fontSize;
-        var neighborColor = second.color;
-        var rect = (RectTransform)chart.transform;
-        var originalDimensions = rect.sizeDelta;
-        first.fontSize = originalSize + 3f;
-        first.color = Color.magenta;
-        rect.sizeDelta += Vector2.one * 12f;
-        chart.Refresh();
-        yield return new WaitForSecondsRealtime(0.12f);
-        yield return WaitForPresentation();
-
-        // 排版继续使用同一个组件，相邻的刻度保持自己的字号和颜色。
-        chart.TryGetElementGraphic(firstKey, out var refreshed);
-        Check(refreshed == first && Mathf.Approximately(first.fontSize, originalSize + 3f) &&
-            first.color == Color.magenta && Mathf.Approximately(second.fontSize, neighborSize) &&
-            second.color == neighborColor, "composite axis retains independent text style after layout");
-
-        // 还原图表样例在切换场景前的原始设置。
-        rect.sizeDelta = originalDimensions;
-        first.fontSize = originalSize;
-        first.color = originalColor;
-    }
-
-    /// <summary>验证随包折线预制体首屏、数据刷新和重画。</summary>
+    /// <summary>验证旧预制体首屏、数据刷新和重画。</summary>
     /// <returns>等待真实图表提交多帧的协程。</returns>
     private IEnumerator VerifyLine()
     {
         // 使用场景实际绑定的滚动写入器与图形。
         yield return new WaitForSecondsRealtime(0.25f);
+        var chart = FindSceneObject<Vector2LineChart>();
         var sample = FindSceneObject<TestChart>();
-        Check(sample && sample.AuthoredChart && sample.AuthoredChart.Definition &&
-            VisibleElements(sample.AuthoredChart.transform) > 0 && FindSceneObject<EventSystem>() &&
-            FindSceneObject<TextMeshProUGUI>(), "authored line first display");
-        if (!sample || !sample.AuthoredChart) yield break;
+        Check(chart && sample && chart.Data.Count >= 2 && FindSceneObject<EventSystem>() &&
+            FindSceneObject<TextMeshProUGUI>(), "line first display and scene references");
+        if (!chart || !sample) yield break;
 
-        // 已编译图表接收同一系列的连续新采样。
-        var series = sample.AuthoredChart.GetSeries("signal") as LineSeries<LineRecord>;
-        Check(series != null && series.Data.Count == TestChart.WindowSampleCount, "authored rolling window");
-        if (series != null)
-        {
-            // 记录实际窗口末端，再等待数个正常更新周期。
-            long last = series.Data[series.Data.Count - 1].Id;
-            yield return new WaitForSecondsRealtime(0.18f);
-            Check(series.Data.Count == TestChart.WindowSampleCount &&
-                series.Data[series.Data.Count - 1].Id > last, "authored line continuous updates");
-
-            // 清空与重画走系列数据入口，编译配置不会覆盖实时数据。
-            sample.enabled = false;
-            series.Clear();
-            yield return new WaitForSecondsRealtime(0.12f);
-            var lineLayer = sample.AuthoredChart.transform.Find(series.Name);
-            Check(series.Data.Count == 0 && lineLayer && VisibleElements(lineLayer) == 0, "authored line clear");
-            series.AddPoints(new[] { new LineRecord(1, Vector2.zero), new LineRecord(2, Vector2.one) });
-            yield return new WaitForSecondsRealtime(0.12f);
-            Check(series.Data.Count == 2 && VisibleElements(sample.AuthoredChart.transform) > 0, "authored line redraw");
-        }
-
-        // 单独启用随包折线预制体，验证同样的原生组件和交互。
-        var chart = typeof(TestChart).GetField("chart", PrivateInstance)?.GetValue(sample) as Vector2LineChart;
-        Check(chart, "line prefab reference");
-        if (!chart) yield break;
-        sample.enabled = false;
-        sample.AuthoredChart.gameObject.SetActive(false);
-        chart.gameObject.SetActive(true);
-        for (int index = 0; index < TestChart.WindowSampleCount; index++) chart.AddPoint(TestChart.CreateWaveSample(index));
-        yield return new WaitForSecondsRealtime(0.15f);
-
-        // 线身与渐变面积都由所属区间上的实际组件绘制。
+        // 核查直接提交网格已绑定到可见 uGUI 渲染器。
         var render = chart.GetComponentInChildren<Vector2LineRender>();
-        var area = chart.GetComponentInChildren<LinAreaRender>();
-        Check(render && render.NoWidthVertexList.Count >= 2 && VisibleElements(render.transform) > 0,
-            "line prefab draws independent strokes");
-        Check(area && VisibleElements(area.transform) > 0, "line prefab draws independent area elements");
+        Check(render && render.NoWidthVertexList.Count >= 2 && MeshVisible(render, "_lineMesh"), "legacy line mesh");
         if (render) VerifyEdgeCoverageSwitch(render.material);
 
         // 同一指针对象的位置变动覆盖新版回调和旧版输入模块复用路径。
@@ -203,7 +107,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             input.position = RectTransformUtility.WorldToScreenPoint(null,
                 lineRect.TransformPoint(displayed[displayed.Count / 3].OSPosition));
             hover.OnPointerEnter(input);
-            yield return WaitForPresentation();
+            yield return new WaitForEndOfFrame();
 
             // 旧版输入模块更新同一事件对象，新版 uGUI 另行派发移动事件。
             input.position = RectTransformUtility.WorldToScreenPoint(null,
@@ -211,7 +115,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
 #if UNITY_2021_3_OR_NEWER
             hover.OnPointerMove(input);
 #endif
-            yield return WaitForPresentation();
+            yield return new WaitForEndOfFrame();
 
             // 核对实际已消费的新位置并关闭交互。
             var field = typeof(LineChartMouseHover).GetField("_pointerPosition", PrivateInstance);
@@ -228,39 +132,23 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         sample.enabled = false;
         chart.Clear();
         yield return new WaitForSecondsRealtime(0.12f);
-        // 面积位于折线层内，分别检查两种身份都退出了绘制。
-        Check(chart.Data.Count == 0 && VisibleElements(render ? render.transform : null, ChartElementRole.Segment) == 0 &&
-            VisibleElements(area ? area.transform : null, ChartElementRole.Area) == 0, "line clear removes strokes and areas");
+        Check(chart.Data.Count == 0, "line clear");
         chart.AddPoints(new[] { new Vector2(0f, 0f), new Vector2(1f, 0.2f), new Vector2(2f, 0.6f) });
         yield return new WaitForSecondsRealtime(0.12f);
-        // 分别记录数据和两层原生组件的数量，便于定位绘制缺失的位置。
-        int strokes = VisibleElements(render ? render.transform : null, ChartElementRole.Segment);
-        int areas = VisibleElements(area ? area.transform : null, ChartElementRole.Area);
-        Check(chart.Data.Count == 3 && strokes == 2 && areas == 2,
-            $"line redraw restores two independent strokes and areas data={chart.Data.Count} strokes={strokes} areas={areas}");
+        Check(chart.Data.Count == 3 && render && MeshVisible(render, "_lineMesh"), "line redraw after clear");
         if (render) yield return VerifyCanvasAntialiasing(render);
     }
 
     /// <summary>验证离屏绘制、相机多采样旁路及外部后处理声明。</summary>
-    /// <param name="line">持有独立描边组件的折线渲染器。</param>
+    /// <param name="line">拥有实际描边网格的旧版样例。</param>
     /// <returns>等待 Canvas 路径切换后完成重建的协程。</returns>
     private IEnumerator VerifyCanvasAntialiasing(Vector2LineRender line)
     {
-        // 保存场景设置并取一段由真实 Graphic 绘制的原生折线。
-        var element = line.FindElementGraphic(ChartCartesianElementKeys.Segment(0f, 1f)) as ChartElementGraphic;
-        Check(element, "line prefab exposes stable native segment");
-        if (!element) yield break;
-
-        // 这一段和相邻段各自持有实际 Canvas 材质。
+        // 保存场景的原始 Canvas 和全局设置，其他样例继续使用自己的相机。
         var canvas = line.canvas.rootCanvas;
         var originalMode = canvas.renderMode;
         var originalCamera = canvas.worldCamera;
         var originalDistance = canvas.planeDistance;
-        var chartRect = (RectTransform)line.GetComponentInParent<Vector2LineChart>().transform;
-        var originalMin = chartRect.anchorMin;
-        var originalMax = chartRect.anchorMax;
-        var originalLower = chartRect.offsetMin;
-        var originalUpper = chartRect.offsetMax;
         bool enabled = ChartEdgeCoverage.Enabled;
         bool offscreen = ChartCanvasAntialiasing.OffscreenMultisamplingEnabled;
         var originalPolicy = ChartCanvasAntialiasing.CameraAntialiasingOverride;
@@ -285,7 +173,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             canvas.worldCamera = testCamera;
             canvas.planeDistance = 1f;
             Canvas.ForceUpdateCanvases();
-            yield return WaitForPresentation();
+            yield return new WaitForEndOfFrame();
 
             // 旧版切换 Camera 后需要按实际目标尺寸重新提交一次正常数据。
             line.Chart?.Refresh();
@@ -293,7 +181,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             if (hardwareSamples > 1)
             {
                 // 材质使用真正的合成 Shader，同时保留预制体原材质。
-                Check(element.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display",
+                Check(line.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display",
                     "single sample camera uses chart multisample");
 
                 // 在同一相机上切到受硬件支持的多采样目标。
@@ -303,8 +191,8 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
                 target.Create();
                 testCamera.targetTexture = target;
                 yield return new WaitForSecondsRealtime(0.12f);
-                Check(element.materialForRendering.shader == element.material.shader &&
-                    element.materialForRendering.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF"),
+                Check(line.materialForRendering.shader == line.material.shader &&
+                    line.materialForRendering.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF"),
                     "forward camera MSAA bypasses chart coverage");
             }
 
@@ -313,50 +201,16 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             ChartCanvasAntialiasing.CameraAntialiasingOverride = (candidate, camera) =>
                 candidate == canvas && camera == testCamera;
             yield return new WaitForSecondsRealtime(0.12f);
-            Check(element.materialForRendering.shader == element.material.shader &&
-                element.materialForRendering.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF"),
+            Check(line.materialForRendering.shader == line.material.shader &&
+                line.materialForRendering.IsKeywordEnabled("JCHART_EDGE_COVERAGE_OFF"),
                 "declared external antialiasing bypasses chart coverage");
 
-            // 独立控制 Overlay 的图表尺寸，避免高 DPI 桌面直接超过图层的目标纹理限制。
+            // Overlay 在相机之外，即使项目宣称已处理也应该有自己的路径。
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            chartRect.anchorMin = chartRect.anchorMax = Vector2.one * 0.5f;
-            chartRect.sizeDelta = new Vector2(420f, 250f);
-            Canvas.ForceUpdateCanvases();
-            line.Chart?.Refresh();
-            yield return new WaitForSecondsRealtime(0.18f);
+            yield return new WaitForSecondsRealtime(0.12f);
             if (hardwareSamples > 1)
-            {
-                // 失败时记录实际屏幕尺寸、局部倍率和请求状态，方便定位渲染切换。
-                bool composited = element.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display";
-                if (!composited)
-                {
-                    // 把几何尺寸和 Canvas 的最后一次状态一并交给验收日志。
-                    var type = typeof(ChartCanvasGraphic);
-                    var scale = type.GetField("_screenScale", PrivateInstance)?.GetValue(element);
-                    var requested = type.GetField("_requestMultisampling", PrivateInstance)?.GetValue(element);
-                    Debug.Log($"JCHART OVERLAY STATE pixels={Screen.width}x{Screen.height} scale={scale} request={requested} " +
-                        $"size={element.rectTransform.rect.size} cull={element.canvasRenderer.cull} shader={element.materialForRendering.shader.name}");
-                }
-                Check(composited, "overlay keeps its own multisampling");
-
-                // 用真实屏幕像素扩大这段线，批处理编辑器和 Player 可以采用不同的画面倍率。
-                var rect = element.rectTransform;
-                var center = RectTransformUtility.WorldToScreenPoint(null, rect.position);
-                var edge = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(Vector3.right * rect.rect.width));
-                float multiplier = 3072f / Mathf.Max(1f, Vector2.Distance(center, edge));
-                chartRect.sizeDelta = new Vector2(chartRect.rect.width * multiplier, 350f);
-                Canvas.ForceUpdateCanvases();
-                line.Chart?.Refresh();
-                yield return new WaitForSecondsRealtime(0.18f);
-                yield return WaitForPresentation();
-
-                // 同一个原生对象应越过纹理预算，保持直接提交而且仍有可见线身。
-                bool same = line.FindElementGraphic(ChartCartesianElementKeys.Segment(0f, 1f)) == element;
-                bool direct = element.materialForRendering.shader == element.material.shader;
-                int drawn = VisibleElements(line.transform, ChartElementRole.Segment);
-                Check(same && direct && drawn > 0,
-                    $"oversized individual stroke remains visible identity={same} direct={direct} strokes={drawn}");
-            }
+                Check(line.materialForRendering.shader.name == "Hidden/JChart/Plot Multisample Display",
+                    "overlay keeps its own multisampling");
         }
         finally
         {
@@ -364,12 +218,6 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             canvas.renderMode = originalMode;
             canvas.worldCamera = originalCamera;
             canvas.planeDistance = originalDistance;
-
-            // 后续测试仍使用样例保存的真实绘图区尺寸。
-            chartRect.anchorMin = originalMin;
-            chartRect.anchorMax = originalMax;
-            chartRect.offsetMin = originalLower;
-            chartRect.offsetMax = originalUpper;
             ChartEdgeCoverage.Enabled = enabled;
             ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = offscreen;
             ChartCanvasAntialiasing.CameraAntialiasingOverride = originalPolicy;
@@ -426,70 +274,14 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         // 初次加载时应有多组可切换显示的柱形。
         yield return new WaitForSecondsRealtime(0.2f);
         var sample = FindSceneObject<BarChartSample>();
-        var authored = sample ? sample.AuthoredChart : null;
-        Check(authored && authored.Definition && authored.Series.Count >= 2 && VisibleElements(authored.transform) > 0,
-            "authored bar first display");
+        var chart = FindSceneObject<Vector2BarChart>();
+        Check(sample && chart && chart.SeriesCount >= 2, "bar first display");
 
         // 验证默认动作由当前编辑器解析出的 Input System 实际启用。
         var input = FindSceneObject<InputSystemUIInputModule>();
         Check(input && input.actionsAsset && input.point != null && input.point.action.enabled,
             "bar version-native UI input");
-        if (!sample || !authored) yield break;
-
-        // 控件通过已安装系列切换布局，原始类目及其图元绑定随轴方向移动。
-        var grid = authored.GetSeries("grid") as BarSeries<ChartBarRecord>;
-        Check(grid != null && authored.GetAxis("time")?.Categories[3].Label == "09:00", "authored bar category labels");
-        if (grid != null)
-        {
-            // 三种模式及横向、暂停均走真实的样例操作。
-            sample.ShowStacked();
-            yield return new WaitForSecondsRealtime(0.08f);
-            Check(grid.LayoutGroup.Mode == BarChartLayout.Stacked, "authored bar stacked");
-            sample.ShowPercentStacked();
-            yield return new WaitForSecondsRealtime(0.08f);
-            Check(grid.LayoutGroup.Mode == BarChartLayout.PercentStacked, "authored bar percent");
-            sample.ToggleOrientation();
-            sample.TogglePaused();
-            float before = grid.Data[3].Value;
-            yield return new WaitForSecondsRealtime(0.55f);
-            Check(grid.LayoutGroup.Orientation == BarChartOrientation.Horizontal &&
-                grid.Data[3].Value == before && VisibleElements(authored.transform) > 0, "authored bar horizontal and pause");
-        }
-
-        // 实际柱状预制体同样使用一柱一 Image 的绘制方式。
-        var chart = typeof(BarChartSample).GetField("chart", PrivateInstance)?.GetValue(sample) as Vector2BarChart;
-        Check(chart, "bar prefab reference");
-        if (!chart) yield break;
-        authored.gameObject.SetActive(false);
-        chart.gameObject.SetActive(true);
-        chart.SetCategoryLabels(new[] { "00:00", "03:00", "06:00", "09:00" });
-        chart.AddPoints(new[] { Vector2.up, Vector2.one, new Vector2(2, -1), new Vector2(3, 4) });
-        chart.SetSeries(1, "电池", Color.cyan, new[] { Vector2.up, Vector2.one });
-        yield return new WaitForSecondsRealtime(0.12f);
-        // 两个系列共享类目坐标时依然分配各自的可操作组件。
-        var render = chart.GetComponentInChildren<Vector2BarRender>();
-        var first = render ? render.FindElementGraphic(ChartCartesianElementKeys.Column(0)) as UnityEngine.UI.Image : null;
-        var adjacent = render ? render.FindElementGraphic(ChartCartesianElementKeys.Column(0, 1)) as UnityEngine.UI.Image : null;
-        Check(chart.SeriesCount >= 2 && first && adjacent && first != adjacent &&
-            first.canvasRenderer.materialCount != 0 && VisibleElements(render.transform) >= 6, "bar prefab draws separate images");
-        if (first && adjacent)
-        {
-            // 单独更换材质和颜色前记录相邻柱子的实际状态。
-            var original = first.material;
-            var neighbor = adjacent.material;
-            var custom = new Material(Shader.Find("UI/Default"));
-            var tint = new Color32(210, 150, 135, 255);
-
-            // 更换图元自己的组件属性后再次通过图表入口刷新。
-            first.material = custom;
-            first.color = tint;
-            chart.Refresh();
-            yield return WaitForPresentation();
-            Check(first.material == custom && adjacent.material == neighbor && ((Color32)first.color).Equals(tint),
-                "bar prefab material and color stay local");
-            first.material = original;
-            Destroy(custom);
-        }
+        if (!sample || !chart) yield break;
 
         // 核对原始样例通过公开入口设置的类别文本。
         var getLabel = typeof(Vector2BarChart).GetMethod("GetCategoryLabel", PrivateInstance);
@@ -499,8 +291,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         // 在实际场景中应用堆叠及百分比布局。
         sample.ShowStacked();
         yield return new WaitForSecondsRealtime(0.08f);
-        Check(chart.Layout == BarChartLayout.Stacked && first &&
-            render.FindElementGraphic(ChartCartesianElementKeys.Column(0)) == first, "bar stacked keeps element identity");
+        Check(chart.Layout == BarChartLayout.Stacked, "bar stacked");
         sample.ShowPercentStacked();
         yield return new WaitForSecondsRealtime(0.08f);
         Check(chart.Layout == BarChartLayout.PercentStacked, "bar percent");
@@ -526,7 +317,7 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
 
             // 每一页都必须存在有效的已提交 Canvas 网格。
             var plot = gallery.GetComponentInChildren<PlotChart>();
-            Check(selected && gallery.ActivePage == id && plot && VisibleElements(plot.transform) > 0, $"gallery {id}");
+            Check(selected && gallery.ActivePage == id && plot && VisibleBatches(plot) > 0, $"gallery {id}");
         }
     }
 
@@ -543,37 +334,28 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
 #endif
     }
 
-    /// <summary>统计已经在 Canvas 中提交可见内容的独立图元。</summary>
-    /// <param name="layer">当前可见的绘图区或图元所属层。</param>
-    /// <param name="role">只统计所选用途的图元，空值遍历全部形状。</param>
-    /// <returns>有真实三角形且没有被剔除的活动图元数。</returns>
-    private static int VisibleElements(Transform layer, ChartElementRole? role = null)
+    /// <summary>统计已经向 Canvas 提交内容的组合图层。</summary>
+    /// <param name="plot">当前可见样例绘图区。</param>
+    /// <returns>至少包含一个三角形的活动批次数。</returns>
+    private static int VisibleBatches(PlotChart plot)
     {
-        // 空图层不会向 Canvas 提交形状。
-        if (!layer) return 0;
-
-        // Unity 2019.4 通过实际组件的网格入口检查顶点，再核对 Canvas 的提交状态。
+        // 子批次使用相同的网格上传路径。
         int count = 0;
-        using (var vertices = new UnityEngine.UI.VertexHelper())
-        {
-            // 包含标准 Image 和由真实 Graphic 逐个绘制的自定义形状。
-            foreach (var view in layer.GetComponentsInChildren<ChartElementView>())
-            {
-                // 当前绘制层还可能包含各自独立的面积或坐标轴子层。
-                if (role.HasValue && view.Key.Role != role.Value) continue;
-
-                // 每次经过自己的原生显示方法，避免空 GameObject 通过检查。
-                var graphic = view.Graphic;
-                if (!graphic || !graphic.isActiveAndEnabled || graphic.canvasRenderer.materialCount == 0 ||
-                    graphic.canvasRenderer.cull) continue;
-                var populate = graphic.GetType().GetMethod("OnPopulateMesh", PrivateInstance, null,
-                    new[] { typeof(UnityEngine.UI.VertexHelper) }, null);
-                vertices.Clear();
-                populate?.Invoke(graphic, new object[] { vertices });
-                if (vertices.currentIndexCount >= 3) count++;
-            }
-        }
+        foreach (var graphic in plot.GetComponentsInChildren<ChartGeometryGraphic>())
+            if (MeshVisible(graphic, "_upload")) count++;
         return count;
+    }
+
+    /// <summary>检查图形持有的网格与 Canvas 渲染状态。</summary>
+    /// <param name="graphic">已加入实际场景的 uGUI 图形。</param>
+    /// <param name="fieldName">当前图形持有动态网格的字段名。</param>
+    /// <returns>具有可提交三角形且没有被 Canvas 剔除时返回 true。</returns>
+    private static bool MeshVisible(UnityEngine.UI.Graphic graphic, string fieldName)
+    {
+        // Unity 2019.4 没有公开网格读取入口，检查库实际上传的资源。
+        var holder = graphic.GetType().GetField(fieldName, PrivateInstance)?.GetValue(graphic);
+        var mesh = holder?.GetType().GetField("_mesh", PrivateInstance)?.GetValue(holder) as Mesh;
+        return mesh && mesh.vertexCount >= 3 && !graphic.canvasRenderer.cull && graphic.canvasRenderer.materialCount > 0;
     }
 
     /// <summary>记录独立的通过或失败项。</summary>

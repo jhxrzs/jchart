@@ -7,7 +7,7 @@ namespace JH
     /// <summary>
     ///  从当前显示的折线上取样并通知悬停组件。
     /// </summary>
-    public class LineChartMouseHover : BasicGraphic<Vector2>, IPointerEnterHandler, IPointerExitHandler
+    public class LineChartMouseHover : BasicGraphicRender<Vector2>, IPointerEnterHandler, IPointerExitHandler
 #if UNITY_2021_3_OR_NEWER
         , IPointerMoveHandler
 #endif
@@ -202,7 +202,7 @@ namespace JH
             };
         }
 
-        /// <summary>为悬停事件接收器提供空的图形。</summary>
+        /// <summary>清空悬停组件自身的网格。</summary>
         /// <param name="vh">uGUI 提供的顶点缓冲。</param>
         protected override void OnPopulateMesh(VertexHelper vh)
         {
@@ -280,6 +280,7 @@ namespace JH
         {
             // 在触发图表刷新前关联当前绘图区，清除旧的接收者缓存。
             color = Color.clear;
+            Priority = 1;
             _samples = null;
             var owner = this.FindOwningChart();
             lineRender = owner.ResolveChildComponent(lineRender);

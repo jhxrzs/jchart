@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
@@ -15,6 +16,9 @@ namespace JH
 
         /// <summary>已经实际提交的表面及原始来源。</summary>
         private readonly ChartAreaHits _areas = new ChartAreaHits();
+
+        /// <summary>与系列图层共同释放的文字池。</summary>
+        private ChartLabels _labels;
 
         /// <summary>调整图表相机角度或观察方式。</summary>
         public ChartView3D View
@@ -42,6 +46,12 @@ namespace JH
         /// <summary>使用实际系列图层的组件实现空间图形提交。</summary>
         /// <param name="layer">由绘图区拥有的图层根。</param>
         /// <returns>用于空间图形显示的组件。</returns>
+        protected override MaskableGraphic CreateGraphic(GameObject layer)
+        {
+            // 文字池随系列图层进行资源管理。
+            _labels = new ChartLabels(layer.transform);
+            return base.CreateGraphic(layer);
+        }
 
         /// <summary>按当前业务数据生成单位空间内的各个图形。</summary>
         /// <param name="world">本轮使用的空间几何构造器。</param>
@@ -54,20 +64,20 @@ namespace JH
             // 图形刷新、轴标签与拾取都采用本次绘图区和观察设置。
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
-            LayerLabels.Begin();
+            _labels.Begin();
             _areas.Begin();
             if (frame.PlotRect.width > 2f && frame.PlotRect.height > 2f)
             {
                 // 让形状提供业务世界空间，统一组件完成投影和排序。
-                _world.Begin(_view, frame.PlotRect, LayerLabels);
+                _world.Begin(_view, frame.PlotRect, _labels);
                 DrawWorld(_world);
-                _world.Write(geometry, _areas, this);
+                _world.Write(geometry, _areas);
             }
 
             // 网格切换后发布同一版已投影面积。
             graphic.CommitFrame();
             _areas.Commit();
-            LayerLabels.Commit();
+            _labels.Commit();
         }
 
         /// <summary>在已提交的表面顺序中读取原始记录。</summary>

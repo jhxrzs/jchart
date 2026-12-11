@@ -14,8 +14,7 @@ struct JChartUiVertex
 {
     float4 position : POSITION;
     float4 color : COLOR;
-    float2 uv : TEXCOORD0;
-    float2 coverage : TEXCOORD1;
+    float4 uv : TEXCOORD0;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -30,7 +29,7 @@ struct JChartUiFragment
     float4 edge : TEXCOORD2;
     float shape : TEXCOORD3;
     #endif
-    #if defined(JCHART_UI_PLOT_STROKE)
+    #if defined(JCHART_UI_LEGACY_STROKE)
     float chartU : TEXCOORD4;
     #endif
     UNITY_VERTEX_OUTPUT_STEREO
@@ -45,7 +44,7 @@ float4 _ClipRect;
 float _UIMaskSoftnessX;
 float _UIMaskSoftnessY;
 int _UIVertexColorAlwaysGammaSpace;
-#if defined(JCHART_UI_PLOT_STROKE)
+#if defined(JCHART_UI_LEGACY_STROKE)
 float _ChartEffectAmount;
 #else
 // 图元标记与 ChartGeometry 的 UV0 约定一致。
@@ -102,7 +101,7 @@ half3 JChartUiGammaToLinear(half3 value)
 /// <returns>应用材质纹理偏移前的 UV。</returns>
 float2 GetJChartTextureUv(float4 uv)
 {
-    #if !defined(JCHART_UI_PLOT_STROKE)
+    #if !defined(JCHART_UI_LEGACY_STROKE)
     // 实心扇区的覆盖带与填充区都在圆心采样纹理中心。
     if (uv.z == FilledCutApex || uv.z == GapCutApex) return float2(0.5, 0.5);
 
@@ -116,7 +115,7 @@ float2 GetJChartTextureUv(float4 uv)
 }
 
 #if !defined(JCHART_EDGE_COVERAGE_OFF)
-#if !defined(JCHART_UI_PLOT_STROKE)
+#if !defined(JCHART_UI_LEGACY_STROKE)
 /// <summary>计算两条径向边内缩半个屏幕像素后的圆心交点。</summary>
 /// <param name="position">扇区在 CPU 上的圆心位置。</param>
 /// <param name="angles">两条边内法线相对于横轴的弧度。</param>
@@ -177,7 +176,7 @@ void ExpandJChartUiEdge(inout float4 position, float4 uv, out float4 edge, out f
     edge = 0;
     shape = 0;
 
-    #if defined(JCHART_UI_PLOT_STROKE)
+    #if defined(JCHART_UI_LEGACY_STROKE)
     if (abs(uv.z) > 1.5)
     {
         // 独立折线沿共享接头法线外扩，并保留接头需要的余量。
@@ -264,7 +263,7 @@ void ExpandJChartUiEdge(inout float4 position, float4 uv, out float4 edge, out f
 /// <returns>用于乘入 UI 透明度的覆盖比例。</returns>
 float GetJChartUiCoverage(float4 edge, float shape)
 {
-    #if !defined(JCHART_UI_PLOT_STROKE)
+    #if !defined(JCHART_UI_LEGACY_STROKE)
     if (shape > 2.5)
     {
         // 径向边从边界内的实色过渡到边界外的透明。
@@ -298,15 +297,14 @@ JChartUiFragment TransformJChartUiVertex(JChartUiVertex input)
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
     // 原生纹理仍使用自己的缩放和偏移，折线进度读取原始横坐标。
-    float4 geometryUv = float4(input.uv, input.coverage);
-    output.textureUv = TRANSFORM_TEX(GetJChartTextureUv(geometryUv), _MainTex);
-    #if defined(JCHART_UI_PLOT_STROKE)
+    output.textureUv = TRANSFORM_TEX(GetJChartTextureUv(input.uv), _MainTex);
+    #if defined(JCHART_UI_LEGACY_STROKE)
     output.chartU = input.uv.x;
     #endif
 
     // 只有开启抗锯齿的编译变体才外扩并携带边缘数据。
     #if !defined(JCHART_EDGE_COVERAGE_OFF)
-    ExpandJChartUiEdge(input.position, geometryUv, output.edge, output.shape);
+    ExpandJChartUiEdge(input.position, input.uv, output.edge, output.shape);
     #endif
     output.position = UnityObjectToClipPos(input.position);
 
@@ -334,7 +332,7 @@ fixed4 ShadeJChartUiFragment(JChartUiFragment input) : SV_Target
     half4 color = input.color * (tex2D(_MainTex, input.textureUv) + _TextureSampleAdd);
 
     // 旧折线的显示进度与抗锯齿开关彼此独立。
-    #if defined(JCHART_UI_PLOT_STROKE)
+    #if defined(JCHART_UI_LEGACY_STROKE)
     color.a *= step(0, _ChartEffectAmount - input.chartU);
     #endif
     #if !defined(JCHART_EDGE_COVERAGE_OFF)

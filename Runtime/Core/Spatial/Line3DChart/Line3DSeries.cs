@@ -52,7 +52,6 @@ namespace JH
             DrawAxes(world);
             var range = Range;
             Vector3 previous = default;
-            long previousId = 0;
             foreach (var record in MappedPoints)
             {
                 // 跨越边界的真实线段在三根轴上共同裁切。
@@ -60,7 +59,7 @@ namespace JH
                 var color = record.Value.Color ?? _color;
                 var hit = Hit(record);
                 if (!record.StartsRun && range.ClipSegment(previous, raw, out var first, out var last))
-                    world.AddLine(first, last, _width, color, hit, previousId);
+                    world.AddLine(first, last, _width, color, hit);
                 if (_markers && range.Contains(raw))
                 {
                     // 只为真实观察点绘制标记，裁切交点本身不制造原始记录。
@@ -72,7 +71,6 @@ namespace JH
 
                 // 下一段仍按原始值裁切，缺测记录保留段间空白。
                 previous = raw;
-                previousId = hit.RecordId.GetValueOrDefault();
             }
         }
     }

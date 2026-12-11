@@ -32,18 +32,17 @@ namespace JH
         /// </summary>
         protected virtual int CapacityLimit => int.MaxValue;
 
-#if UNITY_EDITOR || !UNITY_2020_3_OR_NEWER
-        /// <summary>在 Inspector 中显示的当前图表数据快照。</summary>
-        /// <remarks>Unity 2019.4 的 Editor 和 Player 使用相同的泛型图表序列化字段布局。</remarks>
+#if UNITY_EDITOR
+        /// <summary>
+        ///  编辑器下的真实数据的集合
+        /// </summary>
         [SerializeField]
 #if ODIN_INSPECTOR
         [LabelText("真实数据")]
         [ReadOnly]
 #endif
         private List<TPoint> realData;
-#endif
 
-#if UNITY_EDITOR
         /// <summary>
         ///  Inspector 上次显示的数据容器。
         /// </summary>
@@ -75,14 +74,7 @@ namespace JH
                 // 按配置创建数据容器，初始容量至少为一。
                 int capacity = MaxSize;
                 if (_dataList == null)
-                {
-#if !UNITY_EDITOR && !UNITY_2020_3_OR_NEWER
-                    // 旧版 Player 读取旧预制体的 Inspector 快照后立即释放它。
-                    if (realData != null) realData = null;
-#endif
-                    // 业务数据由运行时容器独立保存。
                     _dataList = new FixedUniqueArray<TPoint>(capacity, Comparer);
-                }
                 else if (_dataList.MaxSize != capacity)
                 {
                     // 修改运行时容量时保留最新的数据及其顺序。

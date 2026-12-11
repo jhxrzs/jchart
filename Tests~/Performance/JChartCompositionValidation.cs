@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using JH;
 using TMPro;
 using UnityEngine;
@@ -103,9 +104,9 @@ public sealed class JChartCompositionValidation : MonoBehaviour
             "运行时移除堆叠系列后回收图层并重新合并范围");
 
         // 持续更新右轴数据时，左轴折线保留已提交的网格与命中数据。
-        var leftGraphics = JChartElementMeshProbe.Graphics(chart.transform.Find("Air"));
+        var leftGraphic = chart.transform.Find("Air").GetComponent<ChartGeometryGraphic>();
         int leftChanges = 0;
-        foreach (var leftGraphic in leftGraphics) leftGraphic.RegisterDirtyVerticesCallback(() => leftChanges++);
+        leftGraphic.RegisterDirtyVerticesCallback(() => leftChanges++);
         right.SetPoints(new[] { Vector2.zero, new Vector2(4, 1600) });
         yield return new WaitForSecondsRealtime(0.14f);
         Check(leftChanges == 0 && axisR.Range == new Vector2(0, 1600) && Vertices(chart, "Air") == 8,
@@ -139,17 +140,16 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         large.AddPoints(data);
         yield return new WaitForSecondsRealtime(0.26f);
         var layer = largeChart.transform.Find("Dense");
-        var elements = JChartElementMeshProbe.Graphics(layer);
+        var batches = layer.GetComponentsInChildren<ChartGeometryGraphic>();
 
-        // 每段线身四个顶点，每个内部急转的补面归属于相邻线段。
+        // 每段线身四个顶点，每个内部急转补三个顶点，批次不能拆开当前图元。
         int lineSegments = data.Length - 1;
         int bevels = lineSegments - 1;
         int expectedVertices = lineSegments * 4 + bevels * 3;
         int expectedIndices = lineSegments * 6 + bevels * 3;
-        Check(elements.Length == lineSegments && elements.All(element => JChartElementMeshProbe.VertexCount(element) is >= 4 and <= 7) &&
-            elements.Sum(JChartElementMeshProbe.VertexCount) == expectedVertices &&
-            elements.Sum(JChartElementMeshProbe.IndexCount) == expectedIndices,
-            "密集折线由每段自身的 CanvasRenderer 保留全部线身与补面");
+        Check(batches.Length == 2 && batches.All(batch => MeshVertices(batch) is > 0 and <= 60000) &&
+            batches.Sum(MeshVertices) == expectedVertices && batches.Sum(MeshIndices) == expectedIndices,
+            "超过单块限制的折线保留全部线段和补面，并由两个 Canvas 网格提交");
 
         // 密集路径在两种横轴方向上都能查回同一条原始记录。
         float hitX = 5000.25f / (data.Length - 1);
@@ -166,49 +166,47 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.14f);
 
         // 线身的顶点和索引相差两个，补面各用三个，据此还原真实线段数。
-        var budget = JChartElementMeshProbe.Graphics(layer);
-        int budgetVertices = budget.Sum(JChartElementMeshProbe.VertexCount);
-        int budgetIndices = budget.Sum(JChartElementMeshProbe.IndexCount);
+        int budgetVertices = MeshVertices(batches[0]);
+        int budgetIndices = MeshIndices(batches[0]);
         int budgetSegments = (budgetIndices - budgetVertices) / 2;
         int bevelVertices = budgetVertices - budgetSegments * 4;
         Check(large.Data.Count == 15003 && budgetSegments is > 0 and <= 499 &&
             budgetIndices - budgetVertices == budgetSegments * 2 && bevelVertices > 0 &&
             bevelVertices % 3 == 0 && bevelVertices / 3 < budgetSegments &&
-            largeChart.GetAxis("y").Range == new Vector2(0f, 1f) && budget.Length == budgetSegments,
+            largeChart.GetAxis("y").Range == new Vector2(0f, 1f) && !batches[1].isActiveAndEnabled,
             "密集折线按真实线段数遵守显示预算，同时保留补面与完整数据范围");
 
-        // 恢复完整绘制后核对图层整体显隐与独立组件的关系。
+        // 恢复完整绘制，验证整系列隐藏时的批次状态。
         large.MaxDisplayPoints = 0;
         yield return new WaitForSecondsRealtime(0.14f);
         large.Visible = false;
         yield return new WaitForSecondsRealtime(0.14f);
-        Check(JChartElementMeshProbe.Graphics(layer).Length == 0, "隐藏密集系列会暂停每段独立绘制");
+        Check(!batches[0].isActiveAndEnabled && !batches[1].isActiveAndEnabled, "隐藏密集系列会隐藏全部批次");
         large.Visible = true;
         large.SetPoints(new[] { Vector2.zero, Vector2.one });
         yield return new WaitForSecondsRealtime(0.14f);
-        Check(JChartElementMeshProbe.VertexCount(layer) == 4 && JChartElementMeshProbe.Graphics(layer).Length == 1,
-            "缩小数据只留下一个完整可见的线段");
+        Check(MeshVertices(batches[0]) == 4 && !batches[1].isActiveAndEnabled, "缩小数据会回收多余批次");
 
-        // 网格特效添加到所选真实图元上，旁边的对象继续使用自己的组件。
-        large.SetPoints(new[] { Vector2.zero, Vector2.one, new Vector2(2f, 2f) });
+        // uGUI 特效会展开线身和补面索引，使用已知三角形总量计算期望。
+        const int effectSegments = 6000;
+        const int effectBevels = effectSegments - 1;
+        const int effectStreamVertices = effectSegments * 6 + effectBevels * 3;
+        large.SetPoints(data.Take(effectSegments + 1));
         yield return new WaitForSecondsRealtime(0.14f);
-        var fragments = JChartElementMeshProbe.Graphics(layer);
-        var shadow = fragments[0].gameObject.AddComponent<UnityEngine.UI.Shadow>();
+        var shadow = layer.gameObject.AddComponent<UnityEngine.UI.Shadow>();
         yield return new WaitForSecondsRealtime(0.14f);
-        Check(JChartElementMeshProbe.IndexCount(fragments[0]) == 12 &&
-            JChartElementMeshProbe.IndexCount(fragments[1]) == 6, "Shadow 只扩张所选真实线段");
+        VerifyBatches(layer, effectStreamVertices * 2, "大批次 Shadow 保留线身、补面与对应的阴影三角形");
 
-        // Outline 可直接叠加到这一个图元真实使用的网格中。
-        var outline = fragments[0].gameObject.AddComponent<UnityEngine.UI.Outline>();
+        // Outline 在 Shadow 输出后继续扩张，所有批次仍可提交给 Canvas。
+        var outline = layer.gameObject.AddComponent<UnityEngine.UI.Outline>();
         yield return new WaitForSecondsRealtime(0.14f);
-        Check(JChartElementMeshProbe.IndexCount(fragments[0]) == 60 &&
-            JChartElementMeshProbe.IndexCount(fragments[1]) == 6, "Outline 和 Shadow 仅作用于同一个真实线段");
+        VerifyBatches(layer, effectStreamVertices * 2 * 5, "叠加 Outline 后按真实三角形数量分批");
 
-        // 移除两个效果后应恢复该对象独立的原始网格。
+        // 移除特效恢复紧凑网格，额外的子批次退出当前画面。
         Destroy(outline);
         Destroy(shadow);
         yield return new WaitForSecondsRealtime(0.14f);
-        Check(JChartElementMeshProbe.VertexCount(fragments[0]) == 4, "移除特效后该图元重新绘制原始轮廓");
+        VerifyBatches(layer, effectSegments * 4 + effectBevels * 3, "移除大批次特效后恢复线身和补面的紧凑网格");
 
         // 验证图形可以独立使用绘图区尺寸，绕过笛卡尔轴绑定。
         Destroy(largeChart.gameObject);
@@ -218,34 +216,32 @@ public sealed class JChartCompositionValidation : MonoBehaviour
         Check(independent.GetAxis("x") == null && Vertices(independent, "Plot fill") == 4,
             "非笛卡尔图层无需注册坐标轴便能提交实际网格");
 
-        // 直接在绘制这个矩形的组件上应用现有 uGUI 网格效果。
-        var fillLayer = independent.transform.Find("Plot fill");
-        var fill = JChartElementMeshProbe.Graphics(fillLayer).Single();
+        // 同一几何可以由动态网格提交，也可以经过标准 uGUI 网格效果。
+        var fill = independent.transform.Find("Plot fill").GetComponent<ChartGeometryGraphic>();
+        var direct = OwnedMesh(fill);
         var submitted = fill.canvasRenderer.GetMesh();
         var positions = submitted ? submitted.vertices : Array.Empty<Vector3>();
         var effect = fill.gameObject.AddComponent<UnityEngine.UI.Shadow>();
         yield return new WaitForSecondsRealtime(0.14f);
-        Check(JChartElementMeshProbe.VertexCount(fill) == 12, "真实图元接受 uGUI Shadow");
+        Check(MeshVertices(fill) == 12, "组合图层仍由 uGUI 处理 Shadow 扩展");
 
-        // 移除效果后沿用同一绘制对象并恢复其原来的轮廓。
+        // 移除效果后验证相同的直接几何和动态资源释放。
         Destroy(effect);
         yield return null;
         fill.SetVerticesDirty();
         yield return new WaitForSecondsRealtime(0.14f);
         var restored = fill.canvasRenderer.GetMesh();
-        Check(restored && JChartElementMeshProbe.Graphics(fillLayer).Single() == fill &&
+        Check(direct && direct.name == "JChart geometry" && OwnedMesh(fill) == direct && restored &&
             positions.Length == 4 && restored.vertices.SequenceEqual(positions),
-            "恢复当前图元原始轮廓并保留可操作的 UI 对象");
+            "恢复直接提交时复用网格和顶点值");
 
-        // 原生网格效果改变深度时，这一个真实对象的包围盒要覆盖其全部顶点。
+        // 自定义特效可改动局部深度，Mesh 的包围盒也必须覆盖新顶点。
         fill.gameObject.AddComponent<JChartDepthEffect>();
         yield return new WaitForSecondsRealtime(0.14f);
         var depthMesh = fill.canvasRenderer.GetMesh();
-        // 原生 Image 的四个共享顶点仍形成两个三角形，效果只修改局部深度。
-        Check(depthMesh && depthMesh.vertexCount == positions.Length && depthMesh.GetIndexCount(0) == 6 &&
-            depthMesh.bounds.min.z == 2f && depthMesh.bounds.max.z == 4f &&
-            Array.Exists(depthMesh.vertices, vertex => vertex.z == 4f),
-            $"图元上应用的自定义网格效果保留实际深度和包围盒，顶点 {depthMesh?.vertexCount}，范围 {depthMesh?.bounds}");
+        Check(depthMesh && depthMesh.vertexCount == 6 && depthMesh.bounds.min.z == 2f &&
+            depthMesh.bounds.max.z == 4f && Array.Exists(depthMesh.vertices, vertex => vertex.z == 4f),
+            "自定义 uGUI 特效的局部深度和网格包围盒保持一致");
 
         // 将断言状态作为播放器的退出状态。
         Destroy(independent.gameObject);
@@ -287,7 +283,49 @@ public sealed class JChartCompositionValidation : MonoBehaviour
     private static int Vertices(PlotChart chart, string layer)
     {
         // 根据公开的组件类型读取运行时渲染结果。
-        return JChartElementMeshProbe.VertexCount(chart.transform.Find(layer));
+        return MeshVertices(chart.transform.Find(layer).GetComponent<ChartGeometryGraphic>());
+    }
+
+    /// <summary>核对同一图层所有活动批次已经提交的真实网格。</summary>
+    /// <param name="layer">拥有实际 Canvas 批次的图层。</param>
+    /// <param name="expected">全部活动批次应当提交的顶点总数。</param>
+    /// <param name="message">该项回归的具体行为。</param>
+    private void VerifyBatches(Transform layer, int expected, string message)
+    {
+        // 每个实际网格都应在 uGUI 限制内，总量也不能丢失。
+        var counts = layer.GetComponentsInChildren<ChartGeometryGraphic>().Select(MeshVertices).ToArray();
+        Check(counts.Sum() == expected && counts.All(count => count > 0 && count <= 60000), message);
+    }
+
+    /// <summary>获取此图层实际提交的顶点数量。</summary>
+    /// <param name="graphic">画布中的系列图形。</param>
+    /// <returns>当前实际提交的顶点数量。</returns>
+    private static int MeshVertices(ChartGeometryGraphic graphic)
+    {
+        // 未创建网格时让断言报告零，而非中断整个验证协程。
+        var mesh = graphic.canvasRenderer.GetMesh();
+        return mesh ? mesh.vertexCount : 0;
+    }
+
+    /// <summary>读取此 Canvas 批次实际提交的三角形索引数。</summary>
+    /// <param name="graphic">画布中的系列图形。</param>
+    /// <returns>当前网格中的有效索引数。</returns>
+    private static int MeshIndices(ChartGeometryGraphic graphic)
+    {
+        // 未提交网格时返回零，由调用方断言预期的数量。
+        var mesh = graphic.canvasRenderer.GetMesh();
+        return mesh ? (int)mesh.GetIndexCount(0) : 0;
+    }
+
+    /// <summary>读取当前图形组件实际拥有的动态网格。</summary>
+    /// <param name="graphic">画布中的系列图形。</param>
+    /// <returns>图形实际拥有的网格 Unity 对象。</returns>
+    private static Mesh OwnedMesh(ChartGeometryGraphic graphic)
+    {
+        // CanvasRenderer 可给出本次提交内容，复用关系从持有者直接核对。
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var upload = typeof(ChartGeometryGraphic).GetField("_upload", flags).GetValue(graphic);
+        return (Mesh)upload.GetType().GetField("_mesh", flags).GetValue(upload);
     }
 
     /// <summary>记录一条组合架构断言。</summary>

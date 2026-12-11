@@ -186,9 +186,9 @@ public sealed class JChartAnimationValidation : MonoBehaviour
         foreach (var plot in plots)
         {
             // 当前绘图区必须同时包含两类非空几何。
-            var line = plot.transform.Find("Line");
-            var liquid = plot.transform.Find("Liquid");
-            if (JChartElementMeshProbe.VertexCount(line) >= 4 && JChartElementMeshProbe.VertexCount(liquid) >= 4) valid++;
+            var lineMesh = plot.transform.Find("Line").GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
+            var liquidMesh = plot.transform.Find("Liquid").GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
+            if (lineMesh && lineMesh.vertexCount >= 4 && liquidMesh && liquidMesh.vertexCount >= 4) valid++;
         }
         long active = Sum(animationCounters) - baseAnimation;
         Check(valid == plots.Length && active != 0 && (!activeData || writes >= 115),

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -13,7 +12,7 @@ namespace JH
     /// </summary>
     [RequireComponent(typeof(RectTransform))]
     [AddComponentMenu("JH Chart/Plot Chart")]
-    public sealed partial class PlotChart : MonoBehaviour, IChart
+    public sealed class PlotChart : MonoBehaviour, IChart
     {
         /// <summary>当前绘图区的默认目标刷新频率。</summary>
         private const int DefaultFrameRate = 30;
@@ -29,24 +28,6 @@ namespace JH
 
         /// <summary>绘图区为坐标轴和刻度标签预留的边距。</summary>
         [SerializeField] private PlotMargins plotPadding = new PlotMargins(56f, 56f, 24f, 36f);
-
-        /// <summary>坐标轴和系列标签使用的可选字库。</summary>
-        [SerializeField] private TMP_FontAsset labelFont;
-
-        /// <summary>读取或设置图表的轴与系列标签字体。</summary>
-        public TMP_FontAsset LabelFont
-        {
-            // 图层在下次提交时应用字体。
-            get => labelFont;
-            set
-            {
-                // 保持实际图层的文本与图表配置同步。
-                if (labelFont == value) return;
-                labelFont = value;
-                _forceSeriesPresentation = true;
-                RequestPlotRefresh();
-            }
-        }
 
         /// <summary>按绘制次序保存已经注册的系列。</summary>
         private readonly List<ChartSeries> _series = new List<ChartSeries>();
@@ -353,11 +334,6 @@ namespace JH
         {
             // 各系列共享左下角为原点的坐标基准。
             var layer = new GameObject(name, typeof(RectTransform));
-#if UNITY_EDITOR
-            // 预览图层由图表重建，编辑场景只保存搭图对象和配置。
-            if (!Application.IsPlaying(gameObject)) layer.hideFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild;
-#endif
-            // 所有系列与标签使用相同的局部坐标系。
             var rect = (RectTransform)layer.transform;
             rect.SetParent(transform, false);
             rect.anchorMin = Vector2.zero;
@@ -379,13 +355,8 @@ namespace JH
         /// <summary>启用新一轮刷新周期。</summary>
         private void OnEnable()
         {
-            // 序列化的定义在第一次启用时安装，后续开关保留运行时数据。
-            if (Application.isPlaying)
-            {
-                // 启用调度后提交已经写入或建立的首帧数据。
-                Scheduler.Enable();
-                if (definition && !_definitionApplied) ApplyDefinition(definition);
-            }
+            // 当前数据即使在禁用期间更新，也会在重新启用后绘制。
+            if (Application.isPlaying) Scheduler.Enable();
             _forceSeriesPresentation = true;
             RequestPlotRefresh();
         }
@@ -408,15 +379,6 @@ namespace JH
         {
             // 复用与既有图表相同的生命周期取消策略。
             _scheduler?.Disable();
-#if UNITY_EDITOR
-            // 图表组件停用后主动关闭编辑源上的预览，重新启用时再次计算投影。
-            if (!Application.IsPlaying(gameObject))
-            {
-                // 编辑图元在自己的作者树中，不能依赖临时图层被停用。
-                _axisLayer?.ClearElementViews();
-                foreach (var series in _series) series.ClearElementViews();
-            }
-#endif
         }
 
         /// <summary>解除坐标轴和系列对当前绘图区的引用。</summary>
@@ -539,8 +501,6 @@ namespace JH
 
             // 最后一根轴被移除时同时清空之前的轴标签和网格。
             _axisLayer?.Submit(_axes, PlotRect);
-
-            // 运行时与普通预览继续按系列依赖复用已经存在的几何。
             foreach (var series in _series) series.Submit(frame, allowReuse);
             _submittedSize = size;
         }

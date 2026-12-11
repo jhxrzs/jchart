@@ -53,7 +53,7 @@ public sealed class JChartMultivariateValidation : MonoBehaviour
 
         // 确认实际闭合路径和文字，并从已显示的面积内读回正确来源。
         var layer = chart.transform.Find("Radar");
-        var mesh = JChartElementMeshProbe.Snapshot(layer);
+        var mesh = layer.GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
         bool hasLabel = Array.Exists(layer.GetComponentsInChildren<TextMeshProUGUI>(), label => label.text == "Latency");
         Check(mesh && mesh.vertexCount > 70 && hasLabel && radar.Data.Count == 3 &&
             chart.TryHit(chart.PlotRect.center, 0, out var hit) && hit.RecordId == 410,
@@ -79,7 +79,7 @@ public sealed class JChartMultivariateValidation : MonoBehaviour
         parallel.Clear();
         yield return new WaitForSecondsRealtime(0.15f);
         layer = chart.transform.Find("Parallel");
-        mesh = JChartElementMeshProbe.Snapshot(layer);
+        mesh = layer.GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
         Check(mesh && mesh.vertexCount == 12 && !chart.TryHit(local, 2f, out _),
             "清空平行坐标后仅保留真实参考轴");
 
@@ -92,7 +92,7 @@ public sealed class JChartMultivariateValidation : MonoBehaviour
         destination.AddSeries(radar);
         yield return new WaitForSecondsRealtime(0.15f);
         layer = destination.transform.Find("Radar");
-        mesh = JChartElementMeshProbe.Snapshot(layer);
+        mesh = layer.GetComponent<ChartGeometryGraphic>().canvasRenderer.GetMesh();
         Check(layer.GetComponentsInChildren<TextMeshProUGUI>().Length == 3 &&
             mesh && mesh.vertexCount > 70 && destination.TryHit(destination.PlotRect.center, 0, out hit) && hit.RecordId == 410,
             "雷达重挂新绘图区后重建标签并恢复几何和拾取");

@@ -10,31 +10,6 @@ namespace JH
     /// </summary>
     public sealed class ChartAxis
     {
-        /// <summary>轴线、网格和刻度使用的独立外观。</summary>
-        private Dictionary<ChartElementKey, ChartElementAppearance> _elementAppearances;
-
-        /// <summary>安装由图表定义保存的一项坐标轴外观。</summary>
-        /// <param name="style">和当前轴的绘制对象对应的外观。</param>
-        internal void AddElementAppearance(ChartElementStyle style)
-        {
-            // 只有用户编辑过的对象才为这根轴创建独立外观表。
-            if (!style.Appearance.HasOverride) return;
-            if (_elementAppearances == null) _elementAppearances = new Dictionary<ChartElementKey, ChartElementAppearance>();
-            if (_elementAppearances.ContainsKey(style.Key))
-                throw new InvalidOperationException($"坐标轴 {Id} 的图元外观重复。");
-            _elementAppearances.Add(style.Key, style.Appearance);
-        }
-
-        /// <summary>取得指定轴图元使用的独立外观。</summary>
-        /// <param name="key">这一根轴内的轴线、网格或刻度身份。</param>
-        /// <returns>作者选择的外观，未配置时使用默认外观。</returns>
-        internal ChartElementAppearance ReadElementAppearance(ChartElementKey key)
-        {
-            // 没有覆盖的坐标轴沿用原有颜色和绘制设置。
-            return _elementAppearances != null && _elementAppearances.TryGetValue(key, out var appearance)
-                ? appearance : default;
-        }
-
         /// <summary>设置改变后由所属绘图区安排刷新。</summary>
         private Action _changed;
 
@@ -69,18 +44,7 @@ namespace JH
         public string Id { get; }
 
         /// <summary>轴在绘图区边缘的位置。</summary>
-        public ChartAxisSide Side { get; private set; }
-
-        /// <summary>将同一根轴切换到绘图区的另一侧。</summary>
-        /// <param name="side">坐标轴需要显示的位置。</param>
-        public void SetSide(ChartAxisSide side)
-        {
-            // 柱形方向切换时保留类目、格式、范围及业务标识。
-            if (Side == side) return;
-            Side = side;
-            LabelVersion++;
-            _changed?.Invoke();
-        }
+        public ChartAxisSide Side { get; }
 
         /// <summary>轴是否沿水平方向展开。</summary>
         public bool IsHorizontal => Side == ChartAxisSide.Bottom || Side == ChartAxisSide.Top;

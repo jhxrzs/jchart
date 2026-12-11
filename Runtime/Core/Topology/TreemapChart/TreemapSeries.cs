@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace JH
 {
@@ -31,6 +32,9 @@ namespace JH
 
         /// <summary>用显式栈遍历层级以支持深树。</summary>
         private readonly List<Placement> _pending = new List<Placement>();
+
+        /// <summary>与当前树图形共用生命周期的文字。</summary>
+        private ChartLabels _labels;
 
         /// <summary>当前需要聚焦的可选节点。</summary>
         private string _focus;
@@ -64,6 +68,12 @@ namespace JH
         /// <summary>为树形矩区域创建统一的标签和图形。</summary>
         /// <param name="layer">图表创建的系列根。</param>
         /// <returns>可复用的 Canvas 图形组件。</returns>
+        protected override MaskableGraphic CreateGraphic(GameObject layer)
+        {
+            // 树层级变化时复用当前系列拥有的文字对象。
+            _labels = new ChartLabels(layer.transform);
+            return base.CreateGraphic(layer);
+        }
 
         /// <summary>准备有效父子关系并自下而上汇总权重。</summary>
         protected override void PrepareData()
@@ -125,7 +135,7 @@ namespace JH
             // 使用独立的布局栈建立这一帧的画面。
             var graphic = (ChartGeometryGraphic)Graphic;
             var geometry = graphic.BeginFrame();
-            LayerLabels.Begin();
+            _labels.Begin();
             _areas.Begin();
             _pending.Clear();
             var plot = frame.PlotRect;
@@ -152,7 +162,7 @@ namespace JH
             // 可见命中在几何成功提交后一起切换。
             graphic.CommitFrame();
             _areas.Commit();
-            LayerLabels.Commit();
+            _labels.Commit();
         }
 
         /// <summary>为一个节点画出实际矩形、标题并准备内部子区域。</summary>
@@ -172,9 +182,7 @@ namespace JH
 
             // 内部节点采用暗色底来区分聚合标题和实际叶区。
             if (!leaf) color = Color32.Lerp(color, new Color32(23, 42, 61, 255), 0.70f);
-            // 使用原记录身份取得图元的独立外观。
-            using (geometry.BeginElement(this, node.Value.RecordId, ChartElementRole.Cell))
-                geometry.AddRect(box, color);
+            geometry.AddRect(box, color);
             var amounts = new Vector2(ChartMagnitude.ToFloat(node.Weight), node.Value.Weight);
             _areas.AddRect(box, new ChartHit(Id, node.Index, amounts, 0f, node.Value.RecordId, node.Value.Label));
             float header = showLabel && !leaf ? Header : 0f;
@@ -182,8 +190,7 @@ namespace JH
             {
                 // 叶节点把文字放在矩形中央，内部节点固定在顶部标题条。
                 var center = new Vector2(box.center.x, leaf ? box.center.y : box.yMax - Header * 0.5f);
-                LayerLabels.Add(node.Value.Label, center, leaf ? 13f : 14f, LabelColor, box.width - 8f,
-                    recordId: node.Value.RecordId);
+                _labels.Add(node.Value.Label, center, leaf ? 13f : 14f, LabelColor, box.width - 8f);
             }
 
             // 留出父边框及标题之后的面积由其实际子代分配。

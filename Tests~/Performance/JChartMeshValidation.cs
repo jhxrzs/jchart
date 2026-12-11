@@ -1,136 +1,206 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using JH;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>验证随包折线的真实图元、轮廓顶点、材质及标准 uGUI 网格效果。</summary>
+/// <summary>
+///  在独立 Unity Player 验证网格对象、几何缓冲和 uGUI 扩展。
+/// </summary>
 public sealed class JChartMeshValidation : MonoBehaviour
 {
-    /// <summary>当前 Player 是否出现断言失败。</summary>
+    /// <summary>当前回归是否失败。</summary>
     private bool _failed;
 
-    /// <summary>当验证程序请求检查实际网格时启动独立验收。</summary>
+    /// <summary>在命令行请求时启动独立回归。</summary>
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Launch()
     {
-        // 仅在专用验证运行中读取实际 CanvasRenderer 的网格。
-        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-verify-jchart-mesh") < 0) return;
-        new GameObject("JChart 图元网格验收").AddComponent<JChartMeshValidation>();
+        // 普通示例入口保留原有行为。
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-verify-jchart-mesh") == -1) return;
+
+        // 初始化运行态检查。
+        new GameObject("JChart mesh runtime validation").AddComponent<JChartMeshValidation>();
     }
 
-    /// <summary>核对真实线段持有的网格通道、效果和生命周期。</summary>
-    /// <returns>等待各次 uGUI 提交完成的协程。</returns>
+    /// <summary>比较动态网格和 uGUI 原有路径，并验证销毁。</summary>
+    /// <returns>等待 Canvas 重建并验证网格生命周期的协程。</returns>
     private IEnumerator Start()
     {
-        // 只检查 Canvas 上实际提交的图元轮廓，不使用多采样解析后的合成四边形。
-        ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = false;
+        // 让样例完成布局，并停用样例数据生成器。
         yield return null;
-        var sample = FindAnyObjectByType<TestChart>();
-        var field = typeof(TestChart).GetField("chart", BindingFlags.NonPublic | BindingFlags.Instance);
-        var chart = sample ? field?.GetValue(sample) as Vector2LineChart : null;
-        if (!chart)
-        {
-            // 预制体缺失时给出明确的回归结果。
-            Check(false, "样例包含可以实例化的包内折线预制体");
-            Finish();
-            yield break;
-        }
-
-        // 通过实际折线数据入口准备两个相邻的线段及面积。
-        sample.enabled = false;
-        if (sample.AuthoredChart) sample.AuthoredChart.gameObject.SetActive(false);
-        chart.gameObject.SetActive(true);
+        var producer = FindAnyObjectByType<TestChart>();
+        producer.enabled = false;
+        var chart = FindAnyObjectByType<Vector2LineChart>();
         var line = chart.GetComponentInChildren<Vector2LineRender>();
         var area = chart.GetComponentInChildren<LinAreaRender>();
         chart.Clear();
-        chart.AddPoints(new[] { Vector2.zero, new Vector2(1f, 0.5f), new Vector2(2f, 1f) });
-        yield return new WaitForSecondsRealtime(0.15f);
-
-        // 每一段线身和渐变面积应有各自的实际组件。
-        var key = ChartCartesianElementKeys.Segment(0f, 1f);
-        var first = line.FindElementGraphic(key);
-        var second = line.FindElementGraphic(ChartCartesianElementKeys.Segment(1f, 2f));
-        var fill = area.FindElementGraphic(ChartCartesianElementKeys.Area(0f, 1f));
-        Check(first && second && fill && first != second && first != fill &&
-            JChartElementMeshProbe.IndexCount(first) == 6 && JChartElementMeshProbe.IndexCount(fill) == 6,
-            "折线和填充的实际 CanvasRenderer 各自接收自己的两块三角形");
-        if (_failed)
-        {
-            // 后续用例依赖这里读取到的真实组件。
-            Finish();
-            yield break;
-        }
-
-        // 描边参数由 Unity 的第二组纹理通道提交，透明渐变的 UV0 连续。
-        var coverage = new List<Vector2>();
-        first.canvasRenderer.GetMesh().GetUVs(1, coverage);
-        var leftUv = fill.canvasRenderer.GetMesh().uv.Max(vertex => vertex.x);
-        var adjacentFill = area.FindElementGraphic(ChartCartesianElementKeys.Area(1f, 2f));
-        var rightUv = adjacentFill.canvasRenderer.GetMesh().uv.Min(vertex => vertex.x);
-        Check(coverage.Count == 4 && coverage.Any(value => Mathf.Abs(value.x) > 2f) &&
-            Mathf.Abs(leftUv - rightUv) < 0.0001f, "描边和相邻区域沿绘图区保留实际着色坐标");
-
-        // 在第一段实际组件上启用 Unity 网格特效。
-        var shadow = first.gameObject.AddComponent<Shadow>();
+        chart.AddPoints(new[] { new Vector2(0, -0.7f), new Vector2(1, 0.66f), new Vector2(2, 0.3f), new Vector2(3, -0.43f) });
         yield return new WaitForSecondsRealtime(0.12f);
-        Check(JChartElementMeshProbe.IndexCount(first) == 12 && JChartElementMeshProbe.IndexCount(second) == 6,
-            "Unity Shadow 只作用在选中的线段上");
-        Destroy(shadow);
 
-        // 在真实 Mask 下重建画面，图元继续自行读取模板材质。
-        var host = new GameObject("图元遮罩验收", typeof(RectTransform), typeof(Image), typeof(Mask));
+        // 动态网格以点对存储，并拥有与旧路径相同数量的三角形。
+        var lineMesh = OwnedMesh(line, "_lineMesh");
+        var areaMesh = OwnedMesh(area, "_areaMesh");
+        var submittedLine = line.canvasRenderer.GetMesh();
+        var submittedArea = area.canvasRenderer.GetMesh();
+        Check(lineMesh && areaMesh && lineMesh.name == "JChart UI Mesh" && areaMesh.name == "JChart UI Mesh"
+            && lineMesh != areaMesh && lineMesh.vertexCount == 8 && areaMesh.vertexCount == 8
+            && lineMesh.GetIndexCount(0) == 18 && areaMesh.GetIndexCount(0) == 18
+            && submittedLine && submittedLine.vertexCount == 8 && submittedArea && submittedArea.vertexCount == 8,
+            "折线和面积各持有自己的索引网格");
+        if (_failed) { Application.Quit(1); yield break; }
+
+        // 记录旧画面，等点数相同的新数据交给原网格。
+        var firstStroke = lineMesh.vertices;
+        chart.AddPoint(new Vector2(2, -0.33f));
+        yield return new WaitForSecondsRealtime(0.12f);
+        Check(OwnedMesh(line, "_lineMesh") == lineMesh && OwnedMesh(area, "_areaMesh") == areaMesh
+            && !firstStroke.SequenceEqual(lineMesh.vertices) && line.canvasRenderer.GetMesh().vertices.SequenceEqual(lineMesh.vertices),
+            "点数相同的更新复用网格但替换顶点");
+
+        // 空网格特效使 uGUI 使用 VertexHelper，便于比较原始三角形顺序和材质坐标。
+        var indexedLine = Flatten(lineMesh);
+        var indexedArea = Flatten(areaMesh);
+        var lineEffect = line.gameObject.AddComponent<Shadow>();
+        var areaEffect = area.gameObject.AddComponent<Shadow>();
+        lineEffect.enabled = false;
+        areaEffect.enabled = false;
+        line.SetVerticesDirty();
+        area.SetVerticesDirty();
+        yield return new WaitForEndOfFrame();
+        var legacyLine = line.canvasRenderer.GetMesh();
+        var legacyArea = area.canvasRenderer.GetMesh();
+        Check(LineMatches(indexedLine, Flatten(legacyLine)) && LineMatches(indexedArea, Flatten(legacyArea)),
+            "折线与面积的三角形位置、UV、颜色和法线与 VertexHelper 一致");
+
+        // 阴影实际打开后应追加用于阴影的三角形。
+        lineEffect.enabled = true;
+        yield return new WaitForEndOfFrame();
+        Check(line.canvasRenderer.GetMesh().GetIndexCount(0) == 36, "uGUI Shadow 继续处理同一折线的几何");
+
+        // 创建一个保持布局的遮罩容器，让折线使用 uGUI 的模板材质。
+        var rect = new GameObject("Mesh regression mask", typeof(RectTransform), typeof(Image), typeof(Mask));
         var oldParent = chart.transform.parent;
-        var maskRect = (RectTransform)host.transform;
-        maskRect.SetParent(oldParent, false);
+        rect.transform.SetParent(oldParent, false);
+        var maskRect = (RectTransform)rect.transform;
         maskRect.anchorMin = Vector2.zero;
         maskRect.anchorMax = Vector2.one;
-        maskRect.offsetMin = maskRect.offsetMax = Vector2.zero;
-        host.GetComponent<Mask>().showMaskGraphic = false;
+        maskRect.offsetMin = Vector2.zero;
+        maskRect.offsetMax = Vector2.zero;
+        rect.GetComponent<Mask>().showMaskGraphic = false;
         chart.transform.SetParent(maskRect, false);
-        chart.Refresh();
-        yield return new WaitForSecondsRealtime(0.14f);
-        Check(line.FindElementGraphic(key) == first && first.materialForRendering.GetInt("_Stencil") > 0,
-            "图元移动到 Mask 下仍保留自身的 Canvas 模板绘制");
-
-        // 补面和线身由同一区间的实际对象交给 Canvas。
-        var sharp = new[] { new Vector2(-4f, 0f), new Vector2(-0.06f, -2f), new Vector2(0f, 2f),
-            new Vector2(0.06f, -2f), new Vector2(4f, 0f) };
-        chart.Clear();
-        chart.AddPoints(sharp);
-        yield return new WaitForSecondsRealtime(0.14f);
-        var pieces = JChartElementMeshProbe.Graphics(line.transform, ChartElementRole.Segment);
-        Check(pieces.Length == 4 && pieces.Any(piece => JChartElementMeshProbe.IndexCount(piece) == 9),
-            "急转补面属于一段真正的线段组件");
-
-        // 仍待刷新的图表销毁时，其实际图元不能独自留在 Canvas。
-        var pieceObject = pieces.Length > 0 ? pieces[0].gameObject : null;
-        chart.AddPoint(new Vector2(5f, 1f));
-        Destroy(host);
+        Destroy(lineEffect);
+        Destroy(areaEffect);
         yield return null;
-        Check(pieceObject == null && !line && !area, "销毁图表回收独立线身、填充和其布局对象");
-        Finish();
+        line.SetVerticesDirty();
+        area.SetVerticesDirty();
+        yield return new WaitForEndOfFrame();
+        Check(OwnedMesh(line, "_lineMesh") == lineMesh && line.canvasRenderer.GetMesh().vertexCount == 8
+            && line.materialForRendering.GetInt("_Stencil") > 0,
+            "移除网格特效后恢复动态网格，并继承父级 Mask 材质");
+
+        // 验证急转能生成补面，并且能在不改变点数时翻转补面方向。
+        yield return VerifySharpJoin(chart, line, lineMesh);
+
+        // 更新被排队后销毁图表，检查两个运行时网格都释放。
+        chart.AddPoint(new Vector2(5, 0.44f));
+        Destroy(chart.gameObject);
+        yield return null;
+        yield return new WaitForEndOfFrame();
+        Check(!lineMesh && !areaMesh, "销毁图表释放两个 Mesh 对象");
+
+        // 使用非零退出码报告回归失败。
+        Debug.Log($"JCHART MESH DONE failed={_failed}");
+        Application.Quit(_failed ? 1 : 0);
     }
 
-    /// <summary>输出一项真实 Canvas 绘制断言。</summary>
-    /// <param name="passed">本项图形检查是否通过。</param>
-    /// <param name="description">能够定位被测组件和行为的说明。</param>
+    /// <summary>验证左右急转的真实补面和 uGUI 兼容路径。</summary>
+    /// <param name="chart">具有样例预制体的原折线图。</param>
+    /// <param name="line">持有动态描边的组件。</param>
+    /// <param name="lineMesh">进入测试时组件已拥有的网格。</param>
+    /// <returns>等待两种转向和网格特效提交。</returns>
+    private IEnumerator VerifySharpJoin(Vector2LineChart chart, Vector2LineRender line, Mesh lineMesh)
+    {
+        // 两端的宽横坐标范围让中心的两段形成真实的急转。
+        var points = new[] { new Vector2(-4f, 0f), new Vector2(-0.06f, -2f), new Vector2(0f, 2f),
+            new Vector2(0.06f, -2f), new Vector2(4f, 0f) };
+        chart.Clear();
+        chart.AddPoints(points);
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(OwnedMesh(line, "_lineMesh") == lineMesh && lineMesh.vertexCount == 11 &&
+            lineMesh.GetIndexCount(0) == 27, "独立折线急转额外提交一个补面三角形");
+
+        // 镜像顶点让补面切换到另一侧，点数、顶点数和索引数保持一致。
+        var firstIndices = lineMesh.GetTriangles(0);
+        foreach (var point in points)
+        {
+            // 沿原有数据入口原位更新同一横坐标。
+            chart.AddPoint(new Vector2(point.x, -point.y));
+        }
+        yield return new WaitForSecondsRealtime(0.14f);
+        Check(OwnedMesh(line, "_lineMesh") == lineMesh && lineMesh.vertexCount == 11 &&
+            lineMesh.GetIndexCount(0) == 27 && !firstIndices.SequenceEqual(lineMesh.GetTriangles(0)),
+            "镜像急转重新上传绕序，继续复用动态网格");
+
+        // 即使由 uGUI 接管网格，也应读取同样的补面和公共顶点。
+        var mirrored = Flatten(lineMesh);
+        var effect = line.gameObject.AddComponent<Shadow>();
+        effect.enabled = false;
+        line.SetVerticesDirty();
+        yield return new WaitForEndOfFrame();
+        Check(LineMatches(mirrored, Flatten(line.canvasRenderer.GetMesh())),
+            "独立折线急转的 VertexHelper 几何和动态网格一致");
+        Destroy(effect);
+    }
+
+    /// <summary>读取组件持有的 Mesh，独立于 CanvasRenderer 返回的网格。</summary>
+    /// <param name="graphic">持有动态网格的 uGUI 组件。</param>
+    /// <param name="fieldName">组件中网格持有器字段的名称。</param>
+    /// <returns>组件实际拥有的 Mesh 实例。</returns>
+    private static Mesh OwnedMesh(Graphic graphic, string fieldName)
+    {
+        // 回归代码通过反射检查所有权，不向运行时包暴露调试接口。
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var owner = graphic.GetType().GetField(fieldName, flags).GetValue(graphic);
+        return (Mesh)owner.GetType().GetField("_mesh", flags).GetValue(owner);
+    }
+
+    /// <summary>用三角形顺序展开顶点，核对共享索引和逐段顶点。</summary>
+    /// <param name="mesh">需要展开三角形的待测网格。</param>
+    /// <returns>按三角形索引顺序排列的顶点属性。</returns>
+    private static (Vector3 pos, Vector2 uv, Color32 color, Vector3 normal)[] Flatten(Mesh mesh)
+    {
+        // 将原始顶点属性套用到同一个三角形索引顺序。
+        var positions = mesh.vertices;
+        var uvs = mesh.uv;
+        var colors = mesh.colors32;
+        var normals = mesh.normals;
+        return mesh.GetTriangles(0).Select(i => (positions[i], uvs[i], colors[i], normals[i])).ToArray();
+    }
+
+    /// <summary>比较浮点几何与精确的颜色值。</summary>
+    /// <param name="expected">作为基准的三角形顶点属性。</param>
+    /// <param name="actual">需要对照检查的三角形顶点属性。</param>
+    /// <returns>三角形顺序和顶点属性都符合检查条件时返回 true。</returns>
+    private static bool LineMatches((Vector3 pos, Vector2 uv, Color32 color, Vector3 normal)[] expected,
+        (Vector3 pos, Vector2 uv, Color32 color, Vector3 normal)[] actual)
+    {
+        // 浮点允许最后一位舍入差异。
+        return expected.Length == actual.Length && expected.Zip(actual, (a, b) =>
+            Vector3.Distance(a.pos, b.pos) < 0.005f && Vector2.Distance(a.uv, b.uv) < 0.0001f
+            && a.color.Equals(b.color) && a.normal == b.normal).All(equal => equal);
+    }
+
+    /// <summary>记录一行可由 Player 日志读取的回归结果。</summary>
+    /// <param name="passed">本项检查是否通过。</param>
+    /// <param name="description">写入 Player 日志的检查说明。</param>
     private void Check(bool passed, string description)
     {
-        // 记录失败状态，其他可独立验证的行为继续执行。
+        // 继续其他检查，以保留失败上下文。
         _failed |= !passed;
         if (passed) Debug.Log($"JCHART MESH PASS {description}");
         else Debug.LogError($"JCHART MESH FAIL {description}");
-    }
-
-    /// <summary>按实际验收结果退出专用 Player。</summary>
-    private void Finish()
-    {
-        // 结果同时进入 Unity 日志和进程状态。
-        Debug.Log($"JCHART MESH DONE failed={_failed}");
-        Application.Quit(_failed ? 1 : 0);
     }
 }
