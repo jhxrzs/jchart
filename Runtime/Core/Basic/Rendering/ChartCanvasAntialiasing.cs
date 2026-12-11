@@ -64,7 +64,7 @@ namespace JH
 
             // 目标纹理或质量设置变化时重新核对硬件支持。
             _checkedTarget = descriptor;
-            _targetSupportsMultisampling = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor) > 1;
+            _targetSupportsMultisampling = ChartRuntimeCompatibility.GetSupportedMultisampleCount(descriptor) > 1;
             return _targetSupportsMultisampling;
         }
     }

@@ -124,7 +124,7 @@ namespace JH
             // 此处使用四采样，设备只支持两采样时按实际能力降级。
             var descriptor = new RenderTextureDescriptor(Mathf.CeilToInt(widthPixels), Mathf.CeilToInt(heightPixels),
                 RenderTextureFormat.ARGB32, 0) { msaaSamples = 4, bindMS = true };
-            descriptor.msaaSamples = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
+            descriptor.msaaSamples = ChartRuntimeCompatibility.GetSupportedMultisampleCount(descriptor);
             if (descriptor.msaaSamples <= 1 || !EnsureOutput(descriptor)) return false;
 
             // 逐图层借用多采样目标，持久资源仅保留解析后的单采样纹理。

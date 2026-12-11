@@ -165,9 +165,26 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         var originalPolicy = ChartCanvasAntialiasing.CameraAntialiasingOverride;
         var testCamera = new GameObject("JChart test camera").AddComponent<Camera>();
         var target = new RenderTexture(640, 400, 24);
+
+        // 使用设备实际可分配的采样数判断是否应执行相机旁路断言。
         var descriptor = target.descriptor;
         descriptor.msaaSamples = 4;
+#if UNITY_2020_2_OR_NEWER
         int hardwareSamples = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
+#else
+        int hardwareSamples = 1;
+        if (SystemInfo.supportsMultisampledTextures > 0)
+        {
+            // 旧版本用独立的临时纹理作为验证依据，避免复用被测的格式判定。
+            var probe = RenderTexture.GetTemporary(descriptor);
+            if (probe)
+            {
+                // 读取引擎最终获准的采样数并归还纹理。
+                hardwareSamples = probe.IsCreated() ? probe.antiAliasing : 1;
+                RenderTexture.ReleaseTemporary(probe);
+            }
+        }
+#endif
 
         try
         {

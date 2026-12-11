@@ -1,9 +1,12 @@
 using System.Runtime.InteropServices;
 using UnityEngine;
+#if !UNITY_2020_2_OR_NEWER
+using UnityEngine.Experimental.Rendering;
+#endif
 
 namespace JH
 {
-    /// <summary>集中提供图表在不同 Unity 与 .NET 版本上共用的数值和时钟。</summary>
+    /// <summary>集中处理图表运行时使用的 Unity 与 .NET 版本差异。</summary>
     internal static class ChartRuntimeCompatibility
     {
         /// <summary>获取不受时间缩放影响的应用运行时间。</summary>
@@ -32,6 +35,28 @@ namespace JH
                 return Time.unscaledTime;
 #endif
             }
+        }
+
+        /// <summary>查询颜色目标可以申请的多重采样数。</summary>
+        /// <param name="descriptor">包含颜色格式与期望采样数的渲染目标规格。</param>
+        /// <returns>可用的采样数。只能单采样时返回 1。</returns>
+        internal static int GetSupportedMultisampleCount(RenderTextureDescriptor descriptor)
+        {
+#if UNITY_2020_2_OR_NEWER
+            // 新版 Unity 能按完整的纹理描述符查询硬件能力。
+            return SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
+#else
+            // 部分 Unity 2019.4 补丁没有描述符查询，从各档颜色格式能力判断。
+            if (descriptor.msaaSamples <= 1 || SystemInfo.supportsMultisampledTextures == 0) return 1;
+            var format = descriptor.graphicsFormat;
+            if (format == GraphicsFormat.None) return 1;
+
+            // 按不高于请求值的档位逐级检查，让设备使用它支持的最大采样数。
+            if (descriptor.msaaSamples >= 8 && SystemInfo.IsFormatSupported(format, FormatUsage.MSAA8x)) return 8;
+            if (descriptor.msaaSamples >= 4 && SystemInfo.IsFormatSupported(format, FormatUsage.MSAA4x)) return 4;
+            if (descriptor.msaaSamples >= 2 && SystemInfo.IsFormatSupported(format, FormatUsage.MSAA2x)) return 2;
+            return 1;
+#endif
         }
 
         /// <summary>判断单精度数值能否参与坐标运算。</summary>
