@@ -4,7 +4,10 @@ param(
     [Parameter(Mandatory)] [string] $UnityExe,
     [Parameter(Mandatory)] [string] $ProjectPath,
     [Parameter(Mandatory)] [string] $UnityVersion,
-    [string] $PackagePath = (Join-Path $PSScriptRoot '../..')
+    [string] $PackagePath = (Join-Path $PSScriptRoot '../..'),
+    [ValidateNotNullOrEmpty()]
+    [ValidateSet('Mono2x', 'IL2CPP')]
+    [string[]] $ScriptingBackend = @('Mono2x', 'IL2CPP')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,14 +51,22 @@ function Invoke-CompatibilityEditor([string] $Gate, [string] $EditorMethod) {
     # 引号保证工程路径中的空格正确传给 Unity。
     $log = "$run/$Gate.log"
     $arguments = @('-batchmode', '-quit', '-projectPath', ('"{0}"' -f $project), '-logFile', ('"{0}"' -f $log))
-    if ($Gate -eq 'build') { $arguments += '-force-d3d11' }
+
+    # Player 构建使用 D3D11，初始化和资源定位可以跳过图形设备。
+    $isPlayerBuild = $EditorMethod -eq 'JChartCompatibilityBuild.Run'
+    if ($isPlayerBuild) { $arguments += '-force-d3d11' }
     else { $arguments += '-nographics' }
     if ($EditorMethod) { $arguments += @('-executeMethod', $EditorMethod) }
-    $editor = Start-Process -FilePath $unity -WindowStyle Hidden -ArgumentList $arguments -PassThru
-    if (!$editor.WaitForExit(300000)) {
+
+    # 首次 IL2CPP 构建需要编译 C++，为 Player 构建留出更长的等待时间。
+    $timeout = if ($isPlayerBuild) { 900000 } else { 300000 }
+    $editor = Start-Process -FilePath $unity -WorkingDirectory $project -WindowStyle Hidden -ArgumentList $arguments -PassThru
+    if (!$editor.WaitForExit($timeout)) {
         Stop-Process -InputObject $editor
         throw "Unity 编辑器步骤超时，日志 $log"
     }
+
+    # 编辑器失败时保留末尾诊断并停止当前验证。
     if ($editor.ExitCode -ne 0) {
         Get-Content -LiteralPath $log -Tail 65
         throw "Unity 编辑器步骤失败，日志 $log"
@@ -131,37 +142,52 @@ foreach ($entry in Get-ChildItem -LiteralPath $staging -Directory) {
     if (Test-Path -LiteralPath $meta) { Copy-Item -LiteralPath $meta -Destination "$target.meta" -Force }
 }
 
-# 构建和运行实际 D3D11 Player，保留每个版本的原始诊断。
-$saved = $env:JCHART_COMPAT_PLAYER
+# 在同一个工程中按顺序构建和运行各个后端，分别保留诊断。
+$savedPlayer = $env:JCHART_COMPAT_PLAYER
+$savedBackend = $env:JCHART_COMPAT_BACKEND
 try {
-    $env:JCHART_COMPAT_PLAYER = "$run/JChartCompatibility.exe"
-    Invoke-CompatibilityEditor 'build' 'JChartCompatibilityBuild.Run'
-    $compilation = Select-String -LiteralPath @("$run/packages.log", "$run/build.log") -Pattern '\b(?:error|warning) CS[0-9]+\b','Shader error in','does not have a valid GUID'
-    $summary = Select-String -LiteralPath "$run/build.log" -Pattern '^JCHART BUILD PASS .* warnings=0$'
-    $buildWarnings = Select-String -LiteralPath "$run/build.log" -Pattern '^JCHART BUILD WARNING '
-    $compilation | ForEach-Object Line
-    $buildWarnings | ForEach-Object Line
+    foreach ($backend in $ScriptingBackend) {
+        # 为当前后端选择独立的日志和 Player 输出路径。
+        $gate = "build-$backend"
+        $buildLog = Join-Path $run "$gate.log"
+        $playerLog = Join-Path $run "player-$backend.log"
+        $env:JCHART_COMPAT_BACKEND = $backend
+        $env:JCHART_COMPAT_PLAYER = Join-Path $run "$backend/JChartCompatibility.exe"
+        Invoke-CompatibilityEditor $gate 'JChartCompatibilityBuild.Run'
 
-    # 等待四个真实样例依次运行并检查最终结果。
-    $arguments = @('-batchmode', '-force-d3d11', '-screen-fullscreen', '0', '-screen-width', '1440',
-        '-screen-height', '900', '-jchart-compatibility', '-logFile', ('"{0}"' -f "$run/player.log"))
-    $player = Start-Process -FilePath $env:JCHART_COMPAT_PLAYER -WindowStyle Hidden -ArgumentList $arguments -PassThru
-    if (!$player.WaitForExit(75000)) {
-        Stop-Process -InputObject $player
-        throw "Unity Player 步骤超时，日志 $run/player.log"
+        # 核对构建后端与零警告结果，并显示构建诊断。
+        $compilation = Select-String -LiteralPath @("$run/packages.log", $buildLog) -Pattern '\b(?:error|warning) CS[0-9]+\b','Shader error in','does not have a valid GUID'
+        $summary = Select-String -LiteralPath $buildLog -Pattern "^JCHART BUILD PASS .* backend=$backend warnings=0$"
+        $buildWarnings = Select-String -LiteralPath $buildLog -Pattern '^JCHART BUILD WARNING '
+        $compilation | ForEach-Object Line
+        $buildWarnings | ForEach-Object Line
+
+        # 等待当前后端的 Player 依次运行四个实际样例。
+        $arguments = @('-batchmode', '-force-d3d11', '-screen-fullscreen', '0', '-screen-width', '1440',
+            '-screen-height', '900', '-jchart-compatibility', '-logFile', ('"{0}"' -f $playerLog))
+        $player = Start-Process -FilePath $env:JCHART_COMPAT_PLAYER -WorkingDirectory $project -WindowStyle Hidden -ArgumentList $arguments -PassThru
+        if (!$player.WaitForExit(75000)) {
+            Stop-Process -InputObject $player
+            throw "Unity Player 步骤超时，日志 $playerLog"
+        }
+
+        # 从 Player 自身的日志核对实际后端和运行结果。
+        $results = Select-String -LiteralPath $playerLog -Pattern '^JCHART ' | ForEach-Object Line
+        $results | Write-Output
+        if ($player.ExitCode -ne 0 -or !($results -match "^JCHART COMPATIBILITY DONE .* backend=$backend failed=False$") -or
+            ($results -match '^JCHART (DIAGNOSTIC|FAIL) ')) {
+            throw "真实场景验证失败，日志 $playerLog"
+        }
+        if ($compilation -or !$summary) {
+            throw "编辑器构建与预期后端不符或包含警告，日志 $buildLog"
+        }
     }
-    $results = Select-String -LiteralPath "$run/player.log" -Pattern '^JCHART ' | ForEach-Object Line
-    $results | Write-Output
-    if ($player.ExitCode -ne 0 -or !($results -match '^JCHART COMPATIBILITY DONE .*failed=False$') -or
-        ($results -match '^JCHART (DIAGNOSTIC|FAIL) ')) {
-        throw "真实场景验证失败，日志 $run/player.log"
-    }
-    if ($compilation -or !$summary) {
-        throw "编辑器构建包含编译诊断或构建警告，日志 $run/build.log"
-    }
+
+    # 输出本轮验证的日志根目录。
     Write-Output "JCHART COMPATIBILITY LOGS $run"
 }
 finally {
     # 只恢复当前脚本借用的输出变量。
-    $env:JCHART_COMPAT_PLAYER = $saved
+    $env:JCHART_COMPAT_PLAYER = $savedPlayer
+    $env:JCHART_COMPAT_BACKEND = $savedBackend
 }

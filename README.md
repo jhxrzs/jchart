@@ -304,18 +304,18 @@ pwsh -File './Tests~/Performance/Invoke-JChartValidation.ps1' `
 
 ### 跨版本复现
 
-[兼容性验证脚本](Tests~/Compatibility/Invoke-JChartCompatibility.ps1) 在指定的独立工程中解析包依赖和对应版本的 TMP 资源，导入四个场景，构建并运行 Windows x64 Mono/D3D11 Player。覆盖首屏、折线清空重画和悬停、柱图布局切换、复合图网格以及画廊的全部图种。
+[兼容性验证脚本](Tests~/Compatibility/Invoke-JChartCompatibility.ps1) 在同一个独立工程中安装包和 TMP 资源，导入四个场景，分别构建并运行 Mono 和 IL2CPP 的 Windows x64 D3D11 Player。两种后端都检查首屏、折线清空重画和悬停、柱图布局切换、复合图网格以及画廊的全部图种。
 
 ```powershell
 pwsh -File './Tests~/Compatibility/Invoke-JChartCompatibility.ps1' `
-  -UnityExe 'C:/Program Files/Unity/Hub/Editor/2019.4.41f2/Editor/Unity.exe' `
-  -UnityVersion '2019.4.41f2' `
-  -ProjectPath 'D:/Unity/JChart-2019-Compatibility'
+  -UnityExe 'C:/Program Files/Unity/Hub/Editor/6000.4.5f1/Editor/Unity.exe' `
+  -UnityVersion '6000.4.5f1' `
+  -ProjectPath 'D:/Unity/JChart-Compatibility'
 ```
 
 已验证的编辑器包括 `2019.4.23f1c1`、`2019.4.41f2`、`2020.3.49f1`、`2021.3.15f1c1`、`2022.3.17f1c1`、`2022.3.62f3` 和 `6000.4.5f1`。
 
-验证脚本使用 Windows 上的 PowerShell 7、Git 和 `tar`。日志保存在独立工程的 `JChartCompatibility` 目录。使用其他编辑器时，同时替换可执行文件、版本号和工程路径。
+验证脚本使用 Windows 上的 PowerShell 7、Git 和 `tar`。测试 IL2CPP 需要为当前编辑器安装 Windows Build Support (IL2CPP)，并准备 Visual Studio C++ 工具和 Windows SDK。可以用 `-ScriptingBackend Mono2x` 或 `-ScriptingBackend IL2CPP` 单独验证一个后端。构建和运行日志按后端保存在独立工程的 `JChartCompatibility` 目录。
 
 ### 性能与完整回归
 

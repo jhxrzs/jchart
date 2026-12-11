@@ -75,7 +75,18 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
         // 画廊使用原来的导航入口打开包内所有图种。
         yield return SceneManager.LoadSceneAsync("ChartGallerySample");
         yield return VerifyGallery();
-        Debug.Log($"JCHART COMPATIBILITY DONE unity={Application.unityVersion} failed={_failed}");
+
+        // 由 Player 的编译符号报告实际后端，供脚本核对构建目标。
+#if ENABLE_IL2CPP
+        const string backend = "IL2CPP";
+#elif ENABLE_MONO
+        const string backend = "Mono2x";
+#else
+        const string backend = "Unknown";
+#endif
+        Debug.Log($"JCHART COMPATIBILITY DONE unity={Application.unityVersion} backend={backend} failed={_failed}");
+
+        // 以进程退出码向验证脚本报告四套样例的最终结果。
         Application.Quit(_failed ? 1 : 0);
     }
 

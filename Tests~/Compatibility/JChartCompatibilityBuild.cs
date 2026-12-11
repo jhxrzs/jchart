@@ -26,7 +26,7 @@ public static class JChartCompatibilityBuild
         Debug.Log($"JCHART TMP ESSENTIALS {essentials}");
     }
 
-    /// <summary>在独立工程中验证资源并构建四个样例。</summary>
+    /// <summary>在独立工程中验证资源，并使用选定的脚本后端构建四个样例。</summary>
     public static void Run()
     {
         // 先验证 TMP Settings 已实际进入 Resources，缺失资源不能用于运行时测试。
@@ -46,19 +46,59 @@ public static class JChartCompatibilityBuild
             if (missing != 0) throw new InvalidOperationException($"{path}: {missing} missing scripts");
         }
 
-        // 在所有验证用编辑器上使用同一 Windows Mono 和图形配置。
+        // 读取独立工程当前的 Windows 脚本后端与裁剪级别。
 #if UNITY_2021_2_OR_NEWER
-        PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+        var standalone = UnityEditor.Build.NamedBuildTarget.Standalone;
 #else
-        PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
+        const BuildTargetGroup standalone = BuildTargetGroup.Standalone;
 #endif
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        var previousBackend = PlayerSettings.GetScriptingBackend(standalone);
+        var previousStripping = PlayerSettings.GetManagedStrippingLevel(standalone);
+
+        // 命令行可以指定后端。从编辑器直接运行时使用工程当前设置。
+        var backend = previousBackend;
+        var backendName = Environment.GetEnvironmentVariable("JCHART_COMPAT_BACKEND");
+        if (!string.IsNullOrEmpty(backendName) &&
+            (!Enum.TryParse(backendName, true, out backend) ||
+             (backend != ScriptingImplementation.Mono2x && backend != ScriptingImplementation.IL2CPP)))
         {
-            scenes = scenes,
-            locationPathName = Environment.GetEnvironmentVariable("JCHART_COMPAT_PLAYER"),
-            target = BuildTarget.StandaloneWindows64,
-            options = BuildOptions.Development
-        });
+            throw new ArgumentException($"不支持的 Windows 脚本后端 {backendName}。");
+        }
+
+        // 通过指定的脚本后端构建包含四个原始场景的 Windows Player。
+        BuildReport report;
+        try
+        {
+            // 将脚本后端的切换限定到这一次构建。
+            if (backend != previousBackend) PlayerSettings.SetScriptingBackend(standalone, backend);
+
+            // 剔除未使用的框架程序集，并保留工程已经启用的裁剪级别。
+            if (PlayerSettings.GetManagedStrippingLevel(standalone) == ManagedStrippingLevel.Disabled)
+            {
+#if UNITY_2021_2_OR_NEWER
+                PlayerSettings.SetManagedStrippingLevel(standalone, ManagedStrippingLevel.Minimal);
+#else
+                PlayerSettings.SetManagedStrippingLevel(standalone, ManagedStrippingLevel.Low);
+#endif
+            }
+
+            // 以相同的场景顺序和构建目标验证两个后端。
+            report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = scenes,
+                locationPathName = Environment.GetEnvironmentVariable("JCHART_COMPAT_PLAYER"),
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.Development
+            });
+        }
+        finally
+        {
+            // 先恢复脚本后端，再恢复该后端原来的裁剪级别。
+            if (PlayerSettings.GetScriptingBackend(standalone) != previousBackend)
+                PlayerSettings.SetScriptingBackend(standalone, previousBackend);
+            if (PlayerSettings.GetManagedStrippingLevel(standalone) != previousStripping)
+                PlayerSettings.SetManagedStrippingLevel(standalone, previousStripping);
+        }
 
         // 构建失败或 Unity 记录的警告都应进入矩阵核对。
         if (report.summary.result != BuildResult.Succeeded)
@@ -72,6 +112,6 @@ public static class JChartCompatibilityBuild
         }
 
         // 保存 Unity 记录的构建结果和总数。
-        Debug.Log($"JCHART BUILD PASS unity={Application.unityVersion} warnings={report.summary.totalWarnings}");
+        Debug.Log($"JCHART BUILD PASS unity={Application.unityVersion} backend={backend} warnings={report.summary.totalWarnings}");
     }
 }
