@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>绘制在一个复合绘图区中的强类型折线系列。</summary>
     /// <typeparam name="TPoint">原始记录的值类型。</typeparam>

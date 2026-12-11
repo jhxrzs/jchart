@@ -4,7 +4,7 @@ using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  使用定长容器保存数据点的图表。

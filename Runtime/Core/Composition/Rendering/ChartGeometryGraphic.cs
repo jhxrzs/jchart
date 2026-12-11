@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  将图种提供的二维几何分批提交给 Unity Canvas。

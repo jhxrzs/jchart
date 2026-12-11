@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>一条需要名称、数值和可选元数据的业务记录。</summary>
     public readonly struct ChartValue

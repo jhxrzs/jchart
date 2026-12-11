@@ -4,7 +4,7 @@ using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  分割线渲染器基类

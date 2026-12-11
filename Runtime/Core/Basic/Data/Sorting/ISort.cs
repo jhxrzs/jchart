@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  根据比较器排列数据点的处理器。

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  按 Y 坐标比较二维点。

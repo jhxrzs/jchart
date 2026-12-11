@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  根据柱子的方向提供类别、数值范围和刻度，坐标投影仍由通用组件处理。

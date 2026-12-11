@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>散点实际绘制的轮廓类型。</summary>
     public enum ScatterMarker

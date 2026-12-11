@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共享柱形业务映射、坐标轴绑定与柱槽分配的系列基类。</summary>
     /// <typeparam name="TPoint">柱形源记录的值类型。</typeparam>

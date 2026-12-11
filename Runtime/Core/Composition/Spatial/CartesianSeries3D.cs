@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共享三维笛卡尔范围、业务映射和参考系的空间图基类。</summary>
     /// <typeparam name="TPoint">业务位置所使用的原始值类型。</typeparam>

@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>取得业务记录对应的日期和强度。</summary>
     /// <typeparam name="TPoint">源业务类型。</typeparam>

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>一个热力网格单元的轴值、色阶数值和原始记录身份。</summary>
     public readonly struct HeatmapValue

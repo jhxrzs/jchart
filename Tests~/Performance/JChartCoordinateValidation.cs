@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>验证替代坐标中的真实位置、范围和原始记录。</summary>

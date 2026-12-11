@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>在封闭圆形中以固定或流动的液面显示读数。</summary>
     /// <typeparam name="TPoint">业务液位记录的原始类型。</typeparam>

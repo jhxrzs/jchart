@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>提取一条业务记录中需要展现的多个维度。</summary>
     /// <typeparam name="TPoint">业务结构体类型。</typeparam>

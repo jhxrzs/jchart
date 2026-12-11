@@ -1,4 +1,4 @@
-﻿namespace JH
+﻿namespace JChart
 {
     /// <summary>
     ///  显示一条刻度分割线和其标签的子组件。

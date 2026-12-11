@@ -4,7 +4,7 @@ using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  按同一份投影绘制数值柱和零基线的 uGUI 渲染组件。

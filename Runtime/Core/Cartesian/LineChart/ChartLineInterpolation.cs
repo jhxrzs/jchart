@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>两条连续业务记录之间的连接方式。</summary>
     public enum ChartLineInterpolation

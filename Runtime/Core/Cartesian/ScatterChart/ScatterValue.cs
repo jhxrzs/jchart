@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>散点使用的二维位置和可选业务样式。</summary>
     public readonly struct ScatterValue

@@ -1,6 +1,6 @@
 using System;
 
-namespace JH
+namespace JChart
 {
     /// <summary>提供子组件查找失效通知的图表。</summary>
     internal interface IChartComponentChanges

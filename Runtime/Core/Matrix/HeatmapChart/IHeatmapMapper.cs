@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>提取业务记录对应的热力位置和值。</summary>
     /// <typeparam name="TPoint">热力的原始记录。</typeparam>

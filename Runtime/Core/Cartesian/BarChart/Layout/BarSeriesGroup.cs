@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>可同时排列多个相同坐标轴的柱形系列。</summary>
     public sealed class BarSeriesGroup : IChartSeriesLayout

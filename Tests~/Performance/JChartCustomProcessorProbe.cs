@@ -1,4 +1,4 @@
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>直接实现数据处理接口的自定义组件。</summary>

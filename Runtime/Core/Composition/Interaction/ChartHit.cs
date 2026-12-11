@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>指针命中图形时对应的系列和数据记录。</summary>
     public readonly struct ChartHit

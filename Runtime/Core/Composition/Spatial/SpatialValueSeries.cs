@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>为空间饼图和棱锥保留相同的正值、比例及拾取语义。</summary>
     /// <typeparam name="TPoint">原始业务数值类型。</typeparam>

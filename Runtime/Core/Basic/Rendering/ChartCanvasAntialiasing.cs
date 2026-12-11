@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace JH
+namespace JChart
 {
     /// <summary>决定 JChart 图层使用的抗锯齿来源。</summary>
     public static class ChartCanvasAntialiasing

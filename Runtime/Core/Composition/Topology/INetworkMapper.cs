@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>将源模型的节点与关系映射成同一个拓扑模型。</summary>
     /// <typeparam name="TNode">源业务节点结构。</typeparam>

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>支持缺测断点的三维折线系列。</summary>
     /// <typeparam name="TPoint">业务轨迹的原始记录类型。</typeparam>

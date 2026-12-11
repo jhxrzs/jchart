@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>可在原 Canvas 位置直接绘制或合成多采样网格的图表组件。</summary>
     public abstract class ChartCanvasGraphic : MaskableGraphic

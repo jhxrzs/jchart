@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>比例棱锥各阶段如何占用空间。</summary>
     public enum PyramidStageMeasure

@@ -6,6 +6,8 @@
 
 先按项目首页完成安装，再将折线预制体放入 Canvas。[安装与最小示例](../README.md#快速上手)
 
+升级已有工程时，将图表脚本的命名空间引用改为 `using JChart;`，带完整命名空间的类型引用也改用 `JChart`。如果项目已导入旧版示例，可以重新导入，或在自行修改过的示例脚本中更新引用。
+
 `X` 适合存相对时间或索引，`Y` 存采样值。对于 Unix 时间戳等绝对值，先减去基准时间再转为 `float`，可以保留小时间间隔的精度。异步 I/O 或传感器接收可以在后台运行，在调用图表 API 前将点或批次交给 Unity 主线程。
 
 ## 接入柱状图
@@ -61,14 +63,14 @@ JChart 的折线和组合图边缘着色器基于 Unity 的 `UI/Default`。材�
 自定义渲染材质、场景编辑预览、World Space Canvas 或超出纹理预算的图层可以继续使用原绘制路径。静态图层复用解析纹理，数据、布局、材质或屏幕比例变化时更新。旧版 Image 网格线保留虚线和最小屏幕宽度，相机接管时关闭其解析覆盖。
 
 - 单个材质可在 Inspector 勾选 **Disable Edge Antialiasing**。复制内置材质后再修改，便于单独控制使用该副本的图层。
-- 运行时用 `JH.ChartEdgeCoverage.Enabled = false;` 全局关闭，设回 `true` 后按各材质的设置绘制。
-- 只需停用离屏目标时，设 `JH.ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = false;`。保留直接绘制材质的边缘覆盖和相机自动旁路。
+- 运行时用 `JChart.ChartEdgeCoverage.Enabled = false;` 全局关闭，设回 `true` 后按各材质的设置绘制。
+- 只需停用离屏目标时，设 `JChart.ChartCanvasAntialiasing.OffscreenMultisamplingEnabled = false;`。保留直接绘制材质的边缘覆盖和相机自动旁路。
 
 关闭图表抗锯齿后，Canvas 直接使用原网格。材质颜色、纹理缩放偏移和独立折线的 `_ChartEffectAmount` 都继续使用当前值。
 
 ## 数据 API
 
-主要入口为 `JH.Vector2LineChart`，继承 [IChart&lt;TPoint&gt;](../Runtime/Core/Basic/Chart/IChart.cs) 所定义的操作。请从 Unity 主线程调用。
+主要入口为 `JChart.Vector2LineChart`，继承 [IChart&lt;TPoint&gt;](../Runtime/Core/Basic/Chart/IChart.cs) 所定义的操作。请从 Unity 主线程调用。
 
 | API | 行为 |
 | --- | --- |
@@ -87,7 +89,7 @@ JChart 的折线和组合图边缘着色器基于 Unity 的 `UI/Default`。材�
 存储按插入顺序淘汰点，绘制时按 X 排序。因此可以加入乱序点，容量满时淘汰的仍是最早插入的点。运行时缩小容量会保留仍然放得下的最新点。
 
 ```csharp
-using JH;
+using JChart;
 
 public static class ChartMaintenance
 {
@@ -125,7 +127,7 @@ flowchart TD
 实现 [IMouseHoverSample](../Runtime/Core/Cartesian/LineChart/Interaction/IMouseHoverSample.cs)，将组件挂在图表子层级并绑定自己的文本节点。内置图表会发现该组件。回调收到的是**实际绘制曲线**的采样结果，开启降采样时按显示线段插值。
 
 ```csharp
-using JH;
+using JChart;
 using TMPro;
 using UnityEngine;
 

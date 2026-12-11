@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>用比例扇区显示业务数据，支持空心和玫瑰布局。</summary>
     /// <typeparam name="TPoint">系列保存的业务结构。</typeparam>

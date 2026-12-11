@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>用跨越多个独立指标范围的折线展示高维业务记录。</summary>
     /// <typeparam name="TPoint">原始记录结构。</typeparam>

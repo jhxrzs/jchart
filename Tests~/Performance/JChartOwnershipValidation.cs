@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>在 Unity Player 验证运行时组件发现和嵌套图表隔离。</summary>

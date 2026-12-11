@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>按轴上一条可见边界裁切凸多边形。</summary>
     internal static class ChartPolygonClip

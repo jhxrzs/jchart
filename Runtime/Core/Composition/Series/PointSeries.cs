@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  按原始记录类型写入数据的图表系列。

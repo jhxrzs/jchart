@@ -6,7 +6,7 @@ using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  折线图鼠标悬浮时，显示采样竖线，未悬浮时，不显示采样竖线的类

@@ -4,7 +4,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>以独立日期轴、任务泳道和里程碑呈现执行计划。</summary>
     /// <typeparam name="TPoint">项目管理业务使用的原始任务结构。</typeparam>

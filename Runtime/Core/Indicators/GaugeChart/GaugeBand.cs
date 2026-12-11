@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>仪表色带在固定范围内的一段相邻区间。</summary>
     public readonly struct GaugeBand

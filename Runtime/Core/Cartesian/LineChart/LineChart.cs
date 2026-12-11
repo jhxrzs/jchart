@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  使用业务结构体作为输入，并复用现有折线、填充、坐标轴和悬停组件的图表基类。

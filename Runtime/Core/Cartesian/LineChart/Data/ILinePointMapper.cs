@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  将业务数据转换为折线图坐标轴上的值。

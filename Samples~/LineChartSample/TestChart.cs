@@ -1,5 +1,5 @@
 using System.Globalization;
-using JH;
+using JChart;
 using TMPro;
 using UnityEngine;
 

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using JH;
+using JChart;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;

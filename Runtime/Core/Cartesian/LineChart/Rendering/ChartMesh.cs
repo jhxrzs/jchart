@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  为折线或面积填充持有可重复提交的 uGUI 网格。

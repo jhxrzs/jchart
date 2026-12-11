@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>可供关系布局与流量布局共同使用的业务节点。</summary>
     public readonly struct NetworkNode

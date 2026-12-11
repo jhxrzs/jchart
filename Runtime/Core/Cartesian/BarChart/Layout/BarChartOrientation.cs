@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  决定数值所在的轴。

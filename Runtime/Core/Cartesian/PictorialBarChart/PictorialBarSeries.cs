@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>复用各类柱槽并在实际数值区间重复绘制可裁切的图形符号。</summary>
     /// <typeparam name="TPoint">业务原始记录类型。</typeparam>

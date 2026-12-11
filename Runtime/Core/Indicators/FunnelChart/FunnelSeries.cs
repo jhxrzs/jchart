@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>以顺序阶段的梯形宽度展示留存和转化。</summary>
     /// <typeparam name="TPoint">业务阶段记录类型。</typeparam>

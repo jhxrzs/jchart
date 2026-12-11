@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>关系网络中没有固定位置的节点采用的布局。</summary>
     public enum GraphLayout

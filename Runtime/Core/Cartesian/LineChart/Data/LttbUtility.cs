@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using System.Collections.Generic;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     /// LTTB（Largest Triangle Three Buckets）降采样算法

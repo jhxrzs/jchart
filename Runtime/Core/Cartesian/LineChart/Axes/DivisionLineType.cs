@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  分割线类型

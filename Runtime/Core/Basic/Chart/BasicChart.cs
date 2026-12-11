@@ -7,7 +7,7 @@ using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.Profiling;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  图表的基本实现类

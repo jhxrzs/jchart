@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>将单位三维空间里的表面和描边按观察深度提交到画布。</summary>
     public sealed class ChartSpatialGeometry

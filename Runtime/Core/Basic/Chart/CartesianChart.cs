@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  定长笛卡尔图表，负责刷新调度和单次绘制的投影作用域。

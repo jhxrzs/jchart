@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  一张图表的主组件，挂在这张图表最外层的对象上。

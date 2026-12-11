@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>验证动画不会重建无关系列，并测量实际多绘图区的负载。</summary>

@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>让串接原生 Image 的旧网格线跟随 Canvas 的抗锯齿来源。</summary>
     [DisallowMultipleComponent]

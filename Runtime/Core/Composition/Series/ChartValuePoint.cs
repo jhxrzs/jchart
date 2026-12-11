@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>数值有效的数据项及其原始记录索引。</summary>
     public readonly struct ChartValuePoint

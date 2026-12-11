@@ -47,7 +47,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 53ab0e1b06014d7bb1eca7681cedb61c, type: 3}
   m_Name:
-  m_EditorClassIdentifier: com.jh.chart.runtime::JH.HorizontalDividingLineRender
+  m_EditorClassIdentifier: com.jh.chart.runtime::JChart.HorizontalDividingLineRender
   <Priority>k__BackingField: 1
   hideDividingLines:
   hideDividingLabels:
@@ -107,7 +107,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: eef2a8efe1214386985cd57604fc268e, type: 3}
   m_Name:
-  m_EditorClassIdentifier: com.jh.chart.runtime::JH.Vector2BarChart
+  m_EditorClassIdentifier: com.jh.chart.runtime::JChart.Vector2BarChart
   editorPoint: []
   maxSize: 96
   realData: []
@@ -127,7 +127,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8ff4ae19c16f4ee88adaa0f254dfc3e1, type: 3}
   m_Name:
-  m_EditorClassIdentifier: com.jh.chart.runtime::JH.BarChartBoundary
+  m_EditorClassIdentifier: com.jh.chart.runtime::JChart.BarChartBoundary
   sortByX: {fileID: 0}
   sortByY: {fileID: 0}
   customXRange: 0
@@ -188,7 +188,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3ba98f6700314ab6affa857d12025c55, type: 3}
   m_Name:
-  m_EditorClassIdentifier: com.jh.chart.runtime::JH.VerticalDividingLineRender
+  m_EditorClassIdentifier: com.jh.chart.runtime::JChart.VerticalDividingLineRender
   <Priority>k__BackingField: 1
   hideDividingLines:
   hideDividingLabels:
@@ -253,7 +253,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ad3af4f8124043509981c27e51a1626b, type: 3}
   m_Name:
-  m_EditorClassIdentifier: com.jh.chart.runtime::JH.Vector2BarRender
+  m_EditorClassIdentifier: com.jh.chart.runtime::JChart.Vector2BarRender
   m_Material: {fileID: 0}
   m_Color: {r: 0.36078432, g: 0.88235295, b: 0.7176471, a: 1}
   m_RaycastTarget: 0

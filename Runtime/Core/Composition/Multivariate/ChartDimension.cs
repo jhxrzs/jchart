@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>多维图中一根指标轴所采用的固定值域。</summary>
     public readonly struct ChartDimension

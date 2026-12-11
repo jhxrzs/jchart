@@ -5,7 +5,7 @@ using System;
 using System.Linq;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  竖线和曲线的交点类

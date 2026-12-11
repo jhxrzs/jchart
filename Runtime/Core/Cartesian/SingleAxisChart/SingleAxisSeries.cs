@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>在水平或垂直的一根数值轴上展示分布或事件。</summary>
     /// <typeparam name="TPoint">单值事件的业务来源。</typeparam>

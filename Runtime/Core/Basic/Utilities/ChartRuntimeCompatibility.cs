@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 #endif
 
-namespace JH
+namespace JChart
 {
     /// <summary>集中处理图表运行时使用的 Unity 与 .NET 版本差异。</summary>
     internal static class ChartRuntimeCompatibility

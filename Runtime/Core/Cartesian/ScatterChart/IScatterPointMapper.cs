@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>读取散点和气泡所需要的坐标与显示属性。</summary>
     /// <typeparam name="TPoint">源记录结构。</typeparam>

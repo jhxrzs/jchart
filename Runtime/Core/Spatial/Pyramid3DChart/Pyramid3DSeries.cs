@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>将连续阶段绘制为具有真实体积的方形棱锥层。</summary>
     /// <typeparam name="TPoint">业务阶段记录的类型。</typeparam>

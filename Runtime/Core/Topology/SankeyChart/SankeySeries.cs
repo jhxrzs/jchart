@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>用共享宽度尺度和有向流带表示节点之间的真实流量。</summary>
     /// <typeparam name="TNode">原始节点业务类型。</typeparam>

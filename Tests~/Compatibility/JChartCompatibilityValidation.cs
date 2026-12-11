@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Reflection;
-using JH;
+using JChart;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;

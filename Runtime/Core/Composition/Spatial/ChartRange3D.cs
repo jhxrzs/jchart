@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>为三个原始数据维度提供独立数值范围。</summary>
     public readonly struct ChartRange3D

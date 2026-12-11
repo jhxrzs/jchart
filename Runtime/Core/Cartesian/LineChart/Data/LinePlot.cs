@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  供渲染和坐标轴同步读取的折线绘制数据。

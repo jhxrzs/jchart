@@ -1,6 +1,6 @@
 using System;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  类目轴上稳定的数据身份与显示名称。

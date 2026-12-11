@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  记录验证工程中一次图表刷新准备的实际耗时。

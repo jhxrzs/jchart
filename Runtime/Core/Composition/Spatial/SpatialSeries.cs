@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共用三维观察、可见面排序、主线程提交和命中的图种。</summary>
     /// <typeparam name="TPoint">系列保存的业务结构。</typeparam>

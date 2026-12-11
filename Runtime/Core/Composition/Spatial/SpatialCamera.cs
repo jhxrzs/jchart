@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>把符合单位观察空间的顶点变换到 Canvas 局部位置。</summary>
     internal readonly struct SpatialCamera

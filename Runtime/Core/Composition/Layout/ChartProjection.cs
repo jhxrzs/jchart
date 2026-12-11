@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  确定一次渲染所使用的二维范围与局部坐标转换。

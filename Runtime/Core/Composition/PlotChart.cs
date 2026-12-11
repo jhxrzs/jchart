@@ -5,13 +5,13 @@ using UnityEngine;
 using UnityEditor;
 #endif
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  由多个独立系列组成的图表。
     /// </summary>
     [RequireComponent(typeof(RectTransform))]
-    [AddComponentMenu("JH Chart/Plot Chart")]
+    [AddComponentMenu("JChart/Plot Chart")]
     public sealed class PlotChart : MonoBehaviour, IChart
     {
         /// <summary>当前绘图区的默认目标刷新频率。</summary>

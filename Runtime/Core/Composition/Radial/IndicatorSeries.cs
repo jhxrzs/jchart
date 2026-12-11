@@ -4,7 +4,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共用单个当前读数、参考范围与绘图生命周期的系列基类。</summary>
     /// <typeparam name="TPoint">原始监测记录结构。</typeparam>

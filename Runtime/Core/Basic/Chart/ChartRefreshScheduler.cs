@@ -3,7 +3,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  合并图表的刷新请求，并在 Unity 主线程提交最新画面。

@@ -54,7 +54,7 @@ JChart 是一个用 C# 编写的 Unity uGUI 图表库，最初为高频刷新的
 3. 进入 Play Mode。场景需要 Canvas 上的 `GraphicRaycaster` 和带 `InputSystemUIInputModule` 的 `EventSystem` 才能接收悬停事件。
 
 ```csharp
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>在场景启动时写入一组折线采样。</summary>

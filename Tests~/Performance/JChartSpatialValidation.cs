@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>检查空间表面遮挡、三轴范围和旋转后的真实命中。</summary>

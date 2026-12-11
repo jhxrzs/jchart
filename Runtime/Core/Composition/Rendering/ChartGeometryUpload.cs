@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace JH
+namespace JChart
 {
     /// <summary>直接上传图种生成的任意二维索引几何。</summary>
     internal sealed class ChartGeometryUpload

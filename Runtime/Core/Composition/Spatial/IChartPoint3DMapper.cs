@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>从源业务结构提取三维数值、可读名称和身份。</summary>
     /// <typeparam name="TPoint">原始业务记录类型。</typeparam>

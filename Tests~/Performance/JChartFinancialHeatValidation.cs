@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>验证 K 线和热力图的有效输入、轴范围、实际着色和业务拾取。</summary>

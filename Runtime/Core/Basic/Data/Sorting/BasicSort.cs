@@ -8,7 +8,7 @@ using UnityEngine.Serialization;
 using Sirenix.OdinInspector;
 #endif
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  缓存排序后的数据点及其最小值和最大值。

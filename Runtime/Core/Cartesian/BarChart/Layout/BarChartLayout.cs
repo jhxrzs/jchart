@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  决定同一类别的多个系列如何布置。

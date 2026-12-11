@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  一根可由多个系列引用的数值或类目坐标轴。

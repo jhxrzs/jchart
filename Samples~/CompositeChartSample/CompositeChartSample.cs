@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using JH;
+using JChart;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;

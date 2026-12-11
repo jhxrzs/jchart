@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  折线图数据类，数据点类型为 Vector2。

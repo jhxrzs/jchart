@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  固定容量的环形列表。新项超过容量时丢弃最早的项，重复项在原位置更新。

@@ -1,6 +1,6 @@
 using System;
 using System.Reflection;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>验证图表主组件、子组件和处理器查询接口。</summary>

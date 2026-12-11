@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>在径向指标轴上绘制一条或多条闭合记录。</summary>
     /// <typeparam name="TPoint">原始多维业务记录。</typeparam>

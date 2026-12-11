@@ -3,7 +3,7 @@ using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  挂在图表上的数据处理组件。

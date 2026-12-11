@@ -1,4 +1,4 @@
-﻿namespace JH
+﻿namespace JChart
 {
     /// <summary>
     ///  读取原始数据并计算图表所需结果的处理器。

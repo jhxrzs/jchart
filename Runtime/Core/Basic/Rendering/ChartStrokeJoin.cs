@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>一条二维描边在同一个中心点进出时的两截边缘。</summary>
     internal readonly struct ChartStrokeJoin

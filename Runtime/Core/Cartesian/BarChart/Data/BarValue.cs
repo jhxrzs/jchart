@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>一个柱子区间所对应的原始记录。</summary>
     internal readonly struct BarValue

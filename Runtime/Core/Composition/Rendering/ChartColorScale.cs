@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>将数据值转换为色阶位置。</summary>
     internal static class ChartColorScale

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共享单数值与名称映射流程的图种基类。</summary>
     /// <typeparam name="TPoint">系列保存的业务结构。</typeparam>

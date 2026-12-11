@@ -3,7 +3,7 @@ using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  由 uGUI 绘制的图表渲染组件。

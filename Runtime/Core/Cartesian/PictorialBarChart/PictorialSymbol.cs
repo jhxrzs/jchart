@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>象形柱可以重复使用的几种原生矢量轮廓。</summary>
     public enum PictorialSymbol

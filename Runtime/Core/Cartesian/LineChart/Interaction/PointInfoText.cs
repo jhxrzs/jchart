@@ -4,7 +4,7 @@ using Sirenix.OdinInspector;
 using TMPro;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  点信息文本组件，用于显示鼠标悬浮时的点信息

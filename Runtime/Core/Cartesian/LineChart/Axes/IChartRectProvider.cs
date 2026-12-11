@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  为未显式设置坐标基准的绘图区提供默认矩形。

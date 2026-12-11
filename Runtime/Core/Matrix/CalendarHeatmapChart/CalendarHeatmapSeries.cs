@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>将一个日期区间排列成按周分列、按工作日分行的热力图。</summary>
     /// <typeparam name="TPoint">原始日期记录。</typeparam>

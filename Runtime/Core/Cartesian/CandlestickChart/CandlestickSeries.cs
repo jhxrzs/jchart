@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>用 K 线实体与上下影线显示周期内的金融数值。</summary>
     /// <typeparam name="TPoint">金融记录的原始类型。</typeparam>

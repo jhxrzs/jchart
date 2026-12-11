@@ -1,4 +1,4 @@
-﻿namespace JH
+﻿namespace JChart
 {
     /// <summary>
     ///  接收折线悬停取样结果的子组件。

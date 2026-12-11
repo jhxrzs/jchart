@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>在真实 Canvas 上验证饼图、圆环图和散点图的几何与业务拾取。</summary>

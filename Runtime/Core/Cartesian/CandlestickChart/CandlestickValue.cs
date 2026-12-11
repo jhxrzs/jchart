@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>在一个轴值位置上的开盘、最高、最低与收盘信息。</summary>
     public readonly struct CandlestickValue

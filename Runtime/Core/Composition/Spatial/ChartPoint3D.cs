@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>可同时保存有深度的原始数值与业务标识。</summary>
     public readonly struct ChartPoint3D

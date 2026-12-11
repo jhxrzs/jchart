@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>一个时间计划中的任务区间或零时长里程碑。</summary>
     public readonly struct GanttInterval

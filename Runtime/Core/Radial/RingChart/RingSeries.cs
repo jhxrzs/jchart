@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>用相互独立的同心圆环展示多个指标的完成比例。</summary>
     /// <typeparam name="TPoint">业务指标的原始数据类型。</typeparam>

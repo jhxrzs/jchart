@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>用真实厚度、内外壁与封口展示比例扇区。</summary>
     /// <typeparam name="TPoint">业务份额的原始记录类型。</typeparam>

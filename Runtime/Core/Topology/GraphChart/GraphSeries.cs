@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>绘制可定位、可自动排列且支持拾取的关系网络。</summary>
     /// <typeparam name="TNode">业务节点类型。</typeparam>

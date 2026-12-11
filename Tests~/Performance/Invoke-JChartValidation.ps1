@@ -95,7 +95,17 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
     $source = [regex]::Replace($source, $startHook, ($begin + [Environment]::NewLine + '$0'))
     $source = [regex]::Replace($source, $submitHook, ('$0' + [Environment]::NewLine + $end))
     [IO.File]::WriteAllText($chart, $source)
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'JChartTimingProbe.cs') -Destination (Join-Path $package 'Runtime')
+    # 让同一套探针使用被测提交声明的命名空间，以便对照命名空间调整前后的版本。
+    $assemblyDefinition = Get-Content -LiteralPath (Join-Path $package 'Runtime/com.jh.chart.runtime.asmdef') -Raw | ConvertFrom-Json
+    $runtimeNamespace = $assemblyDefinition.rootNamespace
+    if (!$runtimeNamespace) { throw "被测版本 $hash 未声明运行时命名空间。" }
+
+    # 只替换 C# 的命名空间声明和导入，保留探针的计时逻辑。
+    $namespacePattern = '(?m)^((?:using|namespace) )JChart(?=[;\r\n])'
+    $namespaceReplacement = '$1' + $runtimeNamespace
+    $probe = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'JChartTimingProbe.cs'))
+    [IO.File]::WriteAllText((Join-Path $package 'Runtime/JChartTimingProbe.cs'),
+        ($probe -creplace $namespacePattern, $namespaceReplacement))
 
     # 按运行时脚本名识别能力，让历史基线与新目录都能安装对应的用例。
     $runtimeScripts = Get-ChildItem -LiteralPath (Join-Path $package 'Runtime/Core') -Filter '*.cs' -File -Recurse |
@@ -163,7 +173,8 @@ function Invoke-Revision([string] $Ref, [bool] $BenchmarkOnly) {
         # Editor 代码进入 Unity 专用目录。
         $destination = Join-Path $fixture $script
         $sourceName = Split-Path $script -Leaf
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $sourceName) -Destination $destination
+        $testSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $sourceName))
+        [IO.File]::WriteAllText($destination, ($testSource -creplace $namespacePattern, $namespaceReplacement))
         if (!$installed.Contains($destination)) { $installed.Add($destination) }
     }
 

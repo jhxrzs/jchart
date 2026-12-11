@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  折线渲染器和坐标轴通过此接口读取同一批折线坐标和轴范围。

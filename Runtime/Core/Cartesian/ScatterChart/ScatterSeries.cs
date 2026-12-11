@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>支持标记、气泡和呼吸光环的二维散点系列。</summary>
     /// <typeparam name="TPoint">原始业务数据模型。</typeparam>

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace JH
+namespace JChart
 {
     /// <summary>保存从原始记录读出的名称、数值和记录索引。</summary>
     /// <typeparam name="TPoint">业务原始结构。</typeparam>

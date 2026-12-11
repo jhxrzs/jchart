@@ -1,6 +1,6 @@
 using System;
 
-namespace JH
+namespace JChart
 {
     /// <summary>系列所使用的横轴 ID 和纵轴 ID。</summary>
     public readonly struct ChartAxisBinding

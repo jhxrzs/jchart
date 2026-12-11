@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>从原始记录读取泳道、起止日期和任务 ID。</summary>
     /// <typeparam name="TPoint">系列保存的原始记录类型。</typeparam>

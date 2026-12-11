@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>把业务方向和径向指标转换为一个极坐标记录。</summary>
     /// <typeparam name="TPoint">原始记录类型。</typeparam>

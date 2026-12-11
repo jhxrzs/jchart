@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
-using JH;
+using JChart;
 using UnityEngine;
 using UnityEngine.UI;
 

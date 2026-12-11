@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>柱形共用布局从各系列读取数据的接口。</summary>
     internal interface IBarLayoutMember

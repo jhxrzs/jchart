@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>把一个业务结构映射成有名称和数值的数据项。</summary>
     /// <typeparam name="TPoint">系列持有的原始数据类型。</typeparam>

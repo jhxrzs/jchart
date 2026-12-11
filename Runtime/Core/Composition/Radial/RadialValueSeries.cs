@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共享径向绘图区计算、角度规则和数据拾取的系列基类。</summary>
     /// <typeparam name="TPoint">原始业务结构。</typeparam>

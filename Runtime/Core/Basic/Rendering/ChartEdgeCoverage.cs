@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>JChart 内置材质的边缘抗锯齿设置。</summary>
     public static class ChartEdgeCoverage

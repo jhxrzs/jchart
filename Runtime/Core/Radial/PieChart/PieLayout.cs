@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>饼图对数值与扇区面积的映射方式。</summary>
     public enum PieLayout

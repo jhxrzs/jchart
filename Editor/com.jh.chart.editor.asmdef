@@ -1,5 +1,6 @@
 {
     "name": "com.jh.chart.editor",
+    "rootNamespace": "JChart",
     "includePlatforms": [
         "Editor"
     ]

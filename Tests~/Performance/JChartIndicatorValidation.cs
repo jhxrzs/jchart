@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>以真实 Canvas 图形检查五种业务图形的数值语义。</summary>

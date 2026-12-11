@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共用柱形布局输出的数值矩形。</summary>
     internal readonly struct BarColumn

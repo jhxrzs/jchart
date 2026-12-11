@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>将当前值显示为带有刻度、色带与指针的仪表。</summary>
     /// <typeparam name="TPoint">原始监测数据类型。</typeparam>

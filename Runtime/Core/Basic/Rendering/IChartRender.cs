@@ -1,4 +1,4 @@
-﻿namespace JH
+﻿namespace JChart
 {
     /// <summary>
     /// 绘制图表局部内容的子组件。

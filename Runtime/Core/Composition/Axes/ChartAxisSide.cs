@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  坐标轴在绘图区的边缘位置。

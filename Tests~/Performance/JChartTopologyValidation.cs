@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>核对树形矩、关系网络与桑基流量的显示和原始来源。</summary>

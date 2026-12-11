@@ -1,6 +1,6 @@
 using System;
 
-namespace JH
+namespace JChart
 {
     /// <summary>一天的日期、色阶数值和可选记录 ID。</summary>
     public readonly struct CalendarHeatValue

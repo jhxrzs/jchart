@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>从原始记录读取柱子的类目 ID 和数值。</summary>
     /// <typeparam name="TPoint">系列保存的原始记录类型。</typeparam>

@@ -4,7 +4,7 @@ using System.Collections.ObjectModel;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共享节点与关系的独立输入、解析和拾取来源。</summary>
     /// <typeparam name="TNode">原始业务节点类型。</typeparam>

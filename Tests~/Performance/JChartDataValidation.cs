@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using JH;
+using JChart;
 using TMPro;
 using UnityEngine;
 

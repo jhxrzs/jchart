@@ -1,6 +1,6 @@
 {
     "name": "com.jh.chart.runtime",
-    "rootNamespace": "JH",
+    "rootNamespace": "JChart",
     "references": [
         "UniTask",
         "Unity.TextMeshPro",

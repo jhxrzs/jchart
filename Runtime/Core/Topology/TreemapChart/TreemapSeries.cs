@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>以层级面积和可展开节点展示聚合构成。</summary>
     /// <typeparam name="TPoint">业务层级记录类型。</typeparam>

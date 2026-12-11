@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>从源记录中提取当前周期的金融数值。</summary>
     /// <typeparam name="TPoint">系列保存的业务结构。</typeparam>

@@ -4,7 +4,7 @@ using Sirenix.OdinInspector;
 #endif
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///   曲线顶点信息类，用于存储顶点的相关数据

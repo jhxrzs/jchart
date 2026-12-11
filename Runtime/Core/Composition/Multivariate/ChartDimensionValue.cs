@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>一条记录的多维指标与独立显示信息。</summary>
     public readonly struct ChartDimensionValue

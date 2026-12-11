@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-namespace JH
+namespace JChart
 {
     /// <summary>把一个保持 Canvas 顺序的图层绘制到透明多采样目标。</summary>
     internal sealed class ChartMultisampleTarget : IDisposable

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>在独立的双轴网格上使用颜色显示各单元数值。</summary>
     /// <typeparam name="TPoint">字段明确的热力原始记录。</typeparam>

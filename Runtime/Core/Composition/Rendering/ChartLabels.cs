@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>在图种自己的图层上复用文字标记。</summary>
     public sealed class ChartLabels

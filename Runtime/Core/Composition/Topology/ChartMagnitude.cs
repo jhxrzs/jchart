@@ -1,6 +1,6 @@
 using System;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共享的聚合权重与可见轴值换算。</summary>
     internal static class ChartMagnitude

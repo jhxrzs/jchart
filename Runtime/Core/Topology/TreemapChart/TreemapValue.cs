@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>树形矩图的一个业务层级节点。</summary>
     public readonly struct TreemapValue

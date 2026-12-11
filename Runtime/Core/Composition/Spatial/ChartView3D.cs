@@ -1,6 +1,6 @@
 using System;
 
-namespace JH
+namespace JChart
 {
     /// <summary>一个空间图可以共享的观察角度和投影方式。</summary>
     public readonly struct ChartView3D

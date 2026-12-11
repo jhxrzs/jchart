@@ -1,6 +1,6 @@
 ﻿using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  挂在 Unity 对象上的图表及其子组件的基类。

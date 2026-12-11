@@ -1,4 +1,5 @@
 using System;
+using JChart;
 using UnityEngine;
 
 /// <summary>收集各个 Player 验证模式发生的 Unity 运行时错误。</summary>
@@ -19,7 +20,8 @@ internal static class JChartValidationLog
                 continue;
 
             // 验证工具也会编译历史基线，旧包没有离屏设置时沿用它原有的网格路径。
-            var policy = Type.GetType("JH.ChartCanvasAntialiasing, com.jh.chart.runtime");
+            var chartType = typeof(Vector2LineChart);
+            var policy = chartType.Assembly.GetType(chartType.Namespace + ".ChartCanvasAntialiasing");
             policy?.GetProperty("OffscreenMultisamplingEnabled")?.SetValue(null, false);
             break;
         }

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>共享多指标校验、维度投影与绘制来源的系列。</summary>
     /// <typeparam name="TPoint">完整业务结构。</typeparam>

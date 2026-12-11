@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>使用当前绘图区范围绘制坐标轴、刻度和文字。</summary>
     internal sealed class ChartAxisLayer

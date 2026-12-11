@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>极坐标图中一条方向与距离记录。</summary>
     public readonly struct PolarValue

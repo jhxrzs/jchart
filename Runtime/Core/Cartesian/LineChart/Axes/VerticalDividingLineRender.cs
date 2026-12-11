@@ -1,4 +1,4 @@
-﻿namespace JH
+﻿namespace JChart
 {
     /// <summary>
     ///  垂直分割线渲染器

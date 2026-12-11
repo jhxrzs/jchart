@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>核查折线插值、裁剪区间的原始身份与所见面积。</summary>

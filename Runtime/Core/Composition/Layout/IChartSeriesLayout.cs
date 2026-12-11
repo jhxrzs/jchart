@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>多个系列共用的布局规则。</summary>
     public interface IChartSeriesLayout

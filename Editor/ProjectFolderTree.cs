@@ -2,7 +2,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>读取 Unity Project 目录树当前重绘所用的选中状态。</summary>
     internal static class ProjectFolderTree

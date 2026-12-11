@@ -4,7 +4,7 @@ using System.Buffers;
 using System;
 #endif
 
-namespace JH
+namespace JChart
 {
     /// <summary>复用图表短时计算使用的值类型数组。</summary>
     /// <typeparam name="T">采样点或批量筛选标记的类型。</typeparam>

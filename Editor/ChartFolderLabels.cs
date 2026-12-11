@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>在 Project 面板的目录树中绘制 JChart 目录的固定中文名称。</summary>
     [InitializeOnLoad]

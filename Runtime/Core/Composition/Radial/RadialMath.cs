@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>供圆弧、径向布局和命中查询共用的二维数学方法。</summary>
     internal static class RadialMath

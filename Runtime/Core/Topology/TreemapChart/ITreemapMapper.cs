@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>从业务记录中读取可以参与树形矩布局的节点。</summary>
     /// <typeparam name="TPoint">原始树节点记录的值类型。</typeparam>

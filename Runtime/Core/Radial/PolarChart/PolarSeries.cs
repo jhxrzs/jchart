@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>在同一个极坐标绘图区显示折线、散点或二者的叠加。</summary>
     /// <typeparam name="TPoint">数据来源的业务结构体。</typeparam>

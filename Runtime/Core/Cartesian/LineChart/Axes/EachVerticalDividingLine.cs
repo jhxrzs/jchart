@@ -1,6 +1,6 @@
 ﻿using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>
     ///  竖向分割线Mono

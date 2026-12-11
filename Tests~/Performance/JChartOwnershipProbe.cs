@@ -1,4 +1,4 @@
-using JH;
+using JChart;
 using UnityEngine;
 
 /// <summary>统计图表实际派发到一个组件的绘制次数。</summary>

@@ -1,4 +1,4 @@
-namespace JH
+namespace JChart
 {
     /// <summary>命中记录所在的原始数据集合。</summary>
     public enum ChartHitSource

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>两个节点之间的一条关系及其数值和记录 ID。</summary>
     public readonly struct NetworkLink

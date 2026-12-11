@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>保存已经提交的凸面拾取区域，使布局重建与指针读取相互独立。</summary>
     internal sealed class ChartAreaHits

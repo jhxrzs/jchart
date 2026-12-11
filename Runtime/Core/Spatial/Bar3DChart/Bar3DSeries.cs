@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace JH
+namespace JChart
 {
     /// <summary>按两个水平轴定位独立三维柱体，支持正负高度和轴裁切。</summary>
     /// <typeparam name="TPoint">业务测量值的原始结构。</typeparam>
