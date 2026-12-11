@@ -179,8 +179,8 @@ public sealed class JChartCompatibilityValidation : MonoBehaviour
             var probe = RenderTexture.GetTemporary(descriptor);
             if (probe)
             {
-                // 读取引擎最终获准的采样数并归还纹理。
-                hardwareSamples = probe.IsCreated() ? probe.antiAliasing : 1;
+                // 显式创建延迟分配的纹理，再读取可用采样数并归还纹理。
+                hardwareSamples = probe.Create() ? probe.antiAliasing : 1;
                 RenderTexture.ReleaseTemporary(probe);
             }
         }
