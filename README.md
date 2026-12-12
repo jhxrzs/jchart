@@ -1,16 +1,18 @@
 # JChart
 
-JChart 是一个用 C# 编写的 Unity uGUI 图表库，最初为高频刷新的实时数据而做。可以把折线或柱状图预制体直接放进 Canvas，也可以通过 `PlotChart` 将不同数据系列组合在同一个绘图区。
+JChart 用 Unity uGUI 绘制实时图表。数据可以持续写入，每张图按自己的刷新频率更新。
 
 **Unity 2019.4+** · **UPM 包** · **MIT 许可**
 
 [安装](#安装) · [运行示例](#运行示例) · [快速上手](#快速上手) · [文档](#文档)
 
-![JChart 折线图示例，显示滚动曲线、渐变区域和悬停读数](Documentation~/Images/line-chart-sample.png)
+![JChart 示例动图。上排为滚动更新的实时曲线和进度环，下排为带成交量的 K 线、桑基图和 3D 柱图](Documentation~/Images/chart-gallery.gif)
 
-上图来自随包提供的 `LineChartSample`。它持续追加采样点，显示最近 12 秒的滚动曲线，鼠标悬停时显示交点和读数。
+实时曲线来自 `LineChartSample`，其余四张图选自 `ChartGallerySample` 的 34 个示例。
 
 ## 功能
+
+JChart 使用 C# 编写。可以把折线或柱状图预制体直接放进 Canvas，也可以通过 `PlotChart` 将不同数据系列组合在同一个绘图区。
 
 - **实时数据**。支持单点和批量写入，按 X 更新点或移除数据。固定容量折线会按插入顺序淘汰最早的数据点，清空后可继续绘制。
 - **数据写入与绘制分离**。绘制频率默认 30 Hz，每张图可单独设置。折线支持 LTTB 降采样，组合图会复用未变化的图层，并错开多图的网格提交时机。[实测工况与结果](Documentation~/Verification.md)
@@ -46,6 +48,10 @@ JChart 是一个用 C# 编写的 Unity uGUI 图表库，最初为高频刷新的
 | [BarChartSample](Samples~/BarChartSample) | 正负数据的并列、堆叠、百分比和横向柱图，可暂停更新 |
 | [CompositeChartSample](Samples~/CompositeChartSample) | 折线与柱形共用绘图区，双纵轴、图例显隐、缺测断点和记录拾取 |
 | [ChartGallerySample](Samples~/ChartGallerySample) | 从左侧切换 34 个页面，悬停查看记录。空间图支持左键拖动旋转和右键切换投影 |
+
+![JChart 折线图示例，显示滚动曲线、渐变区域和悬停读数](Documentation~/Images/line-chart-sample.png)
+
+上图来自随包提供的 `LineChartSample`。它持续追加采样点，显示最近 12 秒的滚动曲线，鼠标悬停时显示交点和读数。
 
 ## 快速上手
 
